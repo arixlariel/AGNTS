@@ -1,0 +1,13 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+# Datos personales/locales: nunca se suben
+canvas.config.json
+canvas.layout.json
+.canvas-folders.json
+aliases.json
+*.tmp
+previews/
+preview-*.png
+public/tentaculos.png

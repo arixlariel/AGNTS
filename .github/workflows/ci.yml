@@ -1,0 +1,30 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  cross-platform:
+    name: ${{ matrix.os }} · node ${{ matrix.node }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: ['22.13.0', '24']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Sintaxis, datos personales, secretos y pruebas
+        run: node scripts/prepush-check.mjs
+      - name: Arranque real en modo demo
+        shell: bash
+        run: |
+          PORT=4790 node server.mjs --demo &
+          PID=$!
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4790/api/state >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4790/api/state | head -c 200; echo
+          curl -fsS http://127.0.0.1:4790/ | grep -q "<html" 
+          kill $PID

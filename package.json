@@ -1,0 +1,17 @@
+{
+  "name": "agent-canvas",
+  "version": "1.0.0",
+  "description": "Un lienzo agéntico visual: tus sesiones de Claude Code, Codex y Antigravity trabajando en tiempo real.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "demo": "node server.mjs --demo --open",
+    "test": "node --test",
+    "check": "node scripts/prepush-check.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "license": "MPL-2.0",
+  "author": "Ariel Bustillo León"
+}

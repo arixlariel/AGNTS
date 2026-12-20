@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Canvas</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23070914'/%3E%3Crect x='5' y='6' width='6' height='16' rx='2' fill='%23ff9b6b'/%3E%3Crect x='13' y='10' width='6' height='16' rx='2' fill='%235cf2c0'/%3E%3Crect x='21' y='14' width='6' height='12' rx='2' fill='%23b794ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<header class="brand glass">
+  <div class="logo"><i></i><i></i><i></i></div>
+  <div><h1>Agent Canvas</h1><p id="clock">—</p></div>
+</header>
+
+<section class="depts" id="depts"></section>
+
+<aside class="side glass" id="side">
+  <div class="side-head"><span>Sesiones</span><span id="liveCount" class="pill"></span></div>
+  <div class="list" id="list"></div>
+</aside>
+
+<aside class="detail glass hidden" id="detail"></aside>
+
+<footer class="bottom">
+  <div class="timeline glass"><div class="tl-head"><span>Actividad · últimos 60 min</span><span id="legend"></span></div><canvas id="tl"></canvas></div>
+  <div class="sources glass" id="sources"></div>
+</footer>
+
+<div class="hint">arrastra para mover · rueda para zoom · clic en un item o proyecto · <kbd>F</kbd> reencuadrar</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
