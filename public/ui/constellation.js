@@ -1,8 +1,7 @@
 // The constellation: every project is a metal core with its agents around it on fine threads, glowing with their colour.
 // Projects keep the arrangement of the Agent Canvas map (read, never written; a project it has not placed yet gets a
 // free spot, remembered here), packed to fill the panel. Zoomed out each project shows its most pressing agents; zoom
-// in and the rest come out. It moves like Agent Canvas: drag, wheel, double click, arrows, Enter and
-// Backspace, and it cannot be taken further than what there is to see.
+// in and the rest come out. It moves like Agent Canvas: drag, wheel, double click and arrows, and it cannot be taken further than what there is to see.
 import { t } from '../core/i18n.js';
 import { state, on, select, bySalience } from '../core/store.js';
 import { fetchLayout } from '../core/source.js';
@@ -30,13 +29,13 @@ function sprite(col, glow) {
 const remembered = () => { try { return JSON.parse(localStorage.getItem(MEMORY)) || {}; } catch { return {}; } };
 
 export function createConstellation(anim) {
-  const canvas = h('canvas', { role: 'img', tabindex: 0, 'aria-label': t('Map of agents by project', 'Mapa de agentes por proyecto'), title: t('Drag, wheel or arrows to explore · Enter and Backspace zoom · double click zooms in (with Shift, out)', 'Arrastra, rueda o flechas para explorar · Intro y Retroceso hacen zoom · doble clic acerca (con Mayús, aleja)') });
+  const canvas = h('canvas', { role: 'img', tabindex: 0, 'aria-label': t('Map of agents by project', 'Mapa de agentes por proyecto'), title: t('Drag, wheel or arrows to explore · double click zooms in (with Shift, out)', 'Arrastra, rueda o flechas para explorar · doble clic acerca (con Mayús, aleja)') });
   const meta = h('b');
   const el = panel('constel', t('CONSTELLATION', 'CONSTELACIÓN'), meta, canvas);
   let last = 0, saved = {}, groups = [], box = { x0: -100, y0: -100, x1: 100, y1: 100 };
   const byId = new Map(), waves = [], kept = remembered();
   const cam = { x: 0, y: 0, z: 1 }, goal = { x: 0, y: 0, z: 1 }; // the world point in the middle, and the zoom
-  let W = 0, H = 0, follow = true, hover = null, drag = null, over = false, vx = 0, vy = 0;
+  let W = 0, H = 0, follow = true, hover = null, drag = null, vx = 0, vy = 0;
 
   /* ───── where everything goes ───── */
   const keyOf = (p) => (p.cwd ? `dir:${p.cwd}` : `solo:${p.sessions[0].id}`);
@@ -168,7 +167,6 @@ export function createConstellation(anim) {
   }
   canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, at: performance.now(), moved: false }; vx = vy = 0; });
   canvas.addEventListener('pointermove', (e) => {
-    over = true;
     if (drag) {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y, at = performance.now(), dt = Math.max(8, at - drag.at) / 1000;
       if (!drag.moved && Math.hypot(dx, dy) < 4) return;
@@ -192,8 +190,7 @@ export function createConstellation(anim) {
     else if (hit?.project) select({ type: 'project', id: hit.project.name });
   });
   canvas.addEventListener('pointercancel', () => { drag = null; });
-  canvas.addEventListener('pointerenter', () => { over = true; });
-  canvas.addEventListener('pointerleave', () => { over = false; hover = null; });
+  canvas.addEventListener('pointerleave', () => { hover = null; });
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(-clamp(e.deltaY, -240, 240) * (e.ctrlKey ? 0.01 : 0.0016)), ...local(e)); }, { passive: false });
   canvas.addEventListener('dblclick', (e) => zoom(e.shiftKey ? 1 / STEP : STEP, ...local(e)));
 
@@ -290,9 +287,6 @@ export function createConstellation(anim) {
   return {
     el,
     fitAll,
-    zoom,
-    /** Zoom keys go to the map while the pointer or the focus is on it. */
-    hot: () => over || document.activeElement === canvas,
     drive(ax, ay, dt) { if (ax || ay) panBy(ax * KEY_SPEED * dt, ay * KEY_SPEED * dt); },
     /** For the tests: the zoom and whether everything is in view. */
     view: () => ({ zoom: goal.z, min: fitZoom(), x: goal.x, y: goal.y }),

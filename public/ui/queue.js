@@ -24,7 +24,7 @@ export function createQueue() {
     filter = k; only = kind;
     Object.keys(FILTERS).forEach((name, i) => tabs.children[i].setAttribute('aria-pressed', String(name === k)));
     narrow.hidden = !kind;
-    if (kind) { narrow.textContent = `${t('ONLY', 'SOLO')} ${kindName(kind).toUpperCase()} ✕`; narrow.style.setProperty('--c', color(kind)); }
+    if (kind) { narrow.textContent = `${kindName(kind).toUpperCase()} ✕`; narrow.style.setProperty('--c', color(kind)); }
     ul.scrollTop = 0;
     render();
   }

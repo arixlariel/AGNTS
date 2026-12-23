@@ -12,7 +12,6 @@ import { createLogo } from './logo.js';
 import { createStream } from './stream.js';
 import { createLabels } from './labels.js';
 import { createInspector } from './inspector.js';
-import { createAudio } from './audio.js';
 import { createPalette } from './palette.js';
 
 export function createUI(stage) {
@@ -20,7 +19,6 @@ export function createUI(stage) {
   const host = document.getElementById('stage');
   const painters = [];
   const anim = (fn) => painters.push(fn);
-  const toggleSound = createAudio();
 
   // --- top bar
   const logo = createLogo(() => cinema());
@@ -42,7 +40,7 @@ export function createUI(stage) {
   ];
   const stats = statDefs.map(([label, kind, get, open]) => {
     const v = h('strong', {}, '0'), name = h('span');
-    const box = h('button', { class: 'stat', type: 'button', onclick: open }, kind ? h('i') : null, v, name);
+    const box = h('button', { class: 'stat', type: 'button', onclick: open }, v, name);
     if (kind) box.style.setProperty('--c', color(kind));
     return { box, v, name, label, get };
   });
@@ -51,7 +49,6 @@ export function createUI(stage) {
   const srcPip = h('span', { class: 'pip' }), srcText = h('span');
   // only said when what is on screen is not your live data
   const source = h('span', { class: 'chip', role: 'status' }, srcPip, srcText);
-  const soundBtn = h('button', { class: 'chip opt', type: 'button', 'aria-pressed': 'false', title: tr('Sound (M)', 'Sonido (M)'), onclick: () => sound() }, tr('SOUND', 'SONIDO'));
   // cinema: the side panels slide away and the stage takes their room. The 3D canvas is rendered window-wide
   // meanwhile, so nothing is reallocated while it moves
   let narrowing = 0;
@@ -63,7 +60,6 @@ export function createUI(stage) {
     logo.setAttribute('aria-pressed', String(on));
     if (!on) narrowing = setTimeout(() => stage.setWide(false), reduced ? 0 : 700);
   };
-  const sound = () => soundBtn.setAttribute('aria-pressed', String(toggleSound()));
   const resetView = () => { stage.resetCamera(); map.fitAll(); };
   const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
   const nextAlert = () => {
@@ -72,12 +68,12 @@ export function createUI(stage) {
     const i = list.findIndex((x) => x.id === state.selection?.id);
     select({ type: 'session', id: list[(i + 1) % list.length].id });
   };
-  const palette = createPalette([[tr('Cinema mode', 'Modo cine'), cinema], [tr('Toggle sound', 'Activar o quitar sonido'), sound], [tr('Reset camera', 'Recolocar la cámara'), resetView], [tr('Jump to next alert', 'Ir al siguiente aviso'), nextAlert], [tr('Fullscreen', 'Pantalla completa'), fullscreen]]);
+  const palette = createPalette([[tr('Cinema mode', 'Modo cine'), cinema], [tr('Reset camera', 'Recolocar la cámara'), resetView], [tr('Jump to next alert', 'Ir al siguiente aviso'), nextAlert], [tr('Fullscreen', 'Pantalla completa'), fullscreen]]);
 
   const top = h('header', { class: 'panel top' },
     h('div', { class: 'brand' }, logo, h('div', {}, h('h1', {}, 'AGENT FERROFLUID'), h('p', {}, tr('AGENT MONITOR', 'MONITOR DE AGENTES')))),
     h('div', { class: 'stats' }, stats.map((x) => x.box)),
-    h('div', { class: 'tools' }, h('div', { class: 'clock' }, clock, sub), source, soundBtn,
+    h('div', { class: 'tools' }, h('div', { class: 'clock' }, clock, sub), source,
       h('button', { class: 'chip opt', type: 'button', onclick: () => palette.open() }, MOD_K),
       h('button', { class: 'chip only-narrow', type: 'button', onclick: () => app.classList.toggle('drawers') }, tr('PANELS', 'PANELES'))));
 
@@ -92,7 +88,7 @@ export function createUI(stage) {
   // the plotting marks of the concept: a compass that really shows where the camera looks from
   const compass = h('div', { class: 'compass', 'aria-hidden': 'true' }, h('i'), h('b', {}, 'N'));
   const toastEl = h('div', { class: 'toast off', role: 'status', 'aria-live': 'polite' });
-  host.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), compass, toastEl, h('div', { class: 'keys' }, tr(`${MOD_K} SEARCH · WASD TURN · ARROWS MAP · ENTER/⌫ ZOOM · SPACE PULSE · N NEXT ALERT · R RESET · F CINEMA · M SOUND`, `${MOD_K} BUSCAR · WASD GIRAR · FLECHAS MAPA · INTRO/⌫ ZOOM · ESPACIO PULSO · N AVISO · R RECOLOCAR · F CINE · M SONIDO`)));
+  host.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), compass, toastEl, h('div', { class: 'keys' }, tr(`${MOD_K} SEARCH · WASD TURN · ARROWS MAP · SPACE PULSE · N NEXT ALERT · R RESET`, `${MOD_K} BUSCAR · WASD GIRAR · FLECHAS MAPA · ESPACIO PULSO · N AVISO · R RECOLOCAR`)));
   createInspector(anim, host);
   const labels = createLabels(stage, host);
 
@@ -134,7 +130,7 @@ export function createUI(stage) {
   tick();
   setInterval(tick, 500);
 
-  // --- input. WASD turns the room and the arrows move the constellation; Enter/Backspace zoom whichever is under the pointer
+  // --- input. WASD turns the room and the arrows move the constellation
   const PAN = { w: [0, 1], a: [1, 0], s: [0, -1], d: [-1, 0], arrowup: [0, 1], arrowleft: [1, 0], arrowdown: [0, -1], arrowright: [-1, 0] };
   const held = new Set();
   anim((dt) => {
@@ -155,12 +151,9 @@ export function createUI(stage) {
     if (palette.isOpen || e.defaultPrevented || e.target.matches?.('input,textarea,[role="slider"]')) return;
     const onButton = e.target.closest?.('button');
     if (PAN[key]) { e.preventDefault(); held.add(key); }
-    else if (key === 'backspace' || (key === 'enter' && (!onButton || map.hot()))) { e.preventDefault(); if (map.hot()) map.zoom(key === 'enter' ? 1.9 : 1 / 1.9); else stage.zoomBy(key === 'enter' ? 0.7 : 1 / 0.7); }
     else if (key === 'escape') { if (state.selection) select(null); else cinema(false); app.classList.remove('drawers'); }
     else if (key === ' ' && !onButton) { e.preventDefault(); pulse(state.selection?.type === 'project' ? state.selection.id : null); }
     else if (e.repeat) return;
-    else if (key === 'f') cinema();
-    else if (key === 'm') sound();
     else if (key === 'r') resetView();
     else if (key === 'n') nextAlert();
   });

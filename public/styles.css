@@ -47,7 +47,6 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 .stat{position:relative;display:flex;align-items:baseline;gap:6px;padding:6px 10px;border-radius:5px;white-space:nowrap}
 .stat+.stat::before{content:"";position:absolute;left:-5px;top:7px;bottom:7px;width:1px;background:var(--line)}
 .stat:hover{background:rgba(255,255,255,.08)}
-.stat i{align-self:center;width:7px;height:7px;border-radius:50%;background:var(--c)}
 .stat strong{font:600 15px/1 var(--mono);color:var(--c,var(--ink));font-variant-numeric:tabular-nums}
 .stat span{font-size:9px;letter-spacing:.1em;color:var(--ink3)}
 .stat.bump strong{animation:bump .6s cubic-bezier(.2,2.4,.4,1)}

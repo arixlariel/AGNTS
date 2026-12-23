@@ -313,7 +313,6 @@ export async function createStage(canvas) {
     azimuth: 0,
     resetCamera,
     turn,
-    zoomBy,
     /** Render the whole window (for cinema mode) or just the stage. */
     setWide: (on) => { wide = on; resize(true); },
     onFrame: (fn) => { frameFns.add(fn); return () => frameFns.delete(fn); },
