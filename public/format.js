@@ -18,13 +18,13 @@ export const agoText = (t, now = Date.now()) => { const a = ago(t, now); return 
 export const shortPath = (p) => String(p || '').replace(/^(\/(?:Users|home)\/[^/]+|[A-Z]:\\Users\\[^\\]+)(?=[\\/]|$)/i, '~');
 export const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// Lo que falta hasta una fecha: '45m', '3h 20m', '4d'
-export const fmtReset = (t, now = Date.now()) => {
-  const ms = t - now;
-  if (!t || !(ms > 0)) return '';
+// Una duración: '45m', '3h 20m', '4d'
+export const lasting = (ms) => {
   const min = Math.round(ms / 60_000), h = Math.floor(min / 60);
   return min < 60 ? `${min}m` : h < 48 ? `${h}h${min % 60 ? ` ${min % 60}m` : ''}` : `${Math.round(h / 24)}d`;
 };
+// Lo que falta hasta una fecha
+export const fmtReset = (t, now = Date.now()) => (t && t > now ? lasting(t - now) : '');
 
 // Hora de una fecha próxima: 'las 4:10', 'mañana a las 9:00', 'el viernes', 'el 3 de enero'
 export const untilText = (t, now = Date.now()) => {

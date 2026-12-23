@@ -24,9 +24,12 @@ export const INK_STYLE = {
 };
 
 export const STATUS_COLOR = { waiting: 'bermellon', quota: 'garanza', error: 'siena', loop: 'siena', collision: 'siena', context: 'violeta', debug: 'plomo', security: 'plomo', seo: 'plomo', shipped: 'ocre', build: 'ocre', deploy: 'ocre' };
-// Del más al menos urgente. Los cuatro primeros piden algo de ti: son los que cuentan como alerta
+// Del más al menos urgente. Los cuatro primeros son alertas. Tres de ellos están parados esperándote; el azul solo avisa de que la
+// conversación va muy cargada, así que se cuenta aparte
 export const COLOR_PRIORITY = ['bermellon', 'garanza', 'siena', 'violeta', 'plomo', 'ocre', 'indigo', 'salvia'];
 export const ALERT_COLORS = COLOR_PRIORITY.slice(0, 4);
+export const URGENT_COLORS = ALERT_COLORS.slice(0, 3);
+export const FULL_COLOR = ALERT_COLORS[3];
 export const isAlertStatus = (status) => ALERT_COLORS.includes(STATUS_COLOR[status]);
 // Al pasar a uno de estos colores cae una gota sobre el agente
 export const PULSE = new Set(['bermellon', 'ocre', 'siena', 'violeta', 'garanza', 'plomo']);

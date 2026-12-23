@@ -31,6 +31,9 @@ function loopPhrase({ reason, count, target: what }) {
   return reason === 'errors' ? `En bucle, ${count} errores seguidos` : `En bucle, repite ${target(what)}`;
 }
 
+/** 'Terminó hace 5h' */
+export const doneText = (t, now = Date.now()) => { const a = ago(t, now); return a === 'ahora' ? 'Acaba de terminar' : `Terminó hace ${a}`; };
+
 /** 'Límite de 5h hasta las 4:10' */
 export const quotaText = (e, now = Date.now()) => `${e?.text || 'Límite de uso'}${e?.until > now ? ` hasta ${untilText(e.until, now)}` : ''}`;
 
@@ -48,8 +51,7 @@ function phrase(s, cfg, now) {
   if (ratio >= 0.95) return ['compact', 'A punto de compactar'];
   if (ctxWarnHit(s, cfg)) return ['context', at ? `Contexto al ${Math.round(ratio * 100)}% de ${s.compact ? 'compactar' : 'su tope'}` : `Contexto en ${Math.round(s.ctx.used / 1000)}k tokens`];
   if (s.state === 'working') return ['working', workPhrase(s, now)];
-  const t = ago(s.lastActive, now);
-  return ['done', t === 'ahora' ? 'Acaba de terminar' : `Terminó hace ${t}`];
+  return ['done', doneText(s.lastActive, now)];
 }
 
 /** Quita palabras del final hasta que quepa, sin dejar una preposición colgando. */

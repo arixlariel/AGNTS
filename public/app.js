@@ -1,10 +1,11 @@
 // Interfaz y datos. El lienzo 2D vive en canvas.js.
 import { createScene } from './canvas.js';
-import { statusPhrase } from './status.js';
+import { doneText, statusPhrase } from './status.js';
+import { awayNews, watchReturn } from './away.js';
 import { detailHTML, permitHTML, TOOL_ICON } from './panel.js';
 import { createWatercolorUI, paintEntry } from './watercolor-ui.js';
-import { COLORS, COLOR_PRIORITY, ALERT_COLORS, PULSE, STYLES, TOOL_NAME } from './palette.js';
-import { esc, fmtTok, fmtReset, agoText } from './format.js';
+import { COLORS, COLOR_PRIORITY, ALERT_COLORS, FULL_COLOR, PULSE, STYLES, TOOL_NAME, URGENT_COLORS } from './palette.js';
+import { esc, fmtTok, fmtReset, agoText, lasting } from './format.js';
 const wcUi = createWatercolorUI();
 
 let data = { sessions: [], harnesses: [], hitl: [], claims: [], demo: false };
@@ -24,6 +25,7 @@ const plainText = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036
 const REL_ICON = '<svg viewBox="0 0 16 14.6" aria-hidden="true"><path d="M6.29 6.48 4.3 9.81M9.71 6.48l1.99 3.33"/><circle class="pa" cx="8" cy="3.6" r="2.8"/><circle class="hi" cx="3" cy="12" r="2"/><circle class="hi" cx="13" cy="12" r="2"/></svg>';
 let officeRel = 'all'; // 'all' | 'parents' | 'children'
 let officeProject = null; // clave del proyecto seleccionado en el menú; null = todos
+let showFull = false; // los que van muy cargados de contexto: en una sola línea o desplegados
 
 let pendingInlineFocus = Boolean(window.__canvasInline || document.documentElement.classList.contains('inline'));
 let focusTarget = window.__canvasFocus || null;
@@ -57,23 +59,24 @@ const loadCfg = () => fetch('/api/config').then((r) => r.json()).then((c) => { C
 const PHRASE_MAX = 32;
 const phrase = (s) => statusPhrase(s, CFG, Date.now(), PHRASE_MAX);
 
-/* ── alertas en la pestaña (título e icono) y sobre el botón del menú ── */
+/* ── quién te espera: en la pestaña (título e icono) y sobre el botón del menú ── */
 const colorName = (s) => scene.colorOf(s.id) || 'salvia';
 const sessColor = (s) => COLORS[colorName(s)];
-const isAlert = (s) => ALERT_COLORS.includes(colorName(s));
+const isUrgent = (s) => URGENT_COLORS.includes(colorName(s));
+const isFull = (s) => colorName(s) === FULL_COLOR;
+const countText = (n, full) => [n && `${n} te ${n === 1 ? 'espera' : 'esperan'}`, full && `${full} con mucho contexto`].filter(Boolean).join(', ');
 const favicon = document.querySelector('link[rel="icon"]');
 const FAVICON = favicon?.href || '';
 const FAVICON_DOT = "%3Ccircle cx='25' cy='7' r='6.5' fill='%23e02a1c' stroke='%23e9e4d8' stroke-width='2'/%3E";
-let shownAlerts = 0;
-function updateAlertBadge() {
-  const n = data.sessions.filter(isAlert).length;
-  if (n === shownAlerts) return;
-  shownAlerts = n;
-  document.title = n ? `(${n}) Agent Canvas` : 'Agent Canvas';
-  if (favicon) favicon.href = n ? FAVICON.replace(/(?=%3C\/svg%3E$)/i, FAVICON_DOT) : FAVICON;
-  const b = css('officeBadge');
-  if (b) b.textContent = n ? `${n} ${n === 1 ? 'alerta' : 'alertas'}` : '';
-  wcUi.setBadge(n);
+function updateBadge() {
+  const n = data.sessions.filter(isUrgent).length, full = data.sessions.filter(isFull).length, title = n ? `(${n}) Agent Canvas` : 'Agent Canvas';
+  if (document.title !== title) {
+    document.title = title;
+    if (favicon) favicon.href = n ? FAVICON.replace(/(?=%3C\/svg%3E$)/i, FAVICON_DOT) : FAVICON;
+  }
+  const b = css('officeBadge'), text = countText(n, full);
+  if (b && b.textContent !== text) b.textContent = text;
+  wcUi.setBadge(n, full);
 }
 
 /* ── etiquetas DOM proyectadas desde la escena (limpias: sin fase ni luz redundante) ── */
@@ -81,10 +84,8 @@ const labelLayer = document.createElement('div'); labelLayer.id = 'labels'; css(
 // Color de un proyecto: el más urgente de los que tengan sus agentes
 const topColor = (list) => COLOR_PRIORITY.find((cn) => list.some((s) => colorName(s) === cn)) || 'salvia';
 const isChild = (s) => Boolean(s.parentId || s.kind === 'thread');
-// Texto de un agente: el mismo en su fila del menú y sobre el lienzo
-// Con una búsqueda en marcha, la fila cuenta lo que coincide en vez del estado
-const hitText = (h) => `${h.text}, ${agoText(h.t)}`;
-const entryText = (s, withProject = true, hit = null) => `<b>${esc(s.title)}</b><small>${esc(hit ? hitText(hit) : [withProject && s.project, phrase(s).text].filter(Boolean).join(' · '))}</small>`;
+// Texto de un agente: el mismo en su fila del menú y sobre el lienzo. `info` cuenta otra cosa en lugar de su estado
+const entryText = (s, withProject = true, info = '') => `<b>${esc(s.title)}</b><small>${esc(info || [withProject && s.project, phrase(s).text].filter(Boolean).join(' · '))}</small>`;
 const pool = new Map();
 function onLabels(list, ctx) {
   const seen = new Set();
@@ -120,6 +121,7 @@ function onLabels(list, ctx) {
     const above = it.y - it.R * 0.9 - 8 - el._h, y = above < 10 ? it.y + it.R * 1.1 + 10 : above;
     const x = lit ? Math.max(10, Math.min(innerWidth - el._w - 10, it.x - el._w / 2)) : it.x - el._w / 2;
     el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+    el.classList.toggle('off', !lit && ctx.notices.some((b) => x < b[2] && x + el._w > b[0] && y < b[3] && y + el._h > b[1])); // un aviso del borde pasa por delante
   }
   for (const [k, el] of pool) if (!seen.has(k)) { el.remove(); pool.delete(k); }
   wcUi.setSelectedPoint(selPt);
@@ -139,9 +141,12 @@ function onCanvasPick(id, x, y, clusterKey) {
   select(id);
 }
 
+// Lo que hay fijo en la pantalla: los avisos del borde buscan sitio donde no lo pisen
+const covers = () => [...document.querySelectorAll('.compass-dock,.cycle,.viewtoggle,.notice,.away')].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.left, r.top, r.right, r.bottom]);
+
 let scene;
 try {
-  scene = createScene(css('stage'), { onLabels, onPick: onCanvasPick });
+  scene = createScene(css('stage'), { onLabels, onPick: onCanvasPick, onLook: (key) => lookAt(key), onNotice: (id) => select(id, { focus: true }), phraseOf: (s) => phrase(s).text, covers });
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', `<div class="fatal">No se pudo inicializar el lienzo.<br><small>${esc(e.message).slice(0, 200)}</small></div>`);
   throw e;
@@ -177,6 +182,31 @@ function select(id, { focus = false } = {}) {
   else scene.select(selectedId);
 }
 
+/* ── mientras no estabas: al volver, lo que se ha parado o ha terminado ── */
+const awayRows = () => (innerWidth <= 700 || (innerWidth > 920 && innerHeight > 700) ? 4 : 2);
+let away = null; // { since, until, visited, all }: la ausencia que se está contando
+const awayBox = document.createElement('aside'); awayBox.className = 'away'; awayBox.setAttribute('aria-label', 'Mientras no estabas'); document.body.appendChild(awayBox);
+function renderAway() {
+  const news = away && !data.demo ? awayNews(data.sessions, away.since, away.until, colorName) : [], rows = away?.all ? news : news.slice(0, awayRows()), more = news.length - rows.length;
+  const row = (s) => `<button class="lab${away.visited.has(s.id) ? ' seen' : ''}" data-away="${esc(s.id)}" data-cn="${colorName(s)}"><canvas aria-hidden="true"></canvas><span class="oname">${entryText(s, true, isUrgent(s) ? '' : `${s.project} · ${doneText(s.lastActive)}`)}</span></button>`;
+  const fresh = !awayBox.firstChild;
+  if (!setHTML(awayBox, !news.length ? '' : `<div class="awayh">Mientras no estabas (${lasting(away.until - away.since)})<button data-away-close title="Cerrar (Esc)" aria-label="Cerrar">×</button></div>
+    <div class="awayl">${rows.map(row).join('')}</div>${more ? `<button class="awaym" data-away-all>y ${more} más</button>` : ''}`)) return;
+  awayBox.classList.toggle('fresh', fresh);
+  awayBox.querySelectorAll('.lab').forEach((el) => paintEntry(el.firstElementChild, el, el.dataset.away));
+}
+function closeAway() { away = null; renderAway(); }
+awayBox.addEventListener('click', (e) => {
+  const id = e.target.closest('[data-away]')?.dataset.away;
+  if (id) {
+    away.visited.add(id);
+    select(id, { focus: true });
+    if ([...awayBox.querySelectorAll('[data-away]')].every((el) => away.visited.has(el.dataset.away)) && !awayBox.querySelector('.awaym')) away = null; // ya has pasado por todos
+  } else if (e.target.closest('[data-away-all]')) away.all = true;
+  else if (e.target.closest('[data-away-close]')) away = null;
+  renderAway();
+});
+
 /* ── cuaderno cartográfico inferior izquierdo: rosa de los vientos + bloques en acuarela ── */
 let officePanel = null;
 
@@ -192,11 +222,13 @@ function setOfficeOpen(open, { search = true } = {}) {
   const btn = document.getElementById('officeBtn');
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   if (open) {
+    closeAway();
     renderOffice();
     if (search) setTimeout(() => document.getElementById('officeSearch')?.focus({ preventScroll: true }), 40);
   } else if (officePanel?.contains(document.activeElement)) document.activeElement.blur();
   wcUi.setMenu(open);
   wcUi.schedule();
+  scene.quiet(open);
 }
 
 function initOfficeMenu() {
@@ -228,7 +260,7 @@ function initOfficeMenu() {
         <button data-rel="children" title="Solo hijos" aria-pressed="false">${REL_ICON}Hijos</button>
       </div>
     </div>
-    <div id="officeHitl"></div>
+    <div id="officeNeeds"></div>
     <div id="officeClaims"></div>
     <div class="osec" data-wc-block="harnesses">
       <div class="ost c-arc">Editor</div>
@@ -252,14 +284,14 @@ function initOfficeMenu() {
   document.getElementById('officeSearch').addEventListener('input', (e) => {
     officeQuery = e.target.value;
     searchActivity();
-    renderOfficeResults();
+    renderOffice();
   });
   document.getElementById('officeRel').addEventListener('click', (e) => {
     const b = e.target.closest('[data-rel]');
     if (!b) return;
     officeRel = officeRel === b.dataset.rel ? 'all' : b.dataset.rel;
     for (const x of e.currentTarget.children) x.setAttribute('aria-pressed', String(x.dataset.rel === officeRel));
-    renderOfficeResults();
+    renderOffice();
   });
   officePanel.addEventListener('click', (e) => {
     const hbtn = e.target.closest('[data-hitl-id]');
@@ -276,8 +308,12 @@ function initOfficeMenu() {
     if (card) {
       const id = card.dataset.tool;
       if (!mutedTools.delete(id)) mutedTools.add(id);
-      renderOfficeHarnesses();
-      renderOfficeResults();
+      renderOffice();
+      return;
+    }
+    if (e.target.closest('[data-full]')) {
+      showFull = !showFull;
+      renderOffice();
       return;
     }
     const itemBtn = e.target.closest('[data-item-id]');
@@ -323,15 +359,22 @@ function quotaBarHTML(label, bucket) {
   </div>`;
 }
 
-function renderOfficeHitl() {
-  const host = document.getElementById('officeHitl');
+// Filtros del menú: los harnesses encendidos y el parentesco
+const passes = (s) => !mutedTools.has(s.tool) && (officeRel === 'all' || isChild(s) === (officeRel === 'children'));
+const rowHTML = (s, { cls = 'c-arc', project = true, info = '' } = {}) => `<button class="orow ${cls}" data-item-id="${esc(s.id)}" data-cn="${colorName(s)}"><span class="oname">${entryText(s, project, info)}</span></button>`;
+
+// Lo primero, quien está parado esperándote: los permisos, que se resuelven aquí mismo, y el resto de más a menos urgente.
+// Los azules no te esperan: van juntos en una línea que se despliega. Al buscar, todo sale ya en los resultados
+function renderNeeds() {
+  const host = css('officeNeeds'), quiet = Boolean(officeQuery.trim()), at = (s) => URGENT_COLORS.indexOf(colorName(s));
   if (!host) return;
-  const list = data.hitl;
-  setHTML(host, !list.length ? '' : `<div class="osec" data-wc-block="hitl"><div class="ost c-arc">Esperan tu permiso (${list.length})</div>${list.map((h) => `
-    <div class="hitlmini c-arc">
-      <button class="linkbtn" data-item-id="${esc(h.sessionId)}"><b>${esc(h.toolName)}</b></button>
-      ${permitHTML(h)}
-    </div>`).join('')}</div>`);
+  const asks = quiet ? [] : data.hitl.map((h) => ({ h, s: data.sessions.find((s) => s.id === h.sessionId || s.hitlPending?.id === h.id) })).filter(({ s }) => !s || passes(s));
+  const rest = quiet ? [] : data.sessions.filter((s) => passes(s) && !s.hitlPending && isUrgent(s)).sort((a, b) => at(a) - at(b) || b.lastActive - a.lastActive);
+  const full = quiet ? [] : data.sessions.filter((s) => passes(s) && isFull(s)).sort((a, b) => b.lastActive - a.lastActive), n = asks.length + rest.length;
+  const permits = asks.map(({ h, s }) => `<div class="hitlmini c-arc">${s ? rowHTML(s, { cls: '' }) : `<div class="hitlhead">${esc(h.toolName)}</div>`}${permitHTML(h)}</div>`);
+  const line = `<button class="orow c-arc" data-full data-cn="${FULL_COLOR}" aria-expanded="${showFull}"><span class="oname"><b>${full.length} con mucho contexto</b><small>${showFull ? 'Ocultar la lista' : 'Ver cuáles: conviene compactar o empezar otra'}</small></span></button>`;
+  const blue = full.length < 2 ? full.map((s) => rowHTML(s)) : [line, ...(showFull ? full.map((s) => rowHTML(s, { cls: 'c-arc kid' })) : [])];
+  setHTML(host, !(n + full.length) ? '' : `<div class="ogrp" data-wc-block="needs"><div class="ost c-arc">${n ? `Te esperan (${n})` : 'Avisos'}</div>${[...permits, ...rest.map((s) => rowHTML(s)), ...blue].join('')}</div>`);
 }
 
 function renderOfficeClaims() {
@@ -356,14 +399,15 @@ function renderOfficeClaims() {
 let pressing = false;
 addEventListener('pointerdown', (e) => { pressing = e.button === 0; }, true);
 for (const ev of ['pointerup', 'pointercancel', 'contextmenu']) addEventListener(ev, () => { pressing = false; }, true); // al salir el menú contextual, el botón nunca se da por soltado
-function setHTML(host, html) {
-  if (host._html === html || (pressing && host._html)) return;
+function setHTML(host, html) { // dice si ha cambiado algo
+  if ((host._html || '') === html || (pressing && host._html)) return false;
   host._html = html;
   const f = host.contains(document.activeElement) ? document.activeElement : null;
   const key = f && Object.entries(f.dataset).filter(([k]) => k !== 'cn')
     .map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`).join('');
   host.innerHTML = html;
   if (key) host.querySelector(key)?.focus({ preventScroll: true });
+  return true;
 }
 
 function renderOfficeHarnesses() {
@@ -376,13 +420,13 @@ function renderOfficeHarnesses() {
     if (h.tokens5h) metrics.push(`${fmtTok(h.tokens5h)} tokens en 5h`);
     if (h.tokens7d != null) metrics.push(`${fmtTok(h.tokens7d)}${h.tokens5h ? '' : ' tokens'} en 7 días`);
     if (h.cacheHitPct != null) metrics.push(`Caché ${h.cacheHitPct}%`);
-    const alertN = data.sessions.filter((s) => s.tool === h.id && isAlert(s)).length;
+    const mine = data.sessions.filter((s) => s.tool === h.id), urgent = mine.filter(isUrgent).length, full = mine.filter(isFull).length;
     const bars = `${quotaBarHTML('Límite de 5h', h.quota5h)}${quotaBarHTML('Límite semanal', h.quotaWeek)}`;
     return `<button class="hcard c-arc" data-tool="${esc(h.id)}" aria-pressed="${!mutedTools.has(h.id)}" title="${mutedTools.has(h.id) ? 'Mostrar' : 'Ocultar'} sus proyectos y agentes">
       <div class="hhead">
         <span class="hico">${TOOL_ICON[h.id] || TOOL_ICON.local}</span>
         <b>${esc(TOOL_NAME[h.id] || h.label)}</b>
-        <span class="hcnt">${alertN ? `<em>${alertN}!</em>` : ''}</span>
+        <span class="hcnt" title="${countText(urgent, full)}">${urgent ? `<em>${urgent}!</em>` : ''}${full ? `<i>${full}</i>` : ''}</span>
       </div>
       ${bars}
       ${metrics.length ? `<div class="hmeta">${metrics.map((m) => `<span>${esc(m)}</span>`).join('')}</div>` : ''}
@@ -421,14 +465,13 @@ function renderOfficeResults() {
   if (officeProject && !cs.some((c) => c.key === officeProject)) officeProject = null;
 
   const keyOf = (s) => (s.cwd ? 'dir:' + s.cwd : 'solo:' + s.id);
-  const matchFilters = (s) => !mutedTools.has(s.tool)
-    && (officeRel === 'all' || isChild(s) === (officeRel === 'children'));
-  const hitOf = (s) => (q ? officeActivity.hits[s.id] : null);
-  const matchSess = (s) => matchFilters(s) && (!q || hitOf(s)
+  const hitOf = (s) => (q ? officeActivity.hits[s.id] : null), hitText = (h) => (h ? `${h.text}, ${agoText(h.t)}` : ''); // al buscar, la fila cuenta lo que coincide
+  const matchSess = (s) => passes(s) && (!q || hitOf(s)
     || [s.title, s.project, s.branch].some((v) => plainText(v).includes(q)));
 
-  // primero las alertas, de la más a la menos urgente; luego quien está trabajando y, dentro de cada grupo, lo más reciente
-  const rank = (s) => { const k = ALERT_COLORS.indexOf(colorName(s)); return k >= 0 ? k : s.state === 'working' ? 8 : 9; };
+  // en una búsqueda o en un proyecto, primero las alertas, de la más a la menos urgente; si no, ya están arriba del todo.
+  // Luego quien está trabajando y, dentro de cada grupo, lo más reciente
+  const rank = (s) => { const k = q || officeProject ? ALERT_COLORS.indexOf(colorName(s)) : -1; return k >= 0 ? k : s.state === 'working' ? 8 : 9; };
   const sorted = data.sessions.filter((s) => matchSess(s) && (!officeProject || keyOf(s) === officeProject))
     .sort((a, b) => rank(a) - rank(b) || (b.lastActive || 0) - (a.lastActive || 0));
   // cada subagente va debajo de su padre; la familia ocupa el puesto de su miembro más urgente
@@ -451,7 +494,7 @@ function renderOfficeResults() {
   const items = [...families.values()].flat();
 
   const byProject = new Map(cs.map((c) => [c.key, []]));
-  for (const s of data.sessions) if (matchFilters(s)) byProject.get(keyOf(s))?.push(s);
+  for (const s of data.sessions) if (passes(s)) byProject.get(keyOf(s))?.push(s);
   // El proyecto elegido sigue en la lista aunque los filtros lo vacíen, para poder soltarlo
   const projects = cs.filter((c) => {
     if (c.key === officeProject) return true;
@@ -478,11 +521,8 @@ function renderOfficeResults() {
     : q && officeActivity.state === 'fail' ? 'No se pudo buscar en la actividad'
     : chosen ? `Nada en ${esc(chosen.name)} con estos filtros` : 'Sin resultados';
   const itemHTML = shownItems.length
-    ? `<div class="ogrp" data-wc-block="items"><div class="ost c-arc">Agentes${chosen ? ` de ${esc(chosen.name)}` : ''}</div>${shownItems.map((s) => {
-        return `<button class="orow c-arc${isChild(s) ? ' kid' : ''}${kin.has(s.id) ? ' kin' : ''}${s.id === selectedId ? ' sel' : ''}" data-item-id="${esc(s.id)}" data-cn="${colorName(s)}">
-          <span class="oname">${entryText(s, !chosen, hitOf(s))}</span>
-        </button>`;
-      }).join('')}</div>`
+    ? `<div class="ogrp" data-wc-block="items"><div class="ost c-arc">Agentes${chosen ? ` de ${esc(chosen.name)}` : ''}</div>${shownItems.map((s) =>
+        rowHTML(s, { cls: `c-arc${isChild(s) ? ' kid' : ''}${kin.has(s.id) ? ' kin' : ''}${s.id === selectedId ? ' sel' : ''}`, project: !chosen, info: hitText(hitOf(s)) })).join('')}</div>`
     : `<div class="oempty c-arc">${emptyText}</div>`;
 
   setHTML(host, projHTML + itemHTML);
@@ -494,7 +534,7 @@ function renderOffice() {
   initOfficeMenu();
   updateAtlasMeta();
   if (!document.body.classList.contains('office-open')) return;
-  renderOfficeHitl();
+  renderNeeds();
   renderOfficeClaims();
   renderOfficeHarnesses();
   renderOfficeResults();
@@ -546,21 +586,29 @@ async function openEditor(cwd, file = '') {
   else say(`Abierto en ${out.editor}`, 2200);
 }
 
-let syncStyleUi = () => {};
+// De lejos, los botones de estilo valen para todos; al acercarse a un proyecto, solo para ese, y su nombre lo dice
+let syncStyleUi = () => {}, lookAt = () => {};
 const lg = document.createElement('div'); lg.className = 'cycle';
-lg.innerHTML = STYLES.map((name, i) => `<button data-phase="${i}" title="Ver todos los proyectos en ${name}">${name}</button>`).join('') + '<button class="auto on" title="Cada proyecto con su propio estilo">Auto</button>';
+lg.innerHTML = '<span class="who" aria-live="polite"></span>' + STYLES.map((name, i) => `<button data-phase="${i}">${name}</button>`).join('') + '<button class="auto on" title="Cada proyecto con su propio estilo">Auto</button>';
 document.body.appendChild(lg);
 {
-  let pinned = null;
+  let pinned = null, looked = null;
+  const follow = (end) => { wcUi.schedule(); if (performance.now() < end) requestAnimationFrame(() => follow(end)); }; // la tinta acompaña al texto mientras se desliza
   const mark = () => {
-    lg.querySelectorAll('[data-phase]').forEach((el, i) => el.classList.toggle('pin', pinned === i));
+    const name = scene.clusters().find((c) => c.key === looked)?.name, on = name ? scene.styleOf(looked) : pinned;
+    lg.classList.toggle('one', Boolean(name));
+    lg.firstChild.textContent = name ? `${name}:` : '';
+    lg.querySelectorAll('[data-phase]').forEach((el, i) => { el.classList.toggle('pin', on === i); el.title = `Ver ${name || 'todos los proyectos'} en ${STYLES[i]}`; });
     lg.querySelector('.auto').classList.toggle('on', pinned == null);
     const phb = document.getElementById('phb');
     if (phb) [...phb.children].forEach((b) => b.classList.toggle('on', (pinned == null && b.dataset.p === 'auto') || String(pinned) === b.dataset.p));
-    wcUi.setStyle(pinned);
+    wcUi.setStyle(on);
   };
   syncStyleUi = (val) => { pinned = val; scene.setStyle(pinned); mark(); };
-  lg.querySelectorAll('[data-phase]').forEach((el, i) => el.addEventListener('click', () => syncStyleUi(pinned === i ? null : i)));
+  lookAt = (key) => { looked = key; mark(); follow(performance.now() + 340); };
+  lg.querySelectorAll('[data-phase]').forEach((el, i) => el.addEventListener('click', () => {
+    if (looked) { scene.setClusterStyle(looked, i); mark(); } else syncStyleUi(pinned === i ? null : i);
+  }));
   lg.querySelector('.auto').addEventListener('click', () => syncStyleUi(null));
 }
 
@@ -586,9 +634,10 @@ addEventListener('keydown', (e) => {
   if (key === 'i' && !e.repeat) setOfficeOpen(!document.body.classList.contains('office-open'), { search: false });
   else if (key === 'f') scene.reset();
   else if (key === 'escape') {
-    // de uno en uno: cierra el menú, luego la ficha y, sin nada abierto, vuelve a la vista general
+    // de uno en uno: cierra el menú, luego la ficha, luego el resumen y, sin nada abierto, vuelve a la vista general
     if (document.body.classList.contains('office-open')) setOfficeOpen(false);
     else if (selectedId) select(null);
+    else if (awayBox.firstChild) closeAway();
     else scene.reset();
   }
 });
@@ -648,7 +697,8 @@ function applyData(d) {
   for (const fc of fakeClusters.values()) fakeList.push(...fc.items);
   data = { ...d, sessions: realSessions.concat(fakeList) };
   scene.setSessions(data.sessions);
-  updateAlertBadge();
+  updateBadge();
+  renderAway();
   renderOffice();
   applyPendingInlineFocus();
   renderDetail();
@@ -824,4 +874,5 @@ initOfficeMenu();
 wcUi.schedule();
 loadCfg().then(() => { renderDetail(); wcUi.schedule(); });
 scene.ready.then(connect);
+if (!pendingInlineFocus) watchReturn((since, until) => { away = { since: away?.since ?? since, until, visited: new Set(), all: false }; renderAway(); });
 window.__canvas = { scene, applyData, select, setOfficeOpen, wcUi, get data() { return data; } };

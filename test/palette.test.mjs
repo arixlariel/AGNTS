@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as P from '../public/palette.js';
 import { FLOWER_POOL } from '../public/flora.js';
-import { ago, agoText, capital, fmtReset, fmtTok, esc, untilText } from '../public/format.js';
+import { ago, agoText, capital, fmtReset, fmtTok, esc, lasting, untilText } from '../public/format.js';
 
 const NAMES = ['indigo', 'bermellon', 'siena', 'salvia', 'ocre', 'violeta', 'garanza', 'plomo'];
 
@@ -21,6 +21,7 @@ test('paletas: los cuatro estilos definen los mismos ocho colores', () => {
 test('prioridad: cubre todos los colores y solo rojo, rosa, gris y azul cuentan como alerta', () => {
   assert.deepEqual([...P.COLOR_PRIORITY].sort(), [...NAMES].sort());
   assert.deepEqual(P.ALERT_COLORS, ['bermellon', 'garanza', 'siena', 'violeta']);
+  assert.deepEqual([...P.URGENT_COLORS, P.FULL_COLOR], P.ALERT_COLORS, 'los tres que te necesitan y, aparte, el del contexto');
   for (const c of [...Object.values(P.STATUS_COLOR), ...P.PULSE]) assert.ok(NAMES.includes(c), c);
 });
 
@@ -44,6 +45,7 @@ test('formato: tiempos, cifras y escapado en los límites', () => {
   assert.deepEqual([null, undefined, NaN, 0, 999, 1000, 125_000, 1_250_000, 34_000_000].map(fmtTok), ['—', '—', '—', '0', '999', '1k', '125k', '1.3M', '34M']);
   assert.deepEqual([null, 0, now, now - 1, 'x', now + 45 * MIN, now + 200 * MIN, now + 96 * 60 * MIN].map((t) => fmtReset(t, now)), ['', '', '', '', '', '45m', '3h 20m', '4d']);
   assert.equal(esc(`<b a="1" c='2'>&</b>`), '&lt;b a=&quot;1&quot; c=&#39;2&#39;&gt;&amp;&lt;/b&gt;');
+  assert.deepEqual([0, 14 * MIN, 60 * MIN, 1440 * MIN, 54 * 60 * MIN].map(lasting), ['0m', '14m', '1h', '24h', '2d']);
   assert.equal(esc(null), '');
   assert.equal(capital('hace 5m'), 'Hace 5m');
   const at = (...a) => new Date(2026, 11, ...a).getTime(), from = at(23, 22, 30);

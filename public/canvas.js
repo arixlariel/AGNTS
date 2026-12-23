@@ -3,6 +3,7 @@
 import { createCamera } from './camera.js';
 import { createStore } from './layout-store.js';
 import { createSprites } from './sprites.js';
+import { HAZE, NOTICE_SIZE, createEdges, paintHaze, paintNotice } from './edges.js';
 import { CLIP, STAIN_SIZE, mask, paintStain, shape } from './stains.js';
 import { DROP_DUR, WAVE_DUR, drawRipple, drawWave } from './ripples.js';
 import { ink } from './ink.js';
@@ -15,7 +16,7 @@ import {
 } from './cluster-layout.js';
 import { solveClusterItems } from './item-layout.js';
 import { TAU, clamp, hash01, hashStr, lerp, mkCanvas, rngf, sstep, wc } from './math-art.js';
-import { PAPER, PULSE, STATUS_COLOR } from './palette.js';
+import { PAPER, PULSE, STATUS_COLOR, URGENT_COLORS } from './palette.js';
 
 const KINDS = [ink, reef, garden, solar]; // en el orden en que rotan
 const LEVEL = { agent: 0, thread: 1, api: 2, local: 3 }, SIZE = [150, 96, 58, 58];
@@ -24,12 +25,16 @@ const BOB_DUR = 2.6;                      // lo que tarda en aquietarse un agent
 const FONT = 'italic 600 100px "Iowan Old Style","Palatino Linotype",Georgia,serif';
 const byId = (a, b) => (a.id < b.id ? -1 : 1);
 
-export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
+/**
+ * onLabels(rótulos, estado): los agentes que llevan nombre ahora mismo · onPick(id, x, y, proyecto): clic en un agente, en un nombre o en nada
+ * onLook(clave): el proyecto que se está mirando de cerca, o null · onNotice(id): clic en un aviso del borde · phraseOf(sesión): qué le pasa · covers(): rectángulos de la pantalla que tapan botones y avisos
+ */
+export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phraseOf, covers, maxDpr = 1.5 }) {
   const main = canvas.getContext('2d');
   const S = new Map(), C = new Map();     // agentes por id y proyectos por clave
   const store = createStore(), sprites = createSprites(), forced = new Map(); // forced: colores puestos desde el taller
-  let W = 0, H = 0, DPR = 1, T = 0, pinned = null, sessions = [], selected = null, hover = null, hoverLabel = null;
-  const kindOf = (c) => pinned ?? c.style, styleOf = (c) => KINDS[kindOf(c)];
+  let W = 0, H = 0, DPR = 1, T = 0, pinned = null, sessions = [], selected = null, hover = null, hoverLabel = null, hoverNotice = null;
+  const kindOf = (c) => (c.loose ? c.style : pinned ?? c.style), styleOf = (c) => KINDS[kindOf(c)];
 
   /* ───── de las sesiones a la escena ───── */
 
@@ -303,6 +308,32 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
     ctx.restore();
   }
 
+  /* ───── avisos en el borde ───── */
+
+  const EDGE = 46, edges = createEdges((text, font) => { main.font = font; return main.measureText(text).width; });
+  let covered = [], coveredAt = -1, quiet = false;
+  // De cada proyecto que te espera, su agente más urgente; salvo que ya se vea alguno
+  function stepNotices(dt) {
+    const { seen: [right, bottom] } = camera.free(), rank = (e) => URGENT_COLORS.indexOf(e.cn), wants = [];
+    const at = (e) => { const [x, y] = hit(e); return [x * cam.z + cam.x, y * cam.z + cam.y]; };
+    if (!quiet) for (const c of C.values()) {
+      const them = c.items.filter((e) => e.x !== undefined && rank(e) >= 0), rim = edges.has(c.key) ? 26 : 4; // el aviso no se quita hasta que se ve con holgura
+      if (!them.length || them.some((e) => { const [x, y] = at(e); return x > rim && x < right - rim && y > rim && y < bottom - rim; })) continue;
+      const e = them.sort((a, b) => rank(a) - rank(b) || b.s.lastActive - a.s.lastActive)[0], [x, y] = at(e), more = them.length - 1;
+      wants.push({ key: c.key, id: e.id, cn: e.cn, name: c.name, info: W > 700 ? phraseOf(e.s) + (more ? ` y ${more} más` : '') : '', x, y }); // en el móvil el texto taparía medio proyecto
+    }
+    if (wants.length && (coveredAt < 0 || T - coveredAt > 0.4)) { covered = covers(); coveredAt = T; }
+    const names = labels.map((l) => [(l.lx - l.titleW / 2) * cam.z + cam.x, (l.ly - l.fs / 2) * cam.z + cam.y, (l.lx + l.titleW / 2) * cam.z + cam.x, (l.ly + l.fs / 2) * cam.z + cam.y]);
+    const order = (n) => URGENT_COLORS.indexOf(n.cn);
+    edges.step(dt, wants.sort((a, b) => order(a) - order(b) || (a.key < b.key ? -1 : 1)), [EDGE, EDGE, right - EDGE, bottom - EDGE], [...covered, ...names]);
+  }
+  function drawNotices() {
+    main.save(); main.setTransform(DPR, 0, 0, DPR, 0, 0);
+    edges.draw(main, T, (cn, seed) => sprites.get(`aviso:${cn}:${seed}`, NOTICE_SIZE, NOTICE_SIZE, paintNotice(cn, seed), 2, DPR, -2e6),
+      () => sprites.get('aviso', ...HAZE, paintHaze, 1, DPR, -2e6), hoverNotice);
+    main.restore();
+  }
+
   /* ───── grano de película, fijo a la pantalla y sobre todo lo pintado ───── */
 
   let grain = null;
@@ -342,6 +373,7 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
     }
     drawFarLinks();
     for (const c of seen) drawWaves(c);
+    drawNotices();
     drawGrain(seen.length ? 0.67 + 0.33 * seen.filter((c) => styleOf(c).dark).length / seen.length : 0.67);
     drawFade();
   }
@@ -351,7 +383,22 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
     if (!fade) return;
     const left = 1 - (T - fade.t0) / 0.45;
     if (left <= 0) { fade = null; return; }
-    main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalAlpha = sstep(left); main.drawImage(fade.cv, 0, 0); main.restore();
+    main.save();
+    if (fade.c) { const { x, y, R } = fade.c; main.beginPath(); main.rect(x - R * 1.5, y - R * 1.5, R * 3, R * 3); main.clip(); } // solo cambia ese proyecto
+    main.setTransform(1, 0, 0, 1, 0, 0); main.globalAlpha = sstep(left); main.drawImage(fade.cv, 0, 0); main.restore();
+  }
+  function restyle(list, change) {
+    const cv = mkCanvas(canvas.width, canvas.height);
+    cv.getContext('2d').drawImage(canvas, 0, 0);
+    change();
+    for (const c of list) {
+      c.stainA = 0; c.stainReady = false;
+      arrange(c);
+      for (const e of c.items) { e.x = undefined; e.hit = null; e.vis = 0; e.ready = false; }
+    }
+    settleClusters();
+    fade = { cv, t0: T, c: list.length === 1 ? list[0] : null };
+    wake();
   }
   // Nombre y estado sobre los agentes que se ven de cerca
   function emitLabels() {
@@ -361,7 +408,7 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
       const [hx, hy, , hr] = hit(e), x = hx * cam.z + cam.x, y = (hy - hr * 0.2) * cam.z + cam.y;
       if (x > -80 && x < W + 80 && y > -80 && y < H + 80) out.push({ id: e.id, x, y, R: hr * cam.z, s: e.s });
     }
-    onLabels(out, { hover, selected });
+    onLabels(out, { hover, selected, notices: edges.boxes() });
   }
 
   /* ───── cámara y puntero ───── */
@@ -387,18 +434,28 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
       return sx > 0 && sx < W && sy > 0 && sy < H ? [x, y] : null;
     },
     onHover(x, y) {
-      const e = x === undefined ? null : pick(x, y), l = x === undefined || e ? null : pickLabel(x, y);
+      const out = x === undefined, n = out ? null : edges.pick(x, y)?.key || null, e = out || n ? null : pick(x, y), l = out || n || e ? null : pickLabel(x, y);
       pointerAt = performance.now();
-      canvas.style.cursor = e || l ? 'pointer' : '';
-      if (e !== hover || l !== hoverLabel) { hover = e; hoverLabel = l; wake(); }
+      canvas.style.cursor = n || e || l ? 'pointer' : '';
+      if (n !== hoverNotice || e !== hover || l !== hoverLabel) { hoverNotice = n; hover = e; hoverLabel = l; wake(); }
     },
     onTap(x, y) {
+      const notice = edges.pick(x, y);
+      if (notice) { onNotice(notice.id); return false; }
       const id = pick(x, y), key = id ? null : pickLabel(x, y), r = canvas.getBoundingClientRect();
       onPick(id, x + r.left, y + r.top, key);
       return !key;
     },
   });
   const { cam } = camera;
+  // El proyecto que se mira: el que está en el centro y llena buena parte de la vista. Cuenta a dónde va la cámara, no por dónde pasa
+  let looked = null;
+  function look() {
+    const { cx, cy, vw, vh } = camera.free(), x = (cx - cam.tx) / cam.tz, y = (cy - cam.ty) / cam.tz;
+    const big = (c) => c.Rt * 2 * cam.tz > Math.min(vw, vh) * (c.key === looked ? 0.42 : 0.5), far = (c) => Math.hypot(c.tx - x, c.ty - y) / c.Rt;
+    const c = C.size === 1 ? [...C.values()][0] : [...C.values()].filter((q) => big(q) && far(q) < 1.1).sort((a, b) => far(a) - far(b))[0], key = c?.key ?? null;
+    if (key !== looked) { looked = key; onLook(key); }
+  }
   let pointerAt = -Infinity;
   function pick(sx, sy) {
     const [wx, wy] = camera.toWorld(sx, sy), pad = 6 / cam.z;
@@ -434,7 +491,7 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
     lastBusy = performance.now();
     if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); }
   }
-  const busy = () => camera.busy() || fade || painting
+  const busy = () => camera.busy() || fade || painting || edges.busy()
     || [...C.values()].some((c) => c.waves.length || Math.abs(c.x - c.tx) > 0.5 || Math.abs(c.y - c.ty) > 0.5 || (c.stainReady && c.stainA < 1))
     || [...S.values()].some((e) => e.burst < DROP_DUR || e.drop < BOB_DUR || (e.ready && (e.vis < 1 || e.mix < 1)));
   function frame(ms) {
@@ -447,7 +504,7 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
     const dt = last ? clamp((ms - last) / 1000, 0.004, 0.06) : 1 / 60, start = performance.now();
     last = ms;
     T += dt;
-    if (C.size) { step(dt); camera.step(dt); }
+    if (C.size) { step(dt); camera.step(dt); look(); stepNotices(dt); }
     draw(); painted++;
     emitLabels();
     store.flush(ms);
@@ -476,22 +533,23 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
     reset() { camera.go(everything); },
     /** Todos los proyectos en un mismo estilo, o cada uno en el suyo con null. */
     setStyle(i) {
-      if (i === pinned) return;
-      const cv = mkCanvas(canvas.width, canvas.height);
-      cv.getContext('2d').drawImage(canvas, 0, 0);
-      pinned = i;
-      for (const c of C.values()) { c.stainA = 0; c.stainReady = false; arrange(c); }
-      for (const e of S.values()) { e.x = undefined; e.hit = null; e.vis = 0; e.ready = false; }
-      settleClusters();
-      fade = { cv, t0: T };
-      wake();
+      if (i === pinned && ![...C.values()].some((c) => c.loose)) return;
+      restyle([...C.values()], () => { pinned = i; for (const c of C.values()) c.loose = false; });
     },
+    /** El estilo de un solo proyecto. Se guarda, y se respeta aunque los demás se estén viendo todos en otro. */
+    setClusterStyle(key, i) {
+      const c = C.get(key);
+      if (c && kindOf(c) !== i) restyle([c], () => { c.style = i; c.loose = pinned != null; });
+    },
+    styleOf: (key) => { const c = C.get(key); return c ? kindOf(c) : null; },
+    /** Con el menú abierto los avisos del borde se retiran: ahí ya está la lista entera. */
+    quiet(on) { quiet = on; wake(); },
     clusters: () => [...C.values()].map((c) => ({ key: c.key, name: c.name, n: c.items.length })).sort((a, b) => b.n - a.n),
     colorOf: (id) => S.get(id)?.cn || null,
     frames: () => painted,
     /** Colores de prueba, por agente: [[id, nombre]…]; null devuelve a todos el suyo. */
     setColors(entries) { if (!entries) forced.clear(); else for (const [id, cn] of entries) if (cn) forced.set(id, cn); else forced.delete(id); setSessions(sessions); },
     pulse(id, names) { const e = S.get(id); for (const c of e ? [e.cluster] : C.values()) for (const cn of names) addWave(c, cn, e); wake(); },
-    _S: S, _C: C, _cam: cam, _hit: hit, _sprites: sprites, // para las comprobaciones con el navegador sin ventana
+    _S: S, _C: C, _cam: cam, _hit: hit, _sprites: sprites, _edges: edges, // para las comprobaciones con el navegador sin ventana
   };
 }

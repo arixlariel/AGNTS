@@ -146,7 +146,7 @@ function inkLine(ctx, x0, y0, x1, y1, color = '#2a241e', alpha = 0.36, lw = 0.85
 
 // Icono del menú: un proyecto en miniatura, tres agentes de tinta unidos por su hilo sobre una mancha de papel.
 // `turn` (0..1) lo hace girar al abrirse; los colores no cambian nunca.
-function paintMenuIcon(ctx, cx, cy, R, urgentCount, turn = 0) {
+function paintMenuIcon(ctx, cx, cy, R, { urgent, full }, turn = 0) {
   paintStain(ctx, cx, cy + 1, R * 1.12, R * 1.02, '#cfae86', { seed: 12, alpha: 0.075, layers: 10, edge: true, edgeCol: '#a8845a' });
   ctx.save();
   ctx.translate(cx, cy);
@@ -173,19 +173,19 @@ function paintMenuIcon(ctx, cx, cy, R, urgentCount, turn = 0) {
   ctx.stroke();
   ctx.restore();
 
-  if (urgentCount > 0) {
-    const bx = R * 0.64;
-    const by = -R * 0.64;
-    const label = String(urgentCount);
-    paintStain(ctx, bx, by, 10.5 + Math.max(0, label.length - 1) * 2.6, 10, '#c2241c', {
-      seed: 91, alpha: 0.14, layers: 9,
-    });
-    ctx.fillStyle = '#f8f4ec';
-    ctx.font = '700 10px "Iowan Old Style", Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, bx, by + 0.5);
-  }
+  // en rojo, quien te espera; en azul y más pequeño, quien va muy cargado de contexto
+  ctx.fillStyle = '#f8f4ec';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const count = (n, x, y, size, col, seed) => {
+    if (!n) return;
+    const label = String(n);
+    paintStain(ctx, x, y, size * (1.05 + (label.length - 1) * 0.26), size, col, { seed, alpha: 0.14, layers: 9 });
+    ctx.font = `700 ${size}px "Iowan Old Style", Georgia, serif`;
+    ctx.fillText(label, x, y + 0.5);
+  };
+  count(full, R * 1.02, R * 0.06, 8.5, '#4350d8', 95);
+  count(urgent, R * 0.64, -R * 0.64, 10, '#c2241c', 91);
   ctx.restore();
 }
 
@@ -437,7 +437,7 @@ export function createWatercolorUI() {
   let H = 0;
   let DPR = 1;
   let rafPending = false;
-  const state = { urgent: 0, pinnedStyle: null, selectedPt: null };
+  const state = { urgent: 0, full: 0, pinnedStyle: null, selectedPt: null };
 
   // Reloj de cada panel: `v` recorre 0→1 una coreografía única (aguada, grabado, pinceladas, texto) y la desanda al cerrar.
   // Se puede invertir a mitad de camino.
@@ -567,7 +567,7 @@ export function createWatercolorUI() {
   const brushAt = (dist) => 0.14 + 0.34 * Math.min(1, Math.max(0, dist)) ** 0.85;
 
   // Bloques de texto del menú que aparecen por separado
-  const menuTexts = (office) => [...office.querySelectorAll('.c-arc,.hitlmini,.claimrow')].filter((el) => !el.parentElement.closest('.c-arc,.hitlmini,.claimrow'));
+  const menuTexts = (office) => [...office.querySelectorAll('.c-arc')];
 
   const layer = (cssW, cssH, k) => {
     const c = document.createElement('canvas');
@@ -842,7 +842,7 @@ export function createWatercolorUI() {
           const ir = el.querySelector('input').getBoundingClientRect();
           inkLine(ctx, ir.left + 2, ir.bottom - 1, ir.right - 4, ir.bottom - 2, '#2a241e', 0.36 * k, 0.85, 402);
         });
-        each(all('.hitlmini'), (el, r, k, i) => paintDistinctStroke(ctx, r, '#e29f95', '#ad3024', 415 + i * 11, 0.082 * k, i % 2 ? 1.5 : -1.5));
+        each(all('[data-wc-block="needs"] .orow'), (el, r, k, i) => paintStateStroke(ctx, el, r, 480 + i * 17, i % 2 ? 1.5 : -1.5, k * Math.min(1.5, inkLoad(el))));
         each(all('.claimrow'), (el, r, k, i) => paintDistinctStroke(ctx, r, '#bed4b8', '#688c60', 425 + i * 11, 0.072 * inkLoad(el) * k, i % 2 ? -1.4 : 1.4));
         each(all('.hcard'), (el, r, k, i) => {
           const [col, edge, a] = HARNESS_PIGMENT[el.dataset.tool] || HARNESS_PIGMENT.local;
@@ -917,7 +917,7 @@ export function createWatercolorUI() {
     }
 
     // El icono va encima del origen del cuadrante
-    if (icon) paintMenuIcon(ctx, ox, oy, icon, state.urgent, easeOut(menu.v));
+    if (icon) paintMenuIcon(ctx, ox, oy, icon, state, easeOut(menu.v));
 
     // Muestras de estilo, abajo a la derecha
     const cycle = document.querySelector('.cycle');
@@ -985,9 +985,9 @@ export function createWatercolorUI() {
     setMenu,
     setPanel,
     insideMenu,
-    setBadge(urgent) {
-      if (state.urgent === urgent) return;
-      state.urgent = urgent;
+    setBadge(urgent, full) {
+      if (state.urgent === urgent && state.full === full) return;
+      Object.assign(state, { urgent, full });
       schedule();
     },
     setStyle(pinnedStyle) {

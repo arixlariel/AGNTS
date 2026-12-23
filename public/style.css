@@ -31,6 +31,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:3}
 .lab{position:absolute;left:0;top:0;max-width:300px;padding:6px 14px 6px 10px;will-change:transform}
 .lab.lit{z-index:1}
+.lab.off{visibility:hidden}
 .lab canvas{position:absolute;left:-16px;top:-12px}
 .lab .oname{position:relative}
 
@@ -45,7 +46,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 /* el número lo pinta el icono; esto es para lectores de pantalla */
 .obadge{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 
-.cycle{position:fixed;right:28px;bottom:34px;display:flex;align-items:center;gap:14px;z-index:8;user-select:none}
+.cycle{position:fixed;right:28px;bottom:34px;display:flex;align-items:center;gap:var(--gap);--gap:14px;z-index:8;user-select:none}
 .cycle [data-phase]{
   display:inline-flex;border:0;background:none;align-items:center;justify-content:center;
   min-width:62px;padding:4px 9px;cursor:pointer;white-space:nowrap;
@@ -59,6 +60,10 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
   background:none;border:0;border-bottom:1px dashed transparent;
   color:var(--dim);padding:4px 4px 3px;cursor:pointer;
 }
+.cycle .who{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:italic 600 13px/1.3 var(--serif);text-shadow:0 0 5px var(--bg),0 0 5px var(--bg)}
+.cycle .who:empty{display:none}
+.cycle .auto{max-width:60px;overflow:hidden;transition:max-width .28s ease,padding .28s ease,margin .28s ease,opacity .2s ease,visibility .28s}
+.cycle.one .auto{max-width:0;padding-inline:0;margin-left:calc(-1 * var(--gap));opacity:0;visibility:hidden}
 .cycle .auto:hover{color:var(--ink)}
 .cycle .auto.on{color:var(--ink);border-bottom-color:rgba(42,36,30,.48)}
 
@@ -71,6 +76,30 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 .viewtoggle:hover{color:var(--ink)}
 .notice{position:fixed;left:28px;top:20px;z-index:8;font:italic 500 12.5px/1.2 var(--serif);color:rgba(74,65,56,.85);cursor:default}
 .notice:empty{display:none}
+
+/* ── mientras no estabas: junto al icono del menú, con los mismos rótulos del lienzo ── */
+.away{position:fixed;left:104px;bottom:32px;max-width:344px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.away:empty{display:none}
+.away button{border:0;background:none;color:var(--ink);cursor:pointer;text-align:left}
+.awayh,.away .awaym{border-radius:8px;background:rgba(233,232,227,.62);box-shadow:0 0 9px 5px rgba(233,232,227,.62)} /* papel detrás, por si cae sobre una escena oscura */
+.awayh{display:flex;align-items:center;gap:8px;margin-left:8px;padding-left:2px;font:600 9px/1.2 var(--mono);letter-spacing:.15em;text-transform:uppercase;color:var(--dim)}
+.awayh button{padding:0 6px 2px;font:500 16px/1 var(--mono);color:var(--dim);opacity:.8}
+.awayh button:hover{color:var(--ink);opacity:1}
+/* el margen negativo deja sitio a las pinceladas, que rebasan el texto, cuando la lista se desplaza */
+.awayl{
+  display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:calc(100% + 40px);max-height:min(396px,calc(100vh - 190px));margin:0 -20px;padding:12px 20px;
+  overflow:hidden auto;overscroll-behavior:none;-webkit-mask:var(--edges);mask:var(--edges);--edges:linear-gradient(#0000,#000 14px calc(100% - 14px),#0000);
+}
+.away .lab{position:relative;flex:none;max-width:100%;font:inherit}
+.away .lab:hover b,.away .lab:focus-visible b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.away .lab.seen{opacity:.5}
+.away .awaym{margin:-6px 0 0 8px;padding:2px;font:italic 500 12.5px/1.2 var(--serif);color:var(--dim)}
+.away .awaym:hover{color:var(--ink);text-decoration:underline}
+.away button:focus-visible{outline:1.5px dashed rgba(42,36,30,.55);outline-offset:1px}
+.away.fresh :is(.awayh,.lab,.awaym){animation:brushed .55s cubic-bezier(.3,.7,.3,1) both}
+.away.fresh .lab:nth-child(2){animation-delay:.08s}.away.fresh .lab:nth-child(3){animation-delay:.16s}.away.fresh .lab:nth-child(4),.away.fresh .awaym{animation-delay:.24s}
+@keyframes brushed{from{clip-path:inset(-14px 100% -14px -20px);opacity:0}to{clip-path:inset(-14px -20px -14px -20px);opacity:1}}
+@media (prefers-reduced-motion:reduce){.away *{animation:none!important}}
 
 /* ── menú: cuadrante circular abajo a la izquierda ── */
 .office{
@@ -90,7 +119,7 @@ body.office-closing .office{pointer-events:none}
 .oh small{font:500 8.5px/1 var(--mono);letter-spacing:.17em;text-transform:uppercase;color:var(--dim)}
 
 /* sin aprobaciones o reservas el bloque no existe: si no, el hueco entre secciones se triplica */
-#officeHitl:empty,#officeClaims:empty{display:none}
+#officeNeeds:empty,#officeClaims:empty{display:none}
 .osec,.ogrp{display:flex;flex-direction:column;gap:6px}
 /* El ancho de cada bloque sigue el arco al hacer scroll: nada puede saltar de línea o las filas bailarían */
 .ost{
@@ -124,8 +153,9 @@ body.office-closing .office{pointer-events:none}
 .hhead b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .hico{width:15px;height:15px;flex:none;opacity:.82}
 .hico svg{width:100%;height:100%;display:block}
-.hcnt{font:600 10px var(--mono);color:var(--dim)}
-.hcnt em{font-style:normal;color:#b8201b;font-weight:700}
+.hcnt{display:flex;gap:6px;font:700 10px var(--mono)}
+.hcnt em,.hcnt i{font-style:normal;color:#b8201b}
+.hcnt i{color:#3b46c4}
 .qrow{display:flex;flex-direction:column;gap:3px}
 .qlab{display:flex;justify-content:space-between;font:9.5px var(--mono);color:var(--dim)}
 .qlab b{color:var(--ink);font-weight:600}
@@ -146,8 +176,8 @@ body.office-closing .office{pointer-events:none}
 .ocnt{font:600 10px var(--mono);color:var(--dim);flex:none}
 .oempty{font:italic 12px var(--serif);color:var(--dim);padding:6px 12px}
 
-.hitlmini{padding:7px 8px;border-left:2px solid #c2241c;background:rgba(255,250,242,.45);display:flex;flex-direction:column;gap:6px}
-.hitlmini .linkbtn{font-size:11px}
+.hitlmini{display:flex;flex-direction:column;gap:6px;padding-bottom:4px}
+.hitlmini > :not(.orow){margin:0 10px}
 .hitlmini .hitlcmd{max-height:104px}
 .claimlist{display:flex;flex-direction:column;gap:5px}
 .claimrow{display:flex;align-items:center;gap:6px;padding:5px 7px;border-left:2px solid #5f8656;background:rgba(255,250,242,.4)}
@@ -256,7 +286,8 @@ body.office-closing .office{pointer-events:none}
 .fatal{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font-size:18px;color:var(--dim);z-index:20}
 
 /* ── móvil y paneles estrechos ── */
-@media (max-width:920px){.cycle{gap:8px;right:18px}.cycle [data-phase]{min-width:50px;padding:4px 6px;font-size:12px}}
+@media (max-width:760px){.away{left:28px;bottom:96px}}
+@media (max-width:920px){.cycle{--gap:8px;right:18px}.cycle [data-phase]{min-width:50px;padding:4px 6px;font-size:12px}}
 @media (max-width:700px){
   .cycle{display:none}
   .atlas-corners{inset:8px}
@@ -264,6 +295,8 @@ body.office-closing .office{pointer-events:none}
   .office-btn{width:46px;height:46px}
   .viewtoggle{right:14px;top:12px}
   .notice{left:18px;top:14px}
+  .away{left:12px;right:12px;bottom:78px;max-width:none}
+  body.dock-open .away{display:none}
   .office{left:12px;right:12px;top:42px;bottom:76px;width:auto;height:auto;padding:8px 8px 14px}
   body.office-open #dock{display:none}
   #dock{left:12px;right:12px;top:auto;bottom:76px;width:auto;max-height:56vh}

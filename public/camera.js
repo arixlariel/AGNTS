@@ -21,14 +21,15 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
   let flight = null;      // viaje en curso hacia el encuadre
   let vx = 0, vy = 0, friction = 4.2;
 
-  // Zona libre de botones y paneles, con su centro. Se mide una vez por fotograma
+  // Zona libre de botones y paneles, con su centro, y hasta dónde se ve el lienzo (`seen`). Se mide una vez por fotograma
   let area = null;
   function measure() {
     const wide = W > 700, panel = document.querySelector('#dock > :not(.hidden):not(.leaving)');
     const left = wide ? 44 : 20, right = wide && panel ? 376 : left, top = wide ? 36 : 28;
-    const bottom = wide ? 84 : panel && panel.offsetParent !== null ? H - panel.getBoundingClientRect().top + 14 : 78; // en el móvil la ficha sube desde abajo
+    const sheet = !wide && panel && panel.offsetParent !== null ? panel.getBoundingClientRect().top : H; // en el móvil la ficha sube desde abajo
+    const bottom = wide ? 84 : sheet < H ? H - sheet + 14 : 78;
     const vw = Math.max(120, W - left - right), vh = Math.max(120, H - top - bottom);
-    return { vw, vh, cx: left + vw / 2, cy: top + vh / 2 };
+    return { vw, vh, cx: left + vw / 2, cy: top + vh / 2, seen: [wide && panel ? W - 368 : W, sheet] };
   }
   const free = () => (area ||= measure());
   const minZoom = () => { const { vw, vh } = free(); return computeCanvasBounds(bounds(), vw, vh).minZoom; };
@@ -211,7 +212,7 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
   addEventListener('blur', () => keys.clear());
 
   return {
-    cam, go, step, busy,
+    cam, go, step, busy, free,
     resize(w, h) { W = w; H = h; area = null; if (goal) go(goal, { snap: true }); },
     fitZoom: (rect) => { const { vw, vh } = free(); return computeFitZoom(rect, vw, vh); },
     toWorld: (x, y) => [(x - cam.x) / cam.z, (y - cam.y) / cam.z],

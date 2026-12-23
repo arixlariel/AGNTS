@@ -12,8 +12,10 @@ Necesita Node 22.13 o superior y nada más: no hay dependencias que instalar. `P
 ## Qué se ve
 
 - **Proyectos.** Uno por carpeta, aunque trabajen en ella varias herramientas. Las conversaciones sin carpeta, o abiertas en la carpeta personal, no cuentan.
-- **Estilos.** Tinta, Arrecife, Jardín y Solar. Cada proyecto nuevo toma el siguiente y se lo queda; con los botones de abajo a la derecha se ven todos en uno.
+- **Estilos.** Tinta, Arrecife, Jardín y Solar. Cada proyecto nuevo toma el siguiente y se lo queda. De lejos, los botones de abajo a la derecha los enseñan todos en uno; al acercarte a un proyecto, cambian solo ese.
 - **Agentes.** Las conversaciones de los últimos 60 días y sus subagentes, unidos a quien los lanzó. También los modelos cargados en Ollama y LM Studio, y las API de modelos: las que tienen clave en el entorno y las que un agente acaba de llamar desde la terminal.
+- **Avisos en el borde.** Al acercarte, una gota señala hacia cada proyecto que te necesita y no se ve. Púlsala para ir.
+- **Mientras no estabas.** Al volver después de 15 minutos o más, un resumen de lo que ha terminado o se ha parado.
 - **Sitio fijo.** La disposición se guarda y es la misma en cualquier navegador.
 
 El color solo depende del estado, nunca de la herramienta, y dura hasta que se resuelve lo que lo causó. Si coinciden varios, gana el de más arriba:
@@ -29,7 +31,7 @@ El color solo depende del estado, nunca de la herramienta, y dura hasta que se r
 | Celeste | Trabaja |
 | Verde | Ha terminado |
 
-Los cuatro primeros son los que cuentan como alerta en la pestaña y en el botón del menú.
+Los tres primeros te necesitan: son los que cuentan en la pestaña y en el número grande del botón del menú. Los azules van aparte, en el número pequeño, y en el menú se juntan en una línea.
 
 | Tecla o gesto | Qué hace |
 |---|---|
@@ -37,10 +39,11 @@ Los cuatro primeros son los que cuentan como alerta en la pestaña y en el botó
 | Rueda, pellizco, Intro y Retroceso | Acercar y alejar |
 | Clic en un agente | Centrarlo y abrir su panel |
 | Clic en el nombre de un proyecto | Encuadrarlo |
+| Clic en un aviso del borde | Ir hasta ese agente |
 | `I` | Menú: límites, proyectos y agentes |
 | `/` o Ctrl+K | Buscar un proyecto, un agente o lo que hizo en las últimas 24 horas |
 | `F` | Verlo todo |
-| `Esc` | Cerrar el menú, luego el panel y, sin nada abierto, verlo todo |
+| `Esc` | Cerrar el menú, luego el panel, luego el resumen y, sin nada abierto, verlo todo |
 | `T` | Taller: probar estilos, colores y ondas |
 
 ## Dentro del chat
