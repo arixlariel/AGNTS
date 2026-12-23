@@ -1,11 +1,68 @@
 // Tinta: aguada cálida sobre papel, y cada agente una gota de tinta que se abre en el agua.
-import { TAU, hashStr, rngf, rgba, wc, stamp } from './math-art.js';
+import { TAU, clamp, hashStr, rngf, rgba, wc, stamp } from './math-art.js';
 import { COLORS, INK_STYLE, ITEM_OPACITY } from './palette.js';
 
-function paintStain(x, r, R, size, op) {
+// Contorno de la silueta, en radios: se rodea por fuera, celda a celda, y se suaviza el escalón de la rejilla
+const AROUND = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+export function contour(alpha, side, solid = 150, soft = 9) {
+  const at = (i, j) => i >= 0 && j >= 0 && i < side && j < side && alpha[j * side + i] >= solid, seen = new Set();
+  let best = [];
+  for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) { // si hay motas sueltas, vale el contorno más largo
+    if (!at(i, j) || at(i - 1, j) || seen.has(j * side + i)) continue;
+    const out = [];
+    let x = i, y = j, d = 0;
+    do {
+      out.push([x, y]); seen.add(y * side + x);
+      let k = (d + 6) % 8, tries = 0;
+      while (tries < 8 && !at(x + AROUND[k][0], y + AROUND[k][1])) { k = (k + 1) % 8; tries++; }
+      if (tries === 8) break;
+      x += AROUND[k][0]; y += AROUND[k][1]; d = k;
+    } while ((x !== i || y !== j) && out.length < side * 20);
+    if (out.length > best.length) best = out;
+  }
+  const n = best.length, cell = 3 / side;
+  return best.map((_, i) => {
+    let a = 0, b = 0;
+    for (let k = -soft; k <= soft; k++) { const p = best[(i + k + n * soft) % n]; a += p[0]; b += p[1]; }
+    return [(a / (2 * soft + 1) + 0.5) * cell - 1.5, (b / (2 * soft + 1) + 0.5) * cell - 1.5];
+  });
+}
+
+function* paintStain(x, r, R, size, op, q, c) {
   wc(x, r, 0, 0, R * 1.15, '#c4ae90', { layers: 9, alpha: 0.024 * op, ir: 0.28, edge: 0.12 * op, edgeCol: '#968064', edgeW: 1.6 });
   wc(x, r, 0, 0, R * 0.72, '#b8a080', { layers: 6, alpha: 0.02 * op, ir: 0.26 });
   x.save(); x.globalCompositeOperation = 'destination-over'; x.fillStyle = rgba('#cab89d', Math.min(1, 0.075 * op)); x.fillRect(-size / 2, -size / 2, size, size); x.restore();
+  yield;
+  const path = contour(c.alpha, Math.sqrt(c.alpha.length)), n = path.length;
+  if (!n) return;
+  const wave = (i, f, p) => Math.sin((i / n) * TAU * f + p), spot = (k) => path[Math.floor(r.R() * n)].map((v) => v * R * k);
+  // zonas más cargadas y más lavadas de la misma tierra
+  for (let i = 0; i < 7; i++) wc(x, r, ...spot(r.U(0.35, 0.95)), R * r.U(0.22, 0.46), ['#a98a62', '#c9a878', '#8f8a78', '#b7936a'][i % 4], { layers: 9, alpha: 0.017 * op, ir: 0.42 });
+  yield;
+  // florecidas: donde el agua empujó el pigmento, claro por dentro y con el borde rizado
+  for (let i = 0; i < 4; i++) {
+    const [bx, by] = spot(r.U(0.5, 0.86)), br = R * r.U(0.12, 0.27);
+    x.save(); x.globalCompositeOperation = 'destination-out'; wc(x, r, bx, by, br, '#000000', { layers: 10, alpha: 0.03, ir: 0.44, verts: 18 }); x.restore();
+    for (let j = 0; j < 3; j++) wc(x, r, bx, by, br * (1 + j * 0.035), '#8a6f4c', { layers: 6, alpha: 0.0012, ir: 0.44, verts: 18, edge: 0.13 - j * 0.03, edgeCol: '#7d6242', edgeW: R * 0.0032 });
+  }
+  yield;
+  // la marea: al secarse, el pigmento se queda en el borde, más en unos tramos que en otros
+  const tide = (inset, width, alpha, col) => {
+    const [a, b, d] = [r.U(0, TAU), r.U(0, TAU), r.U(0, TAU)];
+    const rim = (i) => inset + 0.006 * wave(i, 11, b) + 0.003 * wave(i, 37, d);
+    const load = (i) => clamp(0.42 + 0.44 * wave(i, 2, a) + 0.26 * wave(i, 5, b) + 0.16 * wave(i, 13, d) + 0.07 * wave(i, 31, a), 0, 1.35);
+    const line = (i, k) => x.lineTo(path[i % n][0] * R * k, path[i % n][1] * R * k);
+    x.globalAlpha = alpha; x.fillStyle = col; x.beginPath();
+    for (let i = 0; i <= n; i++) line(i, rim(i % n));
+    for (let i = n; i >= 0; i--) line(i, rim(i % n) - width * load(i % n));
+    x.closePath(); x.fill();
+  };
+  x.save();
+  for (let i = 0; i < 5; i++) tide(1, 0.24 - i * 0.03, 0.03, '#a5855a');
+  for (let i = 0; i < 4; i++) tide(0.995, 0.085 - i * 0.014, 0.055, '#94734a');
+  tide(0.985, 0.02, 0.16, '#80623c'); tide(0.985, 0.0085, 0.3, '#6b4f2e');
+  tide(0.9, 0.006, 0.16, '#80623c'); // una marea anterior, más adentro
+  x.restore();
 }
 
 /* ───────── corriente que siguen los filamentos ─────────
