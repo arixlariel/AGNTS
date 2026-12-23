@@ -1,14 +1,6 @@
 // Data layer: one normalized state for engine (3D) and UI (DOM). No rendering here.
-const ALERT = new Set(['error', 'loop', 'collision', 'quota']);
-export const HIGH_CTX = 150_000;
-
-export function sessionKind(s) {
-  if (s.hitlPending || s.status === 'waiting') return 'waiting';
-  if (ALERT.has(s.status) || s.loop || s.collision) return 'fault';
-  if (s.status === 'context' || (s.ctx?.used || 0) >= HIGH_CTX) return 'context';
-  if (s.state === 'working') return 'working';
-  return 'idle';
-}
+import { sessionKind } from './status.js';
+export { sessionKind };
 export const KIND_COLOR = { idle: '#aeb6c6', working: '#58e1ff', context: '#ffc04d', waiting: '#ff5a2e', fault: '#ff2448' };
 const PRIORITY = { waiting: 100, fault: 90, working: 80, context: 65, idle: 10 };
 export const bySalience = (a, b) => (PRIORITY[sessionKind(b)] - PRIORITY[sessionKind(a)]) || ((b.lastActive || 0) - (a.lastActive || 0));
@@ -62,12 +54,15 @@ function buildProjects(sessions) {
 let prev = new Map();
 export function ingest(snap) {
   const first = !state.snapshot;
-  const sessions = Array.isArray(snap.sessions) ? snap.sessions : [];
+  const sessions = (Array.isArray(snap.sessions) ? snap.sessions : []).filter((s) => s && s.id);
   state.snapshot = snap;
   state.online = true;
   state.sessions = sessions;
   state.harnesses = snap.harnesses || [];
-  state.hitl = snap.hitl || [];
+  state.hitl = (snap.hitl || []).map((h) => {
+    const own = sessions.find((s) => s.hitlPending?.id === h.id || s.id === h.sessionId);
+    return { ...h, sessionId: own?.id || h.sessionId, project: own?.project || h.cwd?.split(/[\\/]/).pop() || 'agent' };
+  });
   state.claims = snap.claims || [];
   state.projects = buildProjects(sessions);
 
@@ -76,10 +71,12 @@ export function ingest(snap) {
   const next = new Map();
   for (const s of sessions) {
     const kind = sessionKind(s);
-    next.set(s.id, { kind, lastActive: s.lastActive || 0 });
+    next.set(s.id, { kind, lastActive: s.lastActive || 0, used: s.ctx?.used || 0 });
     const old = prev.get(s.id);
     if (first) continue;
     if (!old) events.push({ type: 'spawn', session: s, kind });
+    // the context shrank to under 60%: the harness compacted it
+    else if (s.ctx?.used && s.ctx.used < old.used * 0.6) events.push({ type: 'compact', session: s, kind });
     else if (old.kind !== kind) events.push({ type: 'status', session: s, kind, from: old.kind });
     else if ((s.lastActive || 0) > old.lastActive + 900) events.push({ type: 'activity', session: s, kind });
   }

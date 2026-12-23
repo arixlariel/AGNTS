@@ -13,6 +13,7 @@ import { createCluster, MAX_BLOBS } from './mercury.js';
 import { createParticles } from './particles.js';
 import { createArcs, createConduits, createFieldStreams, createGimbals, createWand } from './effects.js';
 import * as store from '../core/store.js';
+import { contextFill } from '../core/status.js';
 
 const SLOTS = [{ x: 0, z: 0.15, r: 1.18 }];
 for (const [deg, d] of [[62, 2.95], [-62, 2.95], [112, 3.05], [-112, 3.05], [0, 2.95], [180, 2.75]]) {
@@ -20,6 +21,9 @@ for (const [deg, d] of [[62, 2.95], [-62, 2.95], [112, 3.05], [-112, 3.05], [0, 
   SLOTS.push({ x: Math.sin(a) * d * 1.05, z: Math.cos(a) * d * 0.92, r: 0.8 });
 }
 const HOME = { az: 0, el: 0.6, dist: 12.2, target: new THREE.Vector3(0, 0.25, 0.55) };
+const DAY = 86_400_000;
+// A droplet is someone in the room: busy, waiting on you, broken, or seen in the last day. The rest are in the lists.
+const inRoom = (s) => store.sessionKind(s) === 'waiting' || s.state === 'working' || Date.now() - (s.lastActive || 0) < DAY;
 const URGENCY = { fault: 5, waiting: 4, working: 3, context: 2, idle: 1 };
 
 export async function createStage(canvas) {
@@ -66,17 +70,23 @@ export async function createStage(canvas) {
   beam.material.colorNode = beamColor.mul(beamPower).mul(float(1).sub(uv().y).pow(3)).mul(streak).mul(0.11);
   scene.add(beam);
 
+  // Seven chambers, any number of projects: the most urgent and most recent get one, and so does whatever is selected.
+  const rank = (a, b) => (URGENCY[b.kind] - URGENCY[a.kind]) || (b.lastActive - a.lastActive);
   function assign() {
     const present = new Map(store.state.projects.map((p) => [p.name, p]));
-    for (const s of slots) if (s.project && !present.has(s.project.name)) { s.project = null; }
-    for (const s of slots) if (s.project) s.project = present.get(s.project.name);
+    const sel = store.state.selection;
+    const wanted = sel?.type === 'project' ? sel.id : sel ? store.findSession(sel.id)?.project : null;
+    const top = [...present.values()].sort((a, b) => (b.name === wanted) - (a.name === wanted) || rank(a, b)).slice(0, slots.length);
+    const keep = new Set(top.map((p) => p.name));
+    for (const s of slots) {
+      if (!s.project) continue;
+      if (keep.has(s.project.name)) s.project = present.get(s.project.name);
+      else { s.project = null; s.agents.clear(); }
+    }
     const shown = new Set(slots.map((s) => s.project?.name));
-    const waiting = store.state.projects.filter((p) => !shown.has(p.name))
-      .sort((a, b) => (URGENCY[b.kind] - URGENCY[a.kind]) || (b.lastActive - a.lastActive));
-    for (const p of waiting) {
-      let slot = slots.find((s) => !s.project);
-      if (!slot) slot = slots.find((s) => s.project.kind === 'idle' && URGENCY[p.kind] > 1);
-      if (!slot) break;
+    for (const p of top) {
+      if (shown.has(p.name)) continue;
+      const slot = slots.find((s) => !s.project);
       slot.project = p;
       slot.agents.clear();
     }
@@ -84,7 +94,7 @@ export async function createStage(canvas) {
       const p = s.project;
       s.vessel.setKind(p ? p.kind : 'idle');
       s.vessel.plate(p ? p.name : 'standby', p ? `${p.sessions.length} ${p.sessions.length === 1 ? 'agent' : 'agents'} · ${p.working} active` : `chamber ${s.i + 1}`);
-      const list = p ? [...p.sessions].sort(store.bySalience).slice(0, MAX_BLOBS - 1) : [];
+      const list = p ? p.sessions.filter((x) => inRoom(x) || x.id === store.state.selection?.id).sort((a, b) => (b.id === store.state.selection?.id) - (a.id === store.state.selection?.id) || store.bySalience(a, b)).slice(0, MAX_BLOBS - 1) : [];
       const ids = new Set(list.map((x) => x.id));
       for (const [id, a] of s.agents) if (!ids.has(id)) a.leaving = true;
       for (const session of list) {
@@ -119,6 +129,12 @@ export async function createStage(canvas) {
     fire(slot);
     if (ev.type === 'activity') dripFrom(slot, agent, 2);
     if (ev.type === 'spawn') { dripFrom(slot, agent, 5); slot.vessel.ferro.kick(0.9); }
+    if (ev.type === 'compact') { // the droplet collapses into its pool and reforms smaller
+      dripFrom(slot, agent, 14);
+      agent.grow = 0.25;
+      slot.vessel.ferro.splash(0, 0, 3);
+      shock(slot, store.KIND_COLOR.context);
+    }
     if (ev.type === 'status') {
       dripFrom(slot, agent, 8);
       slot.vessel.ferro.kick(1.2);
@@ -165,7 +181,7 @@ export async function createStage(canvas) {
     if (!sel) return null;
     return sel.type === 'project' ? slots.find((s) => s.project?.name === sel.id) || null : locate(sel.id)?.slot || null;
   };
-  store.on('select', () => focus(selectedSlot()));
+  store.on('select', () => { assign(); focus(selectedSlot()); });
   const resetCamera = () => { store.select(null); focus(null); };
 
   // ---- pointer: orbit, magnet wand, picking -----------------------------------------------------
@@ -294,6 +310,8 @@ export async function createStage(canvas) {
     cluster.blobs[0].set(slot.x, coreY, slot.z, n ? 0.12 + Math.min(n, 8) * 0.012 : 0);
     cluster.tints[0].copy(slot.vessel.color).multiplyScalar(0.5);
     for (const [id, a] of slot.agents) {
+      // the shader has a fixed number of droplets: one still merging back gives up its place to a newcomer
+      if (i >= MAX_BLOBS) { if (a.leaving) slot.agents.delete(id); continue; }
       const total = Math.max(3, n);
       const spin = a.kind === 'waiting' ? 0 : a.kind === 'working' ? 0.22 : 0.05;
       a.orbit = (a.orbit ?? (a.seat / total) * Math.PI * 2 + slot.i) + spin * dt;
@@ -310,14 +328,16 @@ export async function createStage(canvas) {
       a.pos.addScaledVector(a.vel, dt);
       a.grow += ((a.leaving ? 0 : 1) - a.grow) * (1 - Math.exp(-2.5 * dt));
       if (a.leaving && a.grow < 0.04) { slot.agents.delete(id); slot.vessel.ferro.splash(0, 0, 2); continue; }
-      const used = Math.min(1, (a.session.ctx?.used || 30_000) / (a.session.ctx?.max || 200_000));
+      const used = contextFill(a.session)?.ratio ?? 0.15;
       const picked = sel?.type === 'session' && sel.id === id;
-      a.radius = (0.115 + used * 0.12) * a.grow * (picked ? 1.35 + Math.sin(t * 5) * 0.04 : 1) * Math.min(1, slot.r + 0.1);
+      // finished more than an hour ago: smaller, so the ones at work stand out
+      const resting = a.session.state !== 'working' && a.kind !== 'waiting' && Date.now() - (a.session.lastActive || 0) > DAY / 24;
+      a.radius = (0.095 + used * 0.075) * (resting ? 0.7 : 1) * a.grow * (picked ? 1.35 + Math.sin(t * 5) * 0.04 : 1) * Math.min(1, slot.r + 0.1);
       cluster.blobs[i].set(a.pos.x, a.pos.y, a.pos.z, a.radius);
       const bristle = a.kind === 'fault' ? 0.55 : a.kind === 'working' ? 0.03 + 0.5 * Math.max(0, 1 - (Date.now() - (a.session.lastActive || 0)) / 2500) : a.kind === 'context' ? 0.16 : 0;
       a.bristle = (a.bristle || 0) + (bristle - (a.bristle || 0)) * (1 - Math.exp(-4 * dt));
       cluster.spikes[i] = a.bristle * a.radius;
-      cluster.tints[i].set(store.KIND_COLOR[a.kind]).multiplyScalar(a.kind === 'idle' ? 0.12 : a.kind === 'working' ? 0.55 : 1);
+      cluster.tints[i].set(store.KIND_COLOR[a.kind]).multiplyScalar(a.kind === 'idle' ? 0.12 : a.kind === 'working' ? 0.55 : resting ? 0.4 : 1);
       if (picked) cluster.tints[i].multiplyScalar(2);
       // working agents bleed into their vessel
       a.drip -= dt;

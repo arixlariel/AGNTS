@@ -1,5 +1,6 @@
 import { state, on, select, findSession, findProject } from '../core/store.js';
 import { openEditor, sessionDetail } from '../core/source.js';
+import { statusText, contextFill } from '../core/status.js';
 import { h, panel, fit, color, kindOf, fmtAgo, fmtTokens, ctxRatio } from './dom.js';
 
 export function createInspector(anim, host) {
@@ -23,21 +24,29 @@ export function createInspector(anim, host) {
     const scroll = body.scrollTop;
     if (x) {
       kind = kindOf(x); ratio = ctxRatio(x);
+      const fill = contextFill(x), g = x.git, mine = detail?.id === x.id ? detail : null;
       badge.textContent = `AGENT · ${kind.toUpperCase()}`;
-      const events = detail?.id === x.id && detail.events?.length ? detail.events : x.events || [];
-      gauge.setAttribute('aria-label', `Context ${Math.round(ratio * 100)} percent`);
+      const events = mine?.events?.length ? mine.events : x.events || [];
+      gauge.setAttribute('aria-label', fill ? `Context ${Math.round(ratio * 100)} percent` : 'Context size unknown');
       body.replaceChildren(h('h2', {}, x.title || x.id), gauge,
-        kv([['PROJECT', x.project], ['TOOL', x.tool], ['MODEL', x.model], ['BRANCH', x.branch || x.git?.branch], ['DIRTY', x.git?.dirty], ['STEPS', x.steps], ['CONTEXT', `${fmtTokens(x.ctx?.used)} / ${fmtTokens(x.ctx?.max)}`], ['ACTIVE', `${fmtAgo(x.lastActive)} ago`]]),
+        kv([['STATUS', statusText(x)], ['PROJECT', x.project], ['TOOL', x.tool], ['TYPE', x.kind === 'thread' ? 'subagent' : x.kind], ['MODEL', x.model], ['BRANCH', x.branch || g?.branch],
+          ['GIT', g ? `${g.dirty} changed · ${g.ahead} ahead · ${g.behind} behind` : null], ['STEPS', x.steps],
+          ['CONTEXT', x.ctx ? `${fmtTokens(x.ctx.used)}${fill ? ` of ${fmtTokens(fill.at)} ${fill.compacts ? 'before compacting' : 'window'}` : ''}` : null],
+          ['CACHE HIT', x.cache ? `${Math.round(x.cache.ratio * 100)}% of last input` : null],
+          ['STARTED', x.firstActive ? `${fmtAgo(x.firstActive)} ago` : null], ['ACTIVE', `${fmtAgo(x.lastActive)} ago`]]),
         h('div', { class: 'act' }, editorBtn(x.cwd), h('button', { class: 'chip', type: 'button', onclick: () => select({ type: 'project', id: x.project }) }, 'PROJECT ↗')),
-        h('pre', {}, events.slice(-12).map((e) => e.text || e.kind || '').join('\n')));
+        mine?.files?.length ? h('div', { class: 'sect' }, 'FILES NAMED IN ITS ACTIVITY') : null,
+        mine?.files?.length ? h('pre', {}, mine.files.join('\n')) : null,
+        h('div', { class: 'sect' }, 'RECENT ACTIVITY'),
+        h('pre', {}, events.slice(-14).map((e) => `${e.kind === 'err' ? '✕ ' : e.kind === 'user' ? '› ' : ''}${e.text || e.kind || ''}`).join('\n') || 'nothing recorded'));
     } else if (p) {
       kind = p.kind; ratio = p.sessions.length ? p.working / p.sessions.length : 0;
       badge.textContent = `BASIN · ${kind.toUpperCase()}`;
       gauge.setAttribute('aria-label', `${p.working} of ${p.sessions.length} working`);
       body.replaceChildren(h('h2', {}, p.name), gauge,
-        kv([['PATH', p.cwd], ['BRANCH', p.git?.branch], ['DIRTY', p.git?.dirty], ['AHEAD', p.git?.ahead], ['AGENTS', p.sessions.length], ['LAST', `${fmtAgo(p.lastActive)} ago`]]),
+        kv([['PATH', p.cwd], ['BRANCH', p.git?.branch], ['CHANGED', p.git?.dirty], ['AHEAD', p.git?.ahead], ['BEHIND', p.git?.behind], ['AGENTS', p.sessions.length], ['LAST', `${fmtAgo(p.lastActive)} ago`]]),
         h('div', { class: 'act' }, editorBtn(p.cwd)),
-        ...p.sessions.map((q) => h('button', { class: 'q', type: 'button', style: `--c:${color(kindOf(q))}`, onclick: () => select({ type: 'session', id: q.id }) }, h('i'), h('div', { style: 'min-width:0' }, h('span', { class: 't' }, q.title || q.id), h('span', { class: 's' }, `${q.tool} · ${kindOf(q)}`)), h('div', { class: 'r' }, fmtTokens(q.ctx?.used)))));
+        ...p.sessions.map((q) => h('button', { class: 'q', type: 'button', style: `--c:${color(kindOf(q))}`, onclick: () => select({ type: 'session', id: q.id }) }, h('i'), h('div', { style: 'min-width:0' }, h('span', { class: 't' }, q.title || q.id), h('span', { class: 's' }, `${q.tool} · ${statusText(q)}`)), h('div', { class: 'r' }, fmtTokens(q.ctx?.used)))));
     }
     body.scrollTop = scroll;
   }
@@ -48,7 +57,7 @@ export function createInspector(anim, host) {
     const mine = ++token;
     if (sel?.type === 'session') {
       const d = await sessionDetail(sel.id);
-      if (mine === token && d) { detail = { ...(d.session || d), id: sel.id }; render(); }
+      if (mine === token && d) { detail = { ...d, id: sel.id }; render(); }
     }
   });
   on('change', () => {
@@ -76,6 +85,8 @@ export function createInspector(anim, host) {
     g.addColorStop(0, '#dfe7fb'); g.addColorStop(0.25, '#3b4256'); g.addColorStop(0.7, '#07080d'); g.addColorStop(1, col);
     ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = '700 34px "DIN Condensed", sans-serif';
-    ctx.fillText(`${Math.round(shown * 100)}%`, c, c + 10);
+    const x = state.selection?.type === 'session' ? findSession(state.selection.id) : null;
+    const q = state.selection?.type === 'project' ? findProject(state.selection.id) : null;
+    ctx.fillText(q ? `${q.working}/${q.sessions.length}` : x && !contextFill(x) ? '—' : `${Math.round(shown * 100)}%`, c, c + 10);
   });
 }

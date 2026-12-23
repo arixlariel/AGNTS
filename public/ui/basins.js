@@ -24,7 +24,7 @@ export function createBasins(anim) {
       c.p = p;
       c.btn.style.setProperty('--c', color(p.kind));
       c.btn.classList.toggle('sel', state.selection?.type === 'project' && state.selection.id === p.name);
-      c.m.textContent = `${p.working}/${p.sessions.length} LIVE · ${p.kind.toUpperCase()}`;
+      c.m.textContent = `${p.working}/${p.sessions.length} WORKING · ${p.kind.toUpperCase()}`;
     }
     meta.textContent = `${state.projects.length}`;
   }

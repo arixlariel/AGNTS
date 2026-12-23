@@ -15,5 +15,8 @@ try {
   setMode(state.mode);
 } catch (e) {
   console.error(e);
-  document.body.insertAdjacentHTML('beforeend', `<div style="position:fixed;inset:0;display:grid;place-items:center;color:#fff;font:14px monospace">No se pudo iniciar el motor 3D: ${String(e.message).replace(/</g, '&lt;')}</div>`);
+  const note = document.createElement('p');
+  note.className = 'fatal';
+  note.textContent = `The 3D engine could not start: ${e.message}`;
+  document.body.append(note);
 }

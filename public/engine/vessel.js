@@ -97,6 +97,23 @@ export class Vessel {
     this.ferro.mesh.position.y = H;
     this.group.add(this.ferro.mesh);
 
+    // fault: crimson obsidian crystals push up through the fluid around the rim
+    const glass = new THREE.MeshPhysicalNodeMaterial({ color: new THREE.Color('#5a0914'), emissive: new THREE.Color('#2a0207'), metalness: 0.75, roughness: 0.09, clearcoat: 1, flatShading: true });
+    this.shards = new THREE.InstancedMesh(new THREE.ConeGeometry(0.075, 0.5, 5), glass, 14);
+    this.shards.castShadow = true;
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.399, d = R * (0.8 + ((i * 7) % 5) * 0.035), size = 0.95 + ((i * 11) % 7) * 0.15;
+      o.position.set(Math.sin(a) * d, 0.2 * size * R, Math.cos(a) * d);
+      o.rotation.set(Math.cos(a) * 0.38, a, -Math.sin(a) * 0.38); // lean outwards
+      o.scale.setScalar(size * R);
+      o.updateMatrix();
+      this.shards.setMatrixAt(i, o.matrix);
+    }
+    this.shards.position.y = H - 0.05;
+    this.shards.scale.y = 0.001;
+    this.shards.visible = false;
+    this.group.add(this.shards);
+
     // engraved name plate on the floor
     this.canvas = document.createElement('canvas');
     this.canvas.width = 1024; this.canvas.height = 192;
@@ -148,6 +165,9 @@ export class Vessel {
     this.uSpeed.value = this.kind === 'working' ? 0.45 : this.kind === 'fault' ? 1.2 : 0.08;
     this.light.color.copy(this.color);
     this.light.intensity = (this.kind === 'idle' ? 0.25 : 1.5) * alarm + this.ferro.boost * 1.5 + (selected ? 0.8 : 0);
+    const grown = this.shards.scale.y + ((this.kind === 'fault' ? 1 : 0) - this.shards.scale.y) * (1 - Math.exp(-2.2 * dt));
+    this.shards.scale.y = Math.max(0.001, grown);
+    this.shards.visible = grown > 0.02;
     this.ferro.update(dt, t, this.kind === 'idle' ? this.black : this.color);
   }
 }

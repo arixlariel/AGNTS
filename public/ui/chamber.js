@@ -40,10 +40,11 @@ export function createChamber(anim) {
     if (key === shownKey) return; // never rebuild under a finger that is holding
     shownKey = key;
     if (!first) { body.replaceChildren(h('div', { class: 'seal' }, seal, h('div', {}, 'CONTAINMENT NOMINAL', h('br'), 'no decision required'))); return; }
-    const input = typeof first.input === 'string' ? first.input : JSON.stringify(first.input, null, 1);
     body.replaceChildren(h('div', { class: 'req' },
-      h('button', { class: 'who', type: 'button', onclick: () => select({ type: 'session', id: first.sessionId }) }, `${first.project || 'agent'} wants ${first.toolName || 'a tool'} ↗`),
-      h('pre', {}, input || ''),
+      h('button', { class: 'who', type: 'button', onclick: () => select({ type: 'session', id: first.sessionId }) }, `${first.project} wants ${first.toolName || 'a tool'} ↗`),
+      // the whole request, verbatim: nobody should approve what they cannot read
+      h('pre', { tabindex: '0' }, first.summary || '(the harness sent no details)'),
+      first.missing ? h('div', { class: 'hint warn' }, `${first.missing} more characters not shown. Review it in Claude Code.`) : null,
       h('div', { class: 'decide' },
         holdButton('ALLOW', '#63f2a8', () => resolveHitl(first.id, 'allow')),
         holdButton('DENY', '#ff2448', () => resolveHitl(first.id, 'deny'))),

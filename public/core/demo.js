@@ -3,7 +3,7 @@ const PROJECTS = [
   ['atlas-api', 'feat/streaming'], ['lumen-web', 'main'], ['orbit-infra', 'fix/oom'], ['nova-sdk', 'feat/v3'],
   ['quill-docs', 'main'], ['pulse-ios', 'release/2.1'],
 ];
-const TOOLS = ['claude', 'codex', 'antigravity', 'local'];
+const TOOLS = ['claude', 'codex', 'antigravity'];
 const TITLES = ['Stream tokens to client', 'Refactor auth middleware', 'Fix flaky integration test', 'Migrate billing schema', 'Profile render loop', 'Write SDK reference', 'Harden CI pipeline', 'Investigate memory leak', 'Design onboarding', 'Port to Swift 6'];
 const LINES = ['Read src/router.ts', 'Edit lib/store.mjs', 'Bash npm test', 'Grep "TODO" lib/', 'Write docs/api.md', 'Tests passing: 214/214', 'Planning next step', 'Bash git diff --stat'];
 
@@ -30,7 +30,7 @@ export function createDemo(ingest, { seed = 7 } = {}) {
     make(4, null, 'idle'), make(5, 'context', 'working'),
   ];
   sessions[10].ctx.used = 182_000;
-  const hitl = [{ id: 'demo-h1', sessionId: sessions[7].id, project: 'nova-sdk', toolName: 'Bash', input: 'npm publish' }];
+  const hitl = [{ id: 'demo-h1', sessionId: sessions[7].id, cwd: sessions[7].cwd, toolName: 'Bash', summary: 'npm publish' }];
   sessions[7].hitlPending = hitl[0];
 
   let tick = 0;
@@ -54,7 +54,7 @@ export function createDemo(ingest, { seed = 7 } = {}) {
     publish();
   }
   function wait(s) {
-    const h = { id: `demo-h${tick}`, sessionId: s.id, project: s.project, toolName: 'Bash', input: 'git push --force-with-lease' };
+    const h = { id: `demo-h${tick}`, sessionId: s.id, cwd: s.cwd, toolName: 'Bash', summary: 'git push --force-with-lease' };
     hitl.push(h); s.hitlPending = h; s.status = 'waiting'; s.state = 'idle';
   }
   function publish() {
@@ -63,9 +63,10 @@ export function createDemo(ingest, { seed = 7 } = {}) {
       return {
         id, label: id, active: own.length > 0, sessions: own.length, working: own.filter((s) => s.state === 'working').length,
         cacheHitPct: id === 'claude' ? 84 : id === 'codex' ? 71 : null,
-        quota5h: id === 'codex' ? { pct: 40 + (tick % 45) } : id === 'claude' ? { pct: 22 + (tick % 60) } : null,
-        quotaWeek: id === 'codex' ? { pct: 28 } : id === 'claude' ? { pct: 51 } : null,
-        tokens5h: own.length * 310_000,
+        // as in real life: only Codex reports a running percentage
+        quota5h: id === 'codex' ? { pct: 40 + (tick % 45) } : null,
+        quotaWeek: id === 'codex' ? { pct: 28 } : null,
+        tokens7d: own.length * 4_100_000,
       };
     });
     ingest({ now: now(), demo: true, sessions: sessions.map((s) => ({ ...s, ctx: { ...s.ctx } })), harnesses, hitl: [...hitl], claims: [] });

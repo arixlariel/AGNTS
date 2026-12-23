@@ -6,8 +6,9 @@ export function createStream() {
   const meta = h('b');
   const el = panel('stream', 'EXECUTION STREAM', meta, ol);
   const last = new Map();
-  function push(kind, tag, text) {
-    ol.append(h('li', { style: `--c:${color(kind)}` }, h('time', {}, new Date().toTimeString().slice(0, 8)), h('em', {}, tag), text));
+  // stamped with when it happened, not when the page learned of it
+  function push(kind, tag, text, t = Date.now()) {
+    ol.append(h('li', { style: `--c:${color(kind)}` }, h('time', {}, new Date(t).toTimeString().slice(0, 8)), h('em', {}, tag), text));
     while (ol.children.length > 14) ol.firstChild.remove();
   }
   on('event', (e) => {
@@ -15,14 +16,14 @@ export function createStream() {
     if (e.type === 'exit') return push('idle', 'EXIT', e.id);
     if (e.type === 'activity') {
       const line = x.events?.at(-1)?.text;
-      if (line && last.get(x.id) !== line) { last.set(x.id, line); push(e.kind, x.project || '', line); }
+      if (line && last.get(x.id) !== line) { last.set(x.id, line); push(e.kind, x.project || '', line, x.events.at(-1).t); }
       return;
     }
-    push(e.kind, e.type === 'spawn' ? 'SPAWN' : e.kind.toUpperCase(), `${x.project} · ${x.title || x.id}`);
+    push(e.kind, e.type === 'spawn' ? 'SPAWN' : e.type === 'compact' ? 'COMPACTED' : e.kind.toUpperCase(), `${x.project} · ${x.title || x.id}`);
   });
   on('change', () => {
     meta.textContent = state.mode === 'demo' ? 'SIM' : state.online ? 'SSE' : 'OFFLINE';
-    if (!ol.children.length) state.sessions.slice(0, 8).forEach((x) => push(kindOf(x), x.project || '', x.events?.at(-1)?.text || x.title || ''));
+    if (!ol.children.length) state.sessions.slice(0, 8).reverse().forEach((x) => push(kindOf(x), x.project || '', x.events?.at(-1)?.text || x.title || '', x.events?.at(-1)?.t || x.lastActive));
   });
   on('mode', () => { ol.replaceChildren(); last.clear(); });
   return el;

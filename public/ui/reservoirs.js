@@ -6,23 +6,23 @@ const N = 18;
 const hue = (p) => (p >= 85 ? '#ff2448' : p >= 65 ? '#ffc04d' : '#58e1ff');
 
 export function createReservoirs(anim) {
-  const canvas = h('canvas', { role: 'img', 'aria-label': 'Quota per harness' });
-  const meta = h('b', {}, 'USED %');
+  const canvas = h('canvas', { role: 'img', 'aria-label': 'Quota per harness', title: 'A dash means the harness does not report that limit' });
+  const meta = h('b', {}, '5H USED % · WEEK MARK');
   const el = panel('reservoirs', 'RESERVOIRS', meta, canvas);
   const tanks = new Map();
 
   on('change', () => {
     const seen = new Set();
-    for (const hs of state.harnesses) {
+    for (const hs of state.harnesses.filter((x) => x.active !== false)) {
       seen.add(hs.id);
       let t = tanks.get(hs.id);
       if (!t) { t = { y: new Float32Array(N), v: new Float32Array(N), level: 0 }; tanks.set(hs.id, t); }
       const pct = hs.quota5h?.pct ?? null;
       if (t.pct != null && pct != null && pct !== t.pct) t.v[(Math.random() * N) | 0] += (pct - t.pct) * 6 + 14;
-      Object.assign(t, { pct, week: hs.quotaWeek?.pct ?? null, cache: hs.cacheHitPct, label: hs.label || hs.id, tokens: hs.tokens5h, working: hs.working });
+      Object.assign(t, { pct, week: hs.quotaWeek?.pct ?? null, cache: hs.cacheHitPct, label: hs.label || hs.id, tokens: hs.tokens7d, working: hs.working });
     }
     for (const k of tanks.keys()) if (!seen.has(k)) tanks.delete(k);
-    canvas.setAttribute('aria-label', [...tanks.values()].map((t) => `${t.label} ${t.pct ?? 'unmetered'}`).join(', '));
+    canvas.setAttribute('aria-label', [...tanks.values()].map((t) => `${t.label} ${t.pct ?? 'not reported'}`).join(', '));
   });
   on('event', (e) => { const t = tanks.get(e.session?.tool); if (t) t.v[(Math.random() * N) | 0] -= 22; });
 
@@ -30,7 +30,7 @@ export function createReservoirs(anim) {
     const f = fit(canvas);
     if (!f || !tanks.size) return;
     const { ctx, w, h: ht } = f, list = [...tanks.values()].slice(0, 5);
-    const cw = w / list.length, tw = Math.min(46, cw - 16), top = 20, bot = ht - 32;
+    const cw = w / list.length, tw = Math.min(46, cw - 16), top = 20, bot = ht - 42;
     if (tw < 8 || bot - top < tw) return;
     list.forEach((t, i) => {
       const x = cw * i + (cw - tw) / 2, val = t.pct ?? 0;
@@ -64,11 +64,12 @@ export function createReservoirs(anim) {
       if (t.week != null) { const wy = bot - (bot - top) * (t.week / 100); ctx.fillStyle = '#fff'; ctx.fillRect(x - 4, wy, 6, 1.5); ctx.fillRect(x + tw - 2, wy, 6, 1.5); }
       ctx.textAlign = 'center'; const mid = x + tw / 2;
       ctx.fillStyle = '#eef2fb'; ctx.font = '700 15px "DIN Condensed", sans-serif';
-      ctx.fillText(t.pct == null ? '∞' : `${Math.round(val)}`, mid, top - 6);
+      ctx.fillText(t.pct == null ? '—' : `${Math.round(val)}`, mid, top - 6);
       ctx.fillStyle = '#9aa4bb'; ctx.font = '9px "SF Mono", monospace';
-      ctx.fillText(String(t.label).slice(0, 8).toUpperCase(), mid, ht - 18);
+      ctx.fillText(String(t.label).slice(0, 11).toUpperCase(), mid, ht - 28);
       ctx.fillStyle = '#5d667c';
-      ctx.fillText(t.cache != null ? `⟲${Math.round(t.cache)}%` : fmtTokens(t.tokens), mid, ht - 6);
+      ctx.fillText(t.tokens == null ? '7D —' : `7D ${fmtTokens(t.tokens)}`, mid, ht - 16);
+      ctx.fillText(t.cache == null ? 'CACHE —' : `CACHE ${Math.round(t.cache)}%`, mid, ht - 5);
     });
   });
   return el;

@@ -1,5 +1,5 @@
 // Where snapshots come from: the Agent Canvas bridge (SSE) or the built-in demo simulator. Plus the write actions.
-import { state, ingest, emit, toast } from './store.js';
+import { state, ingest, emit, toast, select } from './store.js';
 import { createDemo } from './demo.js';
 
 let es = null, timer = null, demo = null;
@@ -26,6 +26,10 @@ export async function refresh() {
 export function setMode(mode) {
   stop();
   state.mode = mode;
+  state.snapshot = null;
+  state.online = false;
+  select(null);
+  ingest({ sessions: [] });
   state.snapshot = null;
   state.online = false;
   emit('mode', mode);
@@ -68,6 +72,6 @@ export async function openEditor(cwd) {
 
 export async function sessionDetail(id) {
   if (state.mode !== 'live') return null;
-  try { const r = await fetch(`/api/session?id=${encodeURIComponent(id)}`, { cache: 'no-store' }); return r.ok ? await r.json() : null; }
+  try { const r = await fetch(`/api/session?id=${encodeURIComponent(id)}`, { cache: 'no-store' }); return r.ok ? await r.json() : null; } // { events, files }
   catch { return null; }
 }

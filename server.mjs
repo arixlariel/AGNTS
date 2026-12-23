@@ -1,187 +1,122 @@
 #!/usr/bin/env node
-// Standalone Ferrofluid Monolith server — zero dependencies, isolated on port 4794.
-// Bridges live read/action endpoints to Agent Canvas (127.0.0.1:4747) without modifying Agent Canvas.
+// Ferrofluid office: a local page over Agent Canvas. Serves the 3D app and forwards the few calls it needs.
+// Listens on 127.0.0.1 only and never modifies Agent Canvas.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUB = path.join(ROOT, 'public');
-const PORT = Number(process.env.PORT) || 4794;
+const THREE = path.join(ROOT, 'node_modules', 'three');
+const PORT = Number(process.env.PORT || 4794);
 const UPSTREAM = new URL(process.env.AGENT_CANVAS_URL || 'http://127.0.0.1:4747');
+const MAX_BODY = 16_000;
 
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-};
-
-const HOST_OK = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
-
-const IMPORT_MAP = `<script type="importmap">${JSON.stringify({ imports: {
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const IMPORT_MAP = JSON.stringify({ imports: {
   three: '/vendor/three/build/three.webgpu.js',
   'three/webgpu': '/vendor/three/build/three.webgpu.js',
   'three/tsl': '/vendor/three/build/three.tsl.js',
   'three/addons/': '/vendor/three/examples/jsm/',
-} })}</script>`;
+} });
+const HEADERS = {
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin', 'Cross-Origin-Opener-Policy': 'same-origin',
+  'Content-Security-Policy': `default-src 'none'; script-src 'self' 'sha256-${createHash('sha256').update(IMPORT_MAP).digest('base64')}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`,
+};
 
-function sendJson(res, code, obj) {
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(JSON.stringify(obj));
+function send(res, status, type, body, cache = 'no-store') {
+  res.writeHead(status, { ...HEADERS, 'Content-Type': type, 'Cache-Control': cache });
+  res.end(body);
+}
+const sendJson = (res, status, data) => send(res, status, 'application/json; charset=utf-8', JSON.stringify(data));
+const sendText = (res, status, text) => send(res, status, 'text/plain; charset=utf-8', text);
+
+/** Any site open in the browser can reach 127.0.0.1: only this page and programs on this machine get an answer. */
+function isForeign({ headers }, pathname) {
+  const { host = '', origin } = headers, site = headers['sec-fetch-site'];
+  const data = pathname === '/events' || pathname.startsWith('/api/');
+  const visit = headers['sec-fetch-mode'] === 'navigate' && !data; // a link may open the page, not ask for data
+  return !/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) || (origin && origin !== `http://${host}`) || (site && !visit && !/^(same-origin|none)$/.test(site));
 }
 
-function readBody(req, maxBytes = 16_000) {
-  return new Promise((resolve, reject) => {
-    let body = '';
-    req.on('data', (chunk) => {
-      body += chunk;
-      if (body.length > maxBytes) {
-        req.destroy();
-        reject(new Error('payload too large'));
-      }
-    });
-    req.on('end', () => resolve(body));
-    req.on('error', reject);
-  });
-}
-
-async function proxyJson(req, res, upstreamPath, { method = 'GET', requireHeader = false } = {}) {
-  if (requireHeader && req.headers['x-monolith-ui'] !== '1') {
-    return sendJson(res, 405, { error: 'missing x-monolith-ui header' });
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw Object.assign(new Error('payload too large'), { status: 413 });
+    chunks.push(chunk);
   }
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 3000);
+  return Buffer.concat(chunks);
+}
+
+async function forward(req, res, upstreamPath) {
+  const post = req.method === 'POST';
+  // the custom header forces a preflight, so no other site can fire an approval
+  if (post && req.headers['x-monolith-ui'] !== '1') return sendJson(res, 405, { error: 'missing x-monolith-ui header' });
+  const body = post ? await readBody(req) : undefined;
   try {
-    const headers = { 'x-agent-canvas': '1' };
-    let body;
-    if (method === 'POST') {
-      body = await readBody(req);
-      headers['content-type'] = 'application/json';
-    }
-    const r = await fetch(`${UPSTREAM.origin}${upstreamPath}`, { method, headers, body, signal: ctrl.signal });
-    clearTimeout(timer);
-    const text = await r.text();
-    res.writeHead(r.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(text);
-  } catch (err) {
-    clearTimeout(timer);
-    sendJson(res, 502, { offline: true, upstream: UPSTREAM.origin, reason: err?.message || 'unreachable' });
+    const r = await fetch(new URL(upstreamPath, UPSTREAM), {
+      method: req.method, body, signal: AbortSignal.timeout(10_000),
+      headers: { 'x-agent-canvas': '1', ...(post && { 'content-type': 'application/json' }) },
+    });
+    send(res, r.status, 'application/json; charset=utf-8', await r.text());
+  } catch (e) {
+    sendJson(res, 502, { offline: true, error: 'Agent Canvas is not answering', reason: e.name });
   }
 }
 
-function proxySSE(req, res) {
-  const upReq = http.request(
-    {
-      hostname: UPSTREAM.hostname,
-      port: Number(UPSTREAM.port) || 4747,
-      path: '/events',
-      method: 'GET',
-      headers: { Accept: 'text/event-stream', Host: UPSTREAM.host },
-    },
-    (upRes) => {
-      if (upRes.statusCode !== 200) {
-        upRes.resume();
-        if (!res.headersSent) sendJson(res, 502, { offline: true, status: upRes.statusCode });
-        return;
-      }
-      res.writeHead(200, {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
-      });
-      upRes.pipe(res);
-      upRes.on('end', () => { if (!res.writableEnded) res.end(); });
-    },
-  );
-  upReq.on('error', () => {
-    if (!res.headersSent) sendJson(res, 502, { offline: true, upstream: UPSTREAM.origin });
-    else if (!res.writableEnded) res.end();
+function stream(req, res) {
+  const up = http.get(new URL('/events', UPSTREAM), { headers: { accept: 'text/event-stream' } }, (from) => {
+    if (from.statusCode !== 200) { from.resume(); return sendJson(res, 502, { offline: true, status: from.statusCode }); }
+    res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+    from.pipe(res);
+    from.on('error', () => res.destroy());
   });
-  req.on('close', () => upReq.destroy());
-  upReq.end();
+  up.on('error', () => (res.headersSent ? res.destroy() : sendJson(res, 502, { offline: true })));
+  res.on('close', () => up.destroy());
+}
+
+function sendFile(res, pathname) {
+  const vendor = pathname.startsWith('/vendor/three/');
+  const root = vendor ? THREE : PUB;
+  const rel = vendor ? pathname.slice('/vendor/three/'.length) : pathname === '/' ? 'index.html' : pathname.slice(1);
+  const file = path.resolve(root, rel);
+  const type = TYPES[path.extname(file)];
+  if (!type || !file.startsWith(root + path.sep) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return sendText(res, 404, 'not found');
+  let body = fs.readFileSync(file);
+  if (type === TYPES['.html']) body = body.toString().replace('<head>', `<head>\n  <script type="importmap">${IMPORT_MAP}</script>`);
+  send(res, 200, type, body, vendor ? 'max-age=3600' : 'no-cache');
+}
+
+const POSTS = new Set(['/api/open-editor', '/api/hitl/resolve']);
+
+async function handle(req, res) {
+  const url = new URL(req.url, 'http://x');
+  const pathname = decodeURIComponent(url.pathname);
+  if (isForeign(req, pathname)) return sendText(res, 403, 'forbidden');
+  if (POSTS.has(pathname)) return req.method === 'POST' ? forward(req, res, pathname) : sendJson(res, 405, { error: 'method not allowed' });
+  if (req.method !== 'GET') return sendJson(res, 405, { error: 'method not allowed' });
+  if (pathname === '/events') return stream(req, res);
+  if (pathname === '/api/health') return sendJson(res, 200, { ok: true });
+  if (pathname === '/api/state') return forward(req, res, pathname);
+  if (pathname === '/api/session') return forward(req, res, `/api/session?id=${encodeURIComponent(url.searchParams.get('id') || '')}`);
+  if (pathname === '/favicon.ico') { res.writeHead(204, HEADERS); return res.end(); }
+  if (pathname.includes('\0')) return sendText(res, 400, 'bad request');
+  sendFile(res, pathname);
 }
 
 const server = http.createServer((req, res) => {
-  if (!HOST_OK.test(req.headers.host || '')) {
-    res.writeHead(403);
-    return res.end('forbidden');
-  }
-  const url = new URL(req.url, 'http://localhost');
-
-  if (url.pathname === '/api/health') {
-    return sendJson(res, 200, { ok: true, port: PORT, upstream: UPSTREAM.origin });
-  }
-  if (url.pathname === '/events') {
-    return proxySSE(req, res);
-  }
-  if (url.pathname === '/api/live' || url.pathname === '/api/state') {
-    return void proxyJson(req, res, '/api/state');
-  }
-  if (url.pathname === '/api/session') {
-    const id = url.searchParams.get('id') || '';
-    if (!id) return sendJson(res, 400, { error: 'missing id' });
-    return void proxyJson(req, res, `/api/session?id=${encodeURIComponent(id)}`);
-  }
-  if (url.pathname === '/api/open-editor' && req.method === 'POST') {
-    return void proxyJson(req, res, '/api/open-editor', { method: 'POST', requireHeader: true });
-  }
-  if (url.pathname === '/api/hitl/resolve' && req.method === 'POST') {
-    return void proxyJson(req, res, '/api/hitl/resolve', { method: 'POST', requireHeader: true });
-  }
-  if (url.pathname === '/api/claims/release' && req.method === 'POST') {
-    return void proxyJson(req, res, '/api/claims/release', { method: 'POST', requireHeader: true });
-  }
-
-  // three.js is served from node_modules; the import map is injected so index.html stays plain.
-  if (url.pathname.startsWith('/vendor/three/')) {
-    const root = path.join(ROOT, 'node_modules', 'three');
-    const file = path.normalize(path.join(root, url.pathname.slice('/vendor/three/'.length)));
-    if (!file.startsWith(root + path.sep) || !file.endsWith('.js') || !fs.existsSync(file)) {
-      res.writeHead(404);
-      return res.end('not found');
-    }
-    res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'max-age=3600' });
-    return fs.createReadStream(file).pipe(res);
-  }
-
-  if (url.pathname === '/favicon.ico') { res.writeHead(204); return res.end(); }
-
-  let p;
-  try {
-    p = decodeURIComponent(url.pathname);
-  } catch {
-    res.writeHead(400);
-    return res.end('bad request');
-  }
-  if (p === '/') p = '/index.html';
-  const file = path.normalize(path.join(PUB, p));
-  const rel = path.relative(PUB, file);
-  if (rel.startsWith('..') || path.isAbsolute(rel) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-    res.writeHead(404);
-    return res.end('not found');
-  }
-  if (path.extname(file) === '.html') {
-    const html = fs.readFileSync(file, 'utf8').replace('<head>', `<head>\n  ${IMPORT_MAP}`);
-    res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-cache' });
-    return res.end(html);
-  }
-  res.writeHead(200, {
-    'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
-    'Cache-Control': 'no-cache',
+  handle(req, res).catch((e) => {
+    if (res.headersSent) return res.destroy();
+    const status = e instanceof URIError || e.code === 'ERR_INVALID_URL' ? 400 : e.status || 500;
+    if (status === 500) console.error(req.method, req.url, e);
+    sendJson(res, status, { error: status === 413 ? 'payload too large' : status === 400 ? 'bad request' : 'could not complete' });
   });
-  fs.createReadStream(file).pipe(res);
 });
-
-server.on('error', (e) => {
-  console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} already in use.` : e.message);
-  process.exit(1);
-});
-
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`\n  ◈ SYNAPSE // MONOLITH OS (Live Bridge -> ${UPSTREAM.origin}) -> http://127.0.0.1:${PORT}\n`);
-});
+const stop = (why) => { console.error(why); process.exit(1); };
+if (!(Number.isInteger(PORT) && PORT >= 0 && PORT < 65_536)) stop(`PORT=${process.env.PORT} is not a valid port`);
+server.on('error', (e) => stop(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use.` : e.message));
+server.listen(PORT, '127.0.0.1', () => console.log(`Ferrofluid office -> http://127.0.0.1:${server.address().port}  (Agent Canvas: ${UPSTREAM.origin})`));

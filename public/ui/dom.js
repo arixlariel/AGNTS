@@ -1,5 +1,6 @@
 // Tiny DOM + canvas helpers. Data strings only ever go through textContent.
 import { KIND_COLOR, sessionKind } from '../core/store.js';
+import { contextFill } from '../core/status.js';
 
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -29,7 +30,7 @@ export function fmtAgo(ts) {
   const sec = Math.max(0, Math.round((Date.now() - ts) / 1000));
   return sec < 60 ? `${sec}s` : sec < 3600 ? `${Math.floor(sec / 60)}m` : sec < 86400 ? `${Math.floor(sec / 3600)}h` : `${Math.floor(sec / 86400)}d`;
 }
-export const ctxRatio = (x) => Math.min(1, (x.ctx?.used || 0) / (x.ctx?.max || 200_000));
+export const ctxRatio = (x) => contextFill(x)?.ratio ?? 0;
 export function hash(str) { let n = 2166136261; for (const c of String(str)) n = Math.imul(n ^ c.charCodeAt(0), 16777619); return (n >>> 0) / 4294967296; }
 
 // HiDPI canvas that tracks its CSS size. Returns {ctx,w,h} or null while hidden.

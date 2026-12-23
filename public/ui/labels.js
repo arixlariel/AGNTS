@@ -35,7 +35,7 @@ export function createLabels(stage, host) {
         t.sig = sig;
         for (const e of [t.btn, t.path, t.dot]) e.style.setProperty('--c', color(kind));
         t.title.textContent = a.name;
-        t.sub.textContent = p ? `${kind.toUpperCase()} · ${p.working}/${p.sessions.length} LIVE` : kind.toUpperCase();
+        t.sub.textContent = p ? `${kind.toUpperCase()} · ${p.working}/${p.sessions.length} WORKING` : kind.toUpperCase();
         t.pips.replaceChildren(...(p ? Object.entries(p.counts).flatMap(([k, n]) => Array.from({ length: Math.min(n, 8) }, () => h('i', { style: `--c:${color(k)}` }))) : []));
         t.btn.classList.toggle('sel', state.selection?.id === a.name);
       }

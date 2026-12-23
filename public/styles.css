@@ -176,3 +176,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 }
 .only-narrow{display:none}@media (max-width:860px){.only-narrow{display:inline-block}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.inspector .sect{margin:12px 0 4px;color:var(--ink3);letter-spacing:.18em;font-size:9.5px}
+.req pre{user-select:text}
+.req .hint.warn{color:var(--waiting)}
+.fatal{position:fixed;inset:0;z-index:99;display:grid;place-items:center;padding:24px;text-align:center;color:#fff;font:14px monospace}

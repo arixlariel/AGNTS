@@ -43,7 +43,7 @@ export function createUI(stage) {
     ctx.fillStyle = g; ctx.fill();
   });
 
-  const statDefs = [['AGENTS', null, () => state.sessions.length], ['WORKING', 'working', () => state.sessions.filter((x) => x.state === 'working').length], ['CONTEXT', 'context', () => count('context')], ['WAITING', 'waiting', () => count('waiting')], ['FAULTS', 'fault', () => count('fault')], ['TOKENS', null, () => fmtTokens(state.sessions.reduce((n, x) => n + (x.ctx?.used || 0), 0))]];
+  const statDefs = [['AGENTS', null, () => state.sessions.length], ['WORKING', 'working', () => state.sessions.filter((x) => x.state === 'working').length], ['CONTEXT', 'context', () => count('context')], ['WAITING', 'waiting', () => count('waiting')], ['FAULTS', 'fault', () => count('fault')], ['TOKENS 7D', null, () => { const n = state.harnesses.filter((x) => x.tokens7d != null); return n.length ? fmtTokens(n.reduce((a, x) => a + x.tokens7d, 0)) : '--'; }]];
   const count = (k) => state.sessions.filter((x) => kindOf(x) === k).length;
   const stats = statDefs.map(([label, kind, get]) => {
     const v = h('strong', {}, '0');
@@ -101,8 +101,10 @@ export function createUI(stage) {
       x.box.style.setProperty('--c', x.kind && val !== '0' ? color(x.kind) : '#eef2fb');
     }
     const demo = state.mode === 'demo';
-    srcText.textContent = demo ? 'DEMO' : state.online ? 'LIVE :4747' : 'OFFLINE';
-    srcPip.style.setProperty('--c', demo ? '#58e1ff' : state.online ? '#63f2a8' : '#ff2448');
+    // an Agent Canvas with nothing to read serves sample data: say so rather than call it live
+    const sample = !demo && state.online && state.snapshot?.demo;
+    srcText.textContent = demo ? 'DEMO' : !state.online ? 'OFFLINE' : sample ? 'SAMPLE DATA' : 'LIVE';
+    srcPip.style.setProperty('--c', demo ? '#58e1ff' : !state.online ? '#ff2448' : sample ? '#ffc04d' : '#63f2a8');
     const attention = count('fault') ? 'fault' : state.hitl.length || count('waiting') ? 'waiting' : null;
     alarm.classList.toggle('on', !!attention);
     if (attention) alarm.style.setProperty('--c', color(attention));

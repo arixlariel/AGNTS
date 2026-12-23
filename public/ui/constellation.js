@@ -1,6 +1,8 @@
 // Agent constellation: force-directed map, projects as cores, agents orbiting, sparks on activity.
-import { state, on, select } from '../core/store.js';
+import { state, on, select, bySalience } from '../core/store.js';
 import { h, panel, fit, color, kindOf, hash } from './dom.js';
+
+const PER_PROJECT = 8;
 
 export function createConstellation(anim) {
   const canvas = h('canvas', { role: 'img', 'aria-label': 'Map of agents by project' });
@@ -19,7 +21,7 @@ export function createConstellation(anim) {
       let c = nodes.get(key);
       if (!c) { c = { key, x: Math.cos(a) * 60, y: Math.sin(a) * 45, vx: 0, vy: 0, core: true }; nodes.set(key, c); }
       Object.assign(c, { ax: Math.cos(a), ay: Math.sin(a), label: p.name, kind: p.kind, id: p.name });
-      for (const x of p.sessions) {
+      for (const x of [...p.sessions].sort(bySalience).slice(0, PER_PROJECT)) {
         live.add(x.id);
         let n = nodes.get(x.id);
         if (!n) { const r = hash(x.id) * 6.28; n = { key: x.id, x: c.x + Math.cos(r) * 14, y: c.y + Math.sin(r) * 14, vx: 0, vy: 0, born: 1 }; nodes.set(x.id, n); }
@@ -27,7 +29,8 @@ export function createConstellation(anim) {
       }
     });
     for (const k of nodes.keys()) if (!live.has(k)) nodes.delete(k);
-    meta.textContent = `${state.sessions.length} NODES`;
+    const drawn = nodes.size - state.projects.length;
+    meta.textContent = drawn < state.sessions.length ? `${drawn} OF ${state.sessions.length}` : `${drawn} AGENTS`;
   }
   on('change', sync);
   on('event', (e) => { const n = nodes.get(e.session?.id); if (n?.parent) sparks.push({ n, t: 0, back: e.type !== 'spawn' }); if (sparks.length > 40) sparks.shift(); });

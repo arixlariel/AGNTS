@@ -4,14 +4,14 @@ import { h, panel, fit, color, hash } from './dom.js';
 
 const SPAN = 90, RATE = 30; // seconds shown, samples per second
 const LEN = SPAN * RATE;
-const FORCE = { spawn: 1.3, status: 1.1, activity: 0.5, exit: 0.8 };
+const FORCE = { spawn: 1.3, status: 1.1, compact: 1.2, activity: 0.5, exit: 0.8 };
 
 export function createSeismograph(anim) {
   const canvas = h('canvas', { role: 'img', 'aria-label': 'Activity timeline per project' });
   const meta = h('b', {}, `LAST ${SPAN}s`);
   const el = panel('seismo', 'SEISMOGRAPH', meta, canvas);
   const lanes = new Map();
-  let marks = [], acc = 0, clock = 0;
+  let marks = [], acc = 0, clock = 0, shown = [];
 
   const lane = (name) => {
     let l = lanes.get(name);
@@ -21,7 +21,8 @@ export function createSeismograph(anim) {
   on('change', () => {
     const names = new Set(state.projects.map((p) => p.name));
     for (const k of lanes.keys()) if (!names.has(k)) lanes.delete(k);
-    for (const p of state.projects) Object.assign(lane(p.name), { kind: p.kind, working: p.working });
+    for (const p of state.projects) Object.assign(lane(p.name), { kind: p.kind, working: p.working, last: p.lastActive });
+    meta.textContent = lanes.size > shown.length && shown.length ? `LAST ${SPAN}s · ${shown.length} OF ${lanes.size}` : `LAST ${SPAN}s`;
   });
   on('event', (e) => {
     const name = e.session?.project;
@@ -38,8 +39,7 @@ export function createSeismograph(anim) {
     const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const m = hits.find((k) => Math.hypot(k.x - x, k.y - y) < 9);
     if (m) return select({ type: 'session', id: m.id });
-    const names = [...lanes.keys()];
-    const name = names[Math.floor((y / r.height) * names.length)];
+    const name = shown[Math.floor((y / r.height) * shown.length)];
     if (name) select({ type: 'project', id: name });
   });
 
@@ -48,14 +48,17 @@ export function createSeismograph(anim) {
     const steps = Math.min(8, Math.floor(acc)); acc -= Math.floor(acc);
     for (const l of lanes.values()) for (let i = 0; i < steps; i++) {
       const d = 1 / RATE;
-      l.v += (-l.y * 260 - l.v * 2.4) * d + (Math.random() - 0.5) * (2 + l.working * 9);
+      l.v += (-l.y * 260 - l.v * 2.4) * d + (Math.random() - 0.5) * l.working * 4; // a quiet lane is a flat line
       l.y += l.v * d;
       l.buf[l.head] = l.y; l.head = (l.head + 1) % LEN;
     }
     const f = fit(canvas);
     if (!f) return;
-    const { ctx, w, h: ht } = f, names = [...lanes.keys()];
+    // as many lanes as stay readable, the busiest and most recently heard first
+    const { ctx, w, h: ht } = f;
+    const names = [...lanes.keys()].sort((a, b) => lanes.get(b).working - lanes.get(a).working || lanes.get(b).last - lanes.get(a).last).slice(0, Math.max(1, Math.floor(ht / 22))).sort();
     hits = [];
+    shown = names;
     if (!names.length) return;
     const left = 92, lh = ht / names.length, span = w - left - 8;
     ctx.strokeStyle = 'rgba(190,205,235,.07)';
