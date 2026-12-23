@@ -10,8 +10,6 @@ canvas.claims.json
 aliases.json
 *.tmp
 previews/
-preview-*.png
-public/tentaculos.png
 arrecife.png
 jardin.png
 sistema-solar.png

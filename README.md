@@ -1,73 +1,110 @@
 # Agent Canvas
-Un lienzo vivo con tus sesiones de Claude Code, Codex y Antigravity. Cada proyecto (carpeta) es una mancha de acuarela, cada conversacion un item, y el estilo visual (tinta, arrecife, jardin, sistema solar) cambia segun el tipo de trabajo. Todo es local y de solo lectura: nada sale de tu maquina.
 
-## Instalación con tu agente de IA
-Lee [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md): trae la lista de dependencias de cada sistema y un prompt para que tu agente lo deje todo listo. `npm run doctor` comprueba tu máquina.
+Un lienzo vivo con tus agentes de Claude Code, Codex y Antigravity. Cada proyecto es una mancha de acuarela, cada conversación vive dentro de ella y su color dice cómo va. Todo ocurre en tu máquina: lee los registros que esas herramientas ya guardan, no los cambia y no manda nada fuera.
 
-## Uso
-node server.mjs (puerto 4747, o PORT=XXXX node server.mjs). Con --demo usa datos de ejemplo. Requiere Node 22.13 o superior.
+```bash
+node server.mjs          # http://127.0.0.1:4747
+node server.mjs --demo   # con datos de ejemplo
+```
 
-## Dentro del chat (MCP App)
-`mcp.mjs` es un servidor MCP (stdio, sin puertos ni dependencias) que dibuja el mismo lienzo dentro del programa. Registralo una vez con la ruta completa a `mcp.mjs` y pide "ensename el lienzo". Los datos viajan por el propio programa, no por localhost.
+Necesita Node 22.13 o superior y nada más: no hay dependencias que instalar. `PORT=4800 node server.mjs` usa otro puerto y `--open` abre el navegador. [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md) explica la instalación paso a paso, con un prompt para que la haga tu agente.
 
-| Programa | Registro | Donde se ve |
-|---|---|---|
-| Antigravity (app) | entrada `agent-canvas` en `~/.gemini/config/mcp_config.json`: `{"command":"node","args":["/ruta/mcp.mjs"]}` | en el chat y en el panel lateral |
-| Codex (app de escritorio) | `codex mcp add agent-canvas -- node /ruta/mcp.mjs` y `enable_mcp_apps = true` en `[features]` de `~/.codex/config.toml` | en el chat |
-| Claude Code (app, pestana Code) | `.mcp.json` de este proyecto (ya incluido) | en el chat, si tu version lo dibuja |
-| Terminales (CLI de los tres) | no dibujan vistas | usa `node server.mjs` |
+## Qué se ve
 
-En Windows las rutas son del tipo `C:\\ruta\\mcp.mjs`; en Linux y macOS, `/ruta/mcp.mjs`. Probado solo con un anfitrion simulado en macOS; falta confirmarlo dentro de cada programa.
+- **Proyectos.** Uno por carpeta, aunque trabajen en ella varias herramientas. Las conversaciones sin carpeta, o abiertas en la carpeta personal, no cuentan.
+- **Estilos.** Tinta, Arrecife, Jardín y Solar. Cada proyecto nuevo toma el siguiente y se lo queda; con los botones de abajo a la derecha se ven todos en uno.
+- **Agentes.** Las conversaciones de los últimos 60 días y sus subagentes, unidos a quien los lanzó. También los modelos cargados en Ollama y LM Studio, y las API de modelos: las que tienen clave en el entorno y las que un agente acaba de llamar desde la terminal.
+- **Sitio fijo.** La disposición se guarda y es la misma en cualquier navegador.
 
-## Que funciona (probado con datos reales)
-- Lectura de sesiones de Claude Code (incluidos subagentes `subagents/agent-*.jsonl`), Codex (`CODEX_HOME`, `~/.codex`, `$XDG_CONFIG_HOME/codex`) y Antigravity (`GEMINI_HOME`, `~/.gemini`), agrupadas por carpeta; la misma carpeta en varias herramientas es un solo proyecto. Se descartan las conversaciones sueltas y las abiertas directamente en `$HOME`.
-- Harnesses locales (Ollama y LM Studio) configurables vía `OLLAMA_HOST` y `LM_STUDIO_URL`/`LMSTUDIO_HOST` (solo loopback).
-- Detección de APIs configuradas (solo presencia de variable de entorno, nunca su valor) y de scripts que llaman a APIs/modelos locales desde sesiones activas.
-- Estados por item: espera, contexto lleno (umbral en canvas.config.json, por defecto 125k tokens) y commit/push; hilos de Antigravity.
-- Camara (zoom en el cursor, WASD / flechas, Enter y Retroceso, doble clic), menu de proyectos y menu de debug con la tecla de acento grave.
+El color solo depende del estado, nunca de la herramienta, y dura hasta que se resuelve lo que lo causó. Si coinciden varios, gana el de más arriba:
 
-## Heuristicas (funcionan, pero deducen el estado)
-- Build, deploy, tests, seguridad y SEO se deducen del texto de los comandos recientes; en Codex muchos comandos llegan como codigo JavaScript sin comando legible y no se detectan.
-- "Esperando" en Claude se deduce de una herramienta sin resolver; Codex no expone aprobaciones.
+| Color | Qué pasa |
+|---|---|
+| Rojo | Espera tu permiso o tu respuesta |
+| Rosa | Ha llegado al límite de uso |
+| Gris oscuro | Se paró por un error, repite lo mismo sin avanzar o coincide con otro agente en la carpeta |
+| Azul | El contexto pasa del umbral (125.000 tokens) |
+| Blanco | Pasa tests o revisa la seguridad o el SEO |
+| Amarillo | Hace commit, push, compila o despliega |
+| Celeste | Trabaja |
+| Verde | Ha terminado |
 
-## No verificado todavia
-- Color de error y de cuota: los eventos de Codex se leen de datos reales, pero aun no se ha visto un item con esos colores.
-- Hilos derivados de Codex.
-- Ollama y LM Studio: detectados por sus servidores locales (`OLLAMA_HOST`, por defecto `127.0.0.1:11434`, y `LM_STUDIO_URL`/`LMSTUDIO_HOST`, por defecto `127.0.0.1:1234`, siempre solo loopback); probado solo con un servidor simulado, no con los programas reales.
-- Scripts que llaman a APIs y subagentes de Claude Code: implementados y cubiertos por tests sintéticos; falta contrastarlos contra más casos reales en macOS, Linux y Windows.
-- Rendimiento con muchisimas sesiones y en GPUs distintas.
+Los cuatro primeros son los que cuentan como alerta en la pestaña y en el botón del menú.
 
-## Limitaciones conocidas
-- Al abrir la pagina, el lienzo va a tirones uno o dos segundos mientras dibuja los items.
+| Tecla o gesto | Qué hace |
+|---|---|
+| Arrastrar, WASD o flechas | Mover el lienzo |
+| Rueda, pellizco, Intro y Retroceso | Acercar y alejar |
+| Clic en un agente | Centrarlo y abrir su panel |
+| Clic en el nombre de un proyecto | Encuadrarlo |
+| `I` | Menú: límites, proyectos y agentes |
+| `/` o Ctrl+K | Buscar un proyecto, un agente o lo que hizo en las últimas 24 horas |
+| `F` | Verlo todo |
+| `` ` `` | Taller de pruebas de estilos y colores |
 
-## Estado y umbrales (vista lienzo)
-- Cada item muestra una frase de estado ("Necesita tu aprobación", "Límite de 5h alcanzado", "Necesita compactación", "Error en …", "Escribiendo código en …", "Terminó hace …"). La lógica está en `public/status.js`.
-- El aviso de contexto se dispara por defecto a los **125k tokens** (configurable en `canvas.config.json` con `contextWarnTokens`, sin menú de ajustes en la interfaz).
-- Las notificaciones de escritorio nativas están deprecadas y se han retirado del servidor y la interfaz; cada proyecto/herramienta debe gestionar sus propios avisos.
-- La compactación real la decide cada herramienta y esta app no la cambia: la **lee** y la vuelve a leer cada 2 s por conversación (`lib/compaction.mjs`).
-  - Claude Code: `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, `autoCompactWindow` y `modelSettings` en los ajustes administrados, `.claude/settings.local.json`, `.claude/settings.json` del proyecto de cada sesión y `~/.claude/settings.json`. Si la conversación compactó sola después del último cambio, manda lo observado en su transcripción (cubre `--autocompact` y variables de la terminal).
-  - Codex: `model_auto_compact_token_limit` en `.codex/config.toml` del proyecto y en `~/.codex/config.toml`.
-  - Antigravity: no expone contexto ni ajuste.
-- El aviso de contexto es un umbral fijo en tokens (125k por defecto) y se complementa con el aviso de compactación inminente al 95% de la compactación real.
+## Dentro del chat
 
-## Compatibilidad (Windows · macOS · Linux)
-Node ≥ 22.13, sin dependencias nativas. `npm test` (`node --test`) y el CI (`.github/workflows/ci.yml`) corren en los tres sistemas.
+`mcp.mjs` dibuja el mismo lienzo dentro del programa, por MCP y sin abrir puertos. Regístralo una vez con la ruta completa y pide «enséñame el lienzo».
+
+| Programa | Registro |
+|---|---|
+| Claude Code | `claude mcp add --scope user agent-canvas -- node /ruta/mcp.mjs`; en esta carpeta ya está puesto (`.mcp.json`) |
+| Codex | `codex mcp add agent-canvas -- node /ruta/mcp.mjs` y `enable_mcp_apps = true` en `[features]` de `~/.codex/config.toml` |
+| Antigravity | `"agent-canvas": { "command": "node", "args": ["/ruta/mcp.mjs"] }` en `~/.gemini/config/mcp_config.json` |
+
+Los terminales no dibujan vistas: ahí usa la página.
+
+## Para tus agentes
+
+`node cli.mjs` responde sin gastar tokens de más a «¿qué está haciendo cada uno?» y deja reservar una zona de trabajo para que otro agente no la pise. `node cli.mjs help` lista las órdenes. Con `node mcp.mjs --with-office` las mismas consultas se ofrecen también como herramientas MCP.
+
+## De dónde sale cada dato
+
+Todo se lee de los registros de cada herramienta. Lo que no aparece en ellos no se inventa: se deja sin poner.
+
+| | Claude Code | Codex | Antigravity |
+|---|---|---|---|
+| Trabajando o en pausa | Sí, de su lista de sesiones abiertas | Turno abierto en el registro | Sí, de su base de datos |
+| Pide permiso | Con el [aviso conectado](docs/AGENT_SETUP.md#aprobar-permisos-desde-el-lienzo-claude-code-opcional), al momento; sin él, según versión | No lo registra | Sí |
+| Contexto y modelo | Sí | Sí | Sí |
+| Límites de 5 horas y semanal | Solo cuando se agotan | Porcentaje del último uso | Solo cuando se agotan |
+| Cuándo compactará | [De sus ajustes](docs/AGENT_SETUP.md#cuándo-compactará) | Si está en sus ajustes | No lo dice |
+
+Tres cosas se deducen, porque ninguna herramienta las declara:
+
+- **Espera tu respuesta**: su último mensaje acaba en pregunta.
+- **Tests, compilación, publicación, seguridad y SEO**: por el programa que ejecuta.
+- **Coincide con otro agente**: dos conversaciones trabajan a la vez en la misma carpeta.
+
+El formato de estos registros no es público en Codex ni en Antigravity y puede cambiar con una actualización. Si una herramienta deja de verse, `npm run doctor` dice qué encuentra en tu máquina.
+
+## Privacidad y seguridad
+
+- El servidor solo escucha en `127.0.0.1` y rechaza lo que venga de otra web, aunque esté abierta en tu navegador.
+- De las claves de API solo se mira si la variable existe, nunca su valor.
+- Lo que guarda (ajustes, disposición y reservas) se queda junto al programa o en la carpeta que diga `AGENT_CANVAS_DATA`, y está en `.gitignore`.
+- «Abrir en» solo abre carpetas de proyectos que se ven en el lienzo. Sin un editor instalado, enseña el archivo en su carpeta y no lo ejecuta.
+
+## Windows, macOS y Linux
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Claude Code | `%USERPROFILE%\.claude` o `CLAUDE_CONFIG_DIR` | `~/.claude` o `CLAUDE_CONFIG_DIR` | `~/.claude`, `$XDG_CONFIG_HOME/claude` o `CLAUDE_CONFIG_DIR` |
-| Codex | `%USERPROFILE%\.codex` o `CODEX_HOME` | `~/.codex` o `CODEX_HOME` | `~/.codex` o `CODEX_HOME` |
-| Antigravity | `%USERPROFILE%\.gemini\antigravity*` (sin verificar) | `~/.gemini/antigravity*` | `~/.gemini/antigravity*` |
-| `--open` | `cmd /c start` | `open` | `xdg-open` (si falta, abre la URL a mano) |
-| Rutas | `\` y `/`, `file:///C:/…`, sin distinguir mayúsculas | sin distinguir mayúsculas | distingue mayúsculas |
+| Claude Code | `%USERPROFILE%\.claude` | `~/.claude` | `~/.claude` o `~/.config/claude` |
+| Codex | `%USERPROFILE%\.codex` | `~/.codex` | `~/.codex` o `~/.config/codex` |
+| Antigravity | `%USERPROFILE%\.gemini` | `~/.gemini` | `~/.gemini` |
 
-Límites conocidos: en Windows el seguimiento de carpetas renombradas por inodo es menos fiable (NTFS/ReFS); WSL no se mezcla con Windows; en equipos lentos sin aceleración por hardware, el renderizado Canvas 2D puede ir más lento con muchos clústeres.
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME` y `GEMINI_HOME` añaden la carpeta que indiquen. Los modelos locales se buscan en `OLLAMA_HOST` y `LM_STUDIO_URL`, siempre dentro de esta máquina. Los tests corren en los tres sistemas en cada subida; con sesiones reales solo se ha usado en macOS. En Windows, lo que haya dentro de WSL no se ve.
 
-## Antes de subir a GitHub
+## Desarrollo
+
 ```bash
-npm run check   # sintaxis, secretos, rutas/correos personales, archivos grandes, pruebas y .gitignore
+npm test        # tests
+npm run check   # sintaxis, secretos, rutas y correos personales, archivos grandes y tests: antes de subir
+npm run doctor  # qué encuentra en esta máquina
 ```
-`canvas.config.json`, `.canvas-folders.json` y `aliases.json` contienen datos locales y están en `.gitignore`. Al subir, el CI corre `npm run check` y un arranque real en `--demo` en Ubuntu, macOS y Windows con Node 22.13 y 24.
+
+Las reglas del proyecto y el mapa del código están en [AGENTS.md](AGENTS.md).
 
 ## Licencia
-Mozilla Public License 2.0 (MPL-2.0). © Ariel Bustillo León. Ver [LICENSE](LICENSE).
+
+[Mozilla Public License 2.0](LICENSE). © Ariel Bustillo León.

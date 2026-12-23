@@ -1,69 +1,59 @@
-# Instalar Agent Canvas con tu agente de IA
+# Instalar Agent Canvas
 
-Agent Canvas no tiene dependencias de npm. Lo que necesita de tu máquina está en esta lista. Puedes seguirla a mano o pegar el prompt de abajo en Claude Code, Codex o Antigravity, abierto en la carpeta del repositorio.
+No hay dependencias de npm. Sigue los pasos a mano o pega el [prompt del final](#prompt-para-tu-agente) en Claude Code, Codex o Antigravity, abierto en la carpeta del repositorio.
 
-## Qué necesita
+1. Instala [Node](https://nodejs.org) 22.13 o superior. `node --version` dice cuál tienes.
+2. `npm run doctor` comprueba la máquina: qué herramientas encuentra, dónde guardan sus sesiones y qué queda sin conectar.
+3. `node server.mjs` y abre `http://127.0.0.1:4747`.
 
-| Qué | Para qué | Obligatorio |
-|---|---|---|
-| Node 22.13 o superior | Ejecutar el servidor. `node:sqlite` viene incluido y se usa para Antigravity | Sí |
-| Alguna herramienta con sesiones previas: Claude Code (`~/.claude/projects`), Codex (`~/.codex/sessions`, o `$CODEX_HOME`) o Antigravity (`~/.gemini/antigravity`) | Sin sesiones se muestran datos de demo | Sí, al menos una (o usa `--demo`) |
-| Un navegador moderno con Canvas 2D | Dibujar el lienzo | Sí |
+Sin ninguna conversación de Claude Code, Codex o Antigravity se muestran datos de ejemplo.
 
-## Archivos que son tuyos y no se suben a GitHub
+## Ajustes
 
-Se crean en la raíz del repositorio y están en `.gitignore`. No hace falta crearlos a mano.
+Ninguno es obligatorio. Los archivos se guardan junto al programa, o en la carpeta que diga la variable `AGENT_CANVAS_DATA`, y están en `.gitignore`.
 
-- `canvas.config.json`: opcional. Umbral de aviso de contexto en tokens (`contextWarnTokens`, por defecto `150000`).
-- `aliases.json`: opcional. Si renombraste o moviste una carpeta de proyecto, une la ruta vieja con la nueva: `{ "/ruta/vieja": "/ruta/nueva" }`.
-- `.canvas-folders.json`, `canvas.layout.json` y `canvas.claims.json`: estado interno de las carpetas, del lienzo y de reservas efímeras entre agentes.
+| Archivo | Qué contiene |
+|---|---|
+| `canvas.config.json` | `contextWarnTokens`: tokens a partir de los que un agente se pone azul (125000). `editor`: con qué se abren las carpetas: `auto`, `antigravity`, `cursor`, `code` o `system` (el explorador de archivos) |
+| `aliases.json` | Lo escribes tú si una carpeta de proyecto cambió de sitio y no se reconoce sola: `{ "/ruta/vieja": "/ruta/nueva" }` |
+| `canvas.layout.json`, `canvas.claims.json`, `.canvas-folders.json` | Disposición del lienzo, reservas entre agentes y carpetas conocidas. Los escribe el programa |
 
-## Cómo se detecta la autocompactación
+## Aprobar permisos desde el lienzo (Claude Code, opcional)
 
-Agent Canvas solo la lee, nunca la cambia. No hay nada que configurar en esta app.
-
-- **Claude Code**: lee `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, `autoCompactWindow` y `modelSettings` en los ajustes administrados, `.claude/settings.local.json` y `.claude/settings.json` del proyecto de cada sesión, y `~/.claude/settings.json`. Si no hay ajuste, usa el valor por defecto de Claude Code. Si la conversación compactó sola después del último cambio, manda lo observado.
-- **Codex**: solo muestra indicador si `model_auto_compact_token_limit` está en `~/.codex/config.toml` o en `.codex/config.toml` del proyecto, o si Codex ya compactó esa conversación. Sin ninguna de las dos cosas no hay indicador.
-- **Antigravity**: no expone contexto, no hay indicador.
-- Los cambios se detectan en un máximo de 10 segundos.
-
-## Aprobaciones HITL en vivo (Claude Code, opcional)
-
-Si quieres aprobar o denegar permisos de Claude Code directamente desde Agent Canvas, añade este hook HTTP en `~/.claude/settings.json` (solo funciona en local con `node server.mjs` en el puerto `4747`):
+Con este aviso en `~/.claude/settings.json`, cuando Claude Code pide permiso puedes aprobarlo o denegarlo desde el lienzo. Funciona con la página abierta en el puerto 4747.
 
 ```json
 {
   "hooks": {
     "PermissionRequest": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "http",
-            "url": "http://127.0.0.1:4747/api/hooks/claude"
-          }
-        ]
-      }
+      { "matcher": "*", "hooks": [{ "type": "http", "url": "http://127.0.0.1:4747/api/hooks/claude" }] }
     ]
   }
 }
 ```
 
-Si Agent Canvas no responde o pasan 120 s sin pulsar Aprobar/Denegar, el hook devuelve `{}` y Claude Code vuelve a su aviso normal en terminal.
+Si no contestas en dos minutos, o el lienzo no está abierto, Claude Code pregunta en su propia ventana como siempre.
+
+## Cuándo compactará
+
+El lienzo enseña a cuántos tokens compactará cada conversación. Solo lo lee, nunca lo cambia, y lo vuelve a mirar cada 10 segundos.
+
+- **Claude Code**: `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `autoCompactWindow`, `modelSettings` y `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, en los ajustes administrados, los del proyecto y los tuyos. Sin ninguno, el valor de serie.
+- **Codex**: `model_auto_compact_token_limit`, en el `.codex/config.toml` del proyecto o en el tuyo. Sin él no se sabe.
+- **Antigravity**: no lo dice.
+
+Si la conversación ya compactó sola a otra altura, manda lo que hizo de verdad.
 
 ## Prompt para tu agente
-
-Copia y pega esto en tu agente, con la carpeta del repositorio abierta:
 
 ````text
 Quiero dejar funcionando Agent Canvas en esta máquina. Está en la carpeta actual. Lee README.md y docs/AGENT_SETUP.md y haz esto, preguntándome antes de instalar nada con permisos de administrador:
 
-1. Ejecuta `node --version`. Si es menor que 22.13, dime cómo actualizar según mi sistema operativo y espera a que lo haga yo.
-2. Ejecuta `npm run doctor` y explícame cada línea FALTA o AVISO en lenguaje llano.
-3. No crees canvas.config.json, aliases.json ni otros archivos de datos a mano: se generan solos y están en .gitignore.
-4. Arranca el servidor con `node server.mjs` (o `node server.mjs --demo` si no tengo sesiones de ninguna herramienta) y dime la dirección.
-5. Dime que abra la dirección y confirme que el lienzo carga.
-6. Al final, resume qué quedó funcionando y qué no, sin inventar nada que no hayas comprobado.
+1. Ejecuta `node --version`. Si es menor que 22.13, dime cómo actualizar en mi sistema y espera a que lo haga yo.
+2. Ejecuta `npm run doctor` y explícame cada línea FALTA o AVISO con palabras sencillas.
+3. Arranca `node server.mjs` (o `node server.mjs --demo` si no tengo conversaciones de ninguna herramienta) y dime la dirección.
+4. Pídeme que la abra y confirme que se ve el lienzo.
+5. Resume qué funciona y qué no, sin dar por hecho nada que no hayas comprobado.
 
-No cambies archivos del repositorio salvo que yo te lo pida.
+No cambies archivos del repositorio ni mis ajustes salvo que yo te lo pida.
 ````
