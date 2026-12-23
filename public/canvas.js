@@ -24,7 +24,6 @@ import {
   drawSolarForeground,
 } from './solar.js';
 import {
-  CLUSTER_GAP,
   STAIN_HALF_FACTOR,
   placeNewCluster,
   resolveOverlaps,
@@ -506,8 +505,8 @@ export function createScene(canvas, opts = {}) {
             relayoutClusters();
           } else {
             const list = [...C.values()];
-            resolveOverlaps(list, CLUSTER_GAP);
-            compactClusters(list, CLUSTER_GAP);
+            resolveOverlaps(list);
+            compactClusters(list);
           }
           for (const c of C.values()) { c.x = c.tx; c.y = c.ty; }
           layoutDirty = true;
@@ -567,15 +566,14 @@ export function createScene(canvas, opts = {}) {
     const placedList = order.filter((c) => c.placed);
     for (const c of order) {
       if (c.placed) continue;
-      const [px, py] = placeNewCluster(c, placedList, CLUSTER_GAP);
+      const [px, py] = placeNewCluster(c, placedList);
       c.tx = c.x = px; c.ty = c.y = py; c.placed = true; c.anchored = false;
       placedList.push(c);
       layoutDirty = true;
     }
     const list = [...C.values()];
-    const res = resolveOverlaps(list, CLUSTER_GAP);
-    const cmp = compactClusters(list, CLUSTER_GAP);
-    if (res.moved || cmp.moved) layoutDirty = true;
+    const pushed = resolveOverlaps(list), pulled = compactClusters(list);
+    if (pushed || pulled) layoutDirty = true;
     const b = bounds(null, true);
     const sig = b.map((v) => Math.round(v / 10)).join(',');
     if (sig !== lastBoundsSig) {
@@ -1433,7 +1431,7 @@ export function createScene(canvas, opts = {}) {
   function bounds(filter, useTarget = false) {
     const list = [];
     for (const c of C.values()) if (!filter || filter(c)) list.push(c);
-    return computeBounds(list, CLUSTER_GAP * 0.55, useTarget);
+    return computeBounds(list, useTarget);
   }
   function viewInsets() {
     const dk = document.getElementById('dock');
@@ -1466,7 +1464,7 @@ export function createScene(canvas, opts = {}) {
     const { L, R: Rr, T: Tp, B } = viewInsets();
     const vw = Math.max(120, W - L - Rr), vh = Math.max(120, H - Tp - B);
     const wb = bounds();
-    return { ...computeCanvasBounds(C.values(), wb, vw, vh, CLUSTER_GAP * 0.55), L, Rr, Tp, B, vw, vh };
+    return { ...computeCanvasBounds(C.values(), wb, vw, vh), L, Rr, Tp, B, vw, vh };
   }
   const minZoom = () => canvasLimits().minZoom;
   function keepInside() {

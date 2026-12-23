@@ -91,7 +91,7 @@ export function smoothClosedPath(x, pts) {
   x.closePath();
 }
 
-export function deformClamped(r, p, v, cap) {
+function deformClamped(r, p, v, cap) {
   const o = [];
   for (let i = 0; i < p.length; i++) {
     const a = p[i], b = p[(i + 1) % p.length];
