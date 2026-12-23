@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CLUSTER_GAP, STAIN_HALF_FACTOR, LABEL_TOP_FACTOR, ABS_MIN_ZOOM, MAX_ZOOM, STYLE_PREFIX, CLUSTER_TONE_SHIFT_MAX,
-  placeNewCluster, resolveOverlaps, compactClusters, computeBounds, computeCanvasBounds, computeFitZoom, clampCameraViewport, flightPath,
+  CLUSTER_GAP, STAIN_HALF_FACTOR, ABS_MIN_ZOOM, MAX_ZOOM, STYLE_PREFIX, CLUSTER_TONE_SHIFT_MAX,
+  placeNewCluster, resolveOverlaps, compactClusters, computeBounds, computeCanvasBounds, computeFitZoom, computeFrame, computeReach, clampCameraViewport, flightPath,
   buildSilhouetteProfile, computeLabelAnchor, resolveLabelCollisions, assignClusterStyles, clusterToneShift, isResting,
 } from '../public/cluster-layout.js';
 import { SIL_SIZE } from '../public/item-layout.js';
@@ -104,14 +104,29 @@ test('los proyectos nuevos rodean lo que ya hay, aunque esté lejos del origen',
   assert.ok(w1 <= w0 * 1.15 && h1 <= h0 * 1.15, 'el lienzo crece solo lo necesario');
 });
 
-test('computeBounds abarca cada mancha con su nombre', () => {
-  const list = [cluster('a', 600, -500, -300, { R: 420 }), cluster('b', 420, 800, 400)];
-  const [x0, y0, x1, y1] = computeBounds(list, true);
-  assert.ok(x0 <= -500 - 600 * STAIN_HALF_FACTOR);
-  assert.ok(y0 <= -300 - 600 * LABEL_TOP_FACTOR);
-  assert.ok(x1 >= 800 + 420 * STAIN_HALF_FACTOR);
-  assert.ok(y1 >= 400 + 420 * STAIN_HALF_FACTOR);
+// Siluetas de verdad: una con un lóbulo muy alto, otra ancha y otra que cuelga
+const OUTLINES = [{ minX: -1.2, maxX: 1.23, minTopY: -1.38, maxBotY: 1.07 }, { minX: -1.37, maxX: 1.24, minTopY: -1.07, maxBotY: 1.2 }, { minX: -0.87, maxX: 1.09, minTopY: -0.98, maxBotY: 1.38 }];
+
+test('los límites y el encuadre dejan el mismo aire arriba y abajo, y a los lados, sea como sea la mancha', () => {
+  for (const profile of OUTLINES) {
+    const c = cluster('a', 600, -500, -300, { R: 420, profile }), name = 0.262 * 600; // lo más alto que se pone el nombre
+    const seen = [-500 + profile.minX * 600, -300 + profile.minTopY * 600 - name, -500 + profile.maxX * 600, -300 + profile.maxBotY * 600];
+    for (const [what, [x0, y0, x1, y1]] of [['límites', computeBounds([c], true)], ['encuadre', computeFrame(c)]]) {
+      const air = [seen[0] - x0, seen[1] - y0, x1 - seen[2], y1 - seen[3]];
+      assert.ok(air.every((v) => v > 20), `${what}: se ve entero, con su nombre`);
+      assert.ok(Math.max(...air) - Math.min(...air) < 6, `${what}: aire desigual ${air.map(Math.round)}`);
+    }
+  }
   assert.deepEqual(computeBounds([]), [-300, -200, 300, 200], 'sin proyectos también hay lienzo');
+});
+
+test('de cerca, cualquier proyecto se puede llevar al centro arrastrando, también el que está más arriba', () => {
+  const list = [cluster('arriba', 4946, 0, -14000, { profile: OUTLINES[0] }), cluster('grande', 9160, 2000, 9000, { profile: OUTLINES[1] }), cluster('lado', 3000, -16000, 2000, { profile: OUTLINES[2] })];
+  const { panBounds: pan, minZoom } = computeCanvasBounds(computeBounds(list, true), 1400, 685), reach = computeReach(list);
+  for (const c of list) {
+    const [x0, y0, x1, y1] = computeFrame(c), at = [(x0 + x1) / 2, (y0 + y1) / 2];
+    assert.deepEqual(clampCameraViewport(...at, pan, 1400, 685, minZoom * 2, reach), at, c.key);
+  }
 });
 
 test('clampCameraViewport llega a los bordes de cerca y se queda en el centro de lejos', () => {
@@ -129,16 +144,16 @@ function assertCamera(list, vw, vh, name) {
   assert.equal(minZoom, computeFitZoom(world, vw, vh), `${name}: ni un poco más lejos de lo necesario`);
   if (minZoom > ABS_MIN_ZOOM) assert.ok(pan[0] <= world[0] + eps && pan[1] <= world[1] + eps && pan[2] >= world[2] - eps && pan[3] >= world[3] - eps, `${name}: se ve todo`);
   const mid = [(pan[0] + pan[2]) / 2, (pan[1] + pan[3]) / 2];
-  for (const aim of [null, [world[0], world[1]]]) clampCameraViewport(1e9, -1e9, pan, vw, vh, minZoom, aim).forEach((v, i) => near(v, mid[i], 'sin deriva al alejar del todo'));
+  for (const reach of [null, computeReach(list), computeReach(list, [world[0], world[1]])]) clampCameraViewport(1e9, -1e9, pan, vw, vh, minZoom, reach).forEach((v, i) => near(v, mid[i], 'sin deriva al alejar del todo'));
   for (const mult of [1.5, 3, 8]) {
     const z = minZoom * mult, hw = vw / (2 * z), hh = vh / (2 * z);
     const a = clampCameraViewport(-1e9, -1e9, pan, vw, vh, z), b = clampCameraViewport(1e9, 1e9, pan, vw, vh, z);
     [a[0] - hw, a[1] - hh, b[0] + hw, b[1] + hh].forEach((v, i) => near(v, pan[i], `borde ${i} a ${mult}x`));
   }
   for (const c of list) {
-    const cb = computeBounds([c], true), z = computeFitZoom(cb, vw, vh), at = [(cb[0] + cb[2]) / 2, (cb[1] + cb[3]) / 2];
-    if (z < minZoom * 1.6) continue; // cuando casi se ve todo, manda la vista general
-    clampCameraViewport(...at, pan, vw, vh, z, at).forEach((v, i) => near(v, at[i], `${c.key} no se puede centrar`));
+    const cb = computeFrame(c), z = computeFitZoom(cb, vw, vh), at = [(cb[0] + cb[2]) / 2, (cb[1] + cb[3]) / 2];
+    if (z < minZoom * 1.5) continue; // cuando casi se ve todo, manda la vista general
+    clampCameraViewport(...at, pan, vw, vh, z, computeReach(list)).forEach((v, i) => near(v, at[i], `${c.key} no se puede centrar`));
   }
 }
 
@@ -157,7 +172,7 @@ test('lo centrado a propósito deja de contar poco a poco al alejar, sin saltos'
   const pan = [-1000, -600, 1000, 600], aim = [-1000, -600];
   let last = null;
   for (let z = 1; z >= 0.5; z -= 0.005) { // a 0.5 se ve todo
-    const [x] = clampCameraViewport(...aim, pan, 1000, 600, z, aim);
+    const [x] = clampCameraViewport(...aim, pan, 1000, 600, z, [...aim, ...aim]);
     if (last !== null) assert.ok(Math.abs(x - last) * z < 25, `salto a zoom ${z.toFixed(3)}`);
     last = x;
   }

@@ -185,25 +185,6 @@ function paintMenuIcon(ctx, cx, cy, R, { urgent }, turn = 0) {
   ctx.restore();
 }
 
-/** El mismo dibujo para la pestaña del navegador. Allí mide 16 píxeles: la mancha llena el cuadro y el punto rojo ocupa un cuarto. */
-export function tabIcon(urgent) {
-  const cv = document.createElement('canvas'), x = cv.getContext('2d');
-  cv.width = cv.height = 128;
-  x.fillStyle = '#d2ab7a';
-  x.beginPath(); x.ellipse(64, 65, 61, 59, 0, 0, TAU); x.fill();
-  x.save(); x.beginPath(); x.ellipse(64, 65, 63, 62, 0, 0, TAU); x.clip();
-  x.translate(urgent ? 58 : 64, urgent ? 70 : 65); x.scale(2.25, 2.25);
-  paintMenuIcon(x, 0, 0, 24, { urgent: 0 });
-  x.restore();
-  if (urgent) {
-    x.fillStyle = '#f7f1e6'; x.beginPath(); x.arc(92, 36, 37, 0, TAU); x.fill();
-    x.fillStyle = '#e0150c'; x.beginPath(); x.arc(92, 36, 32, 0, TAU); x.fill();
-    x.fillStyle = '#fff'; x.font = `700 ${urgent > 9 ? 36 : 46}px system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText(String(Math.min(urgent, 99)), 92, 39);
-  }
-  return cv.toDataURL();
-}
-
 // Velo de papel del cuadrante: el lienzo se intuye por detrás de las pinceladas
 function paintQuadrantVeil(ctx, ox, oy, R) {
   ctx.save();
@@ -686,10 +667,10 @@ export function createWatercolorUI() {
   }
 
   // ── Panel de detalle: la misma agua, que entra por el borde derecho de la pantalla ──
-  const panelTexts = (el) => [...el.firstElementChild.children, el.lastElementChild];
+  const panelTexts = (el) => [...[...el.firstElementChild.children].map((c) => (c.matches('.phrase') ? c.lastElementChild : c)), el.children[1]];
   const panelAt = (y, dr) => 0.14 + 0.3 * Math.min(1, Math.max(0, (y - dr.top) / dr.height)); // el pincel baja por el panel
 
-  function buildPanelScene(detail, dr, accent) {
+  function buildPanelScene(dr) {
     const x0 = Math.floor(dr.left - 48);
     const y0 = Math.max(0, Math.floor(dr.top - 48));
     const sc = newScene(panel, x0, y0, Math.ceil((W - x0) / PX), Math.ceil((Math.min(H, dr.bottom + 48) - y0) / PX));
@@ -710,44 +691,52 @@ export function createWatercolorUI() {
       }
     }
     return Object.assign(sc, {
-      scroll: detail.scrollTop,
       veil: sc.painted((g) => paintPlateStains(g, dr, 601)),
-      strokes: sc.painted((g) => { inkPlateEdge(g, dr, 601); paintPhraseStroke(g, detail, dr, accent); }),
+      strokes: sc.painted((g) => inkPlateEdge(g, dr, 601)),
     });
   }
 
   const calloutY = (dr) => Math.max(dr.top + 36, Math.min(dr.bottom - 36, dr.top + 112));
 
-  function paintPhraseStroke(ctx, detail, dr, accent) {
-    const phraseEl = detail.querySelector('.phrase');
-    if (!phraseEl) return;
-    const pr = phraseEl.getBoundingClientRect();
-    if (pr.width <= 20 || pr.top < dr.top - 4 || pr.bottom > dr.bottom + 4) return;
-    const pCol = getComputedStyle(phraseEl).getPropertyValue('--c').trim() || accent;
-    const py = pr.top + pr.height * 0.52, { base, edge } = loadOf(pCol);
-    paintBrushStroke(ctx, pr.left - 4, py + 1.5, pr.right + 4, py - 1.5, Math.max(24, pr.height * 0.92), pCol, {
-      seed: 640, alpha: base, edgeCol: edge, layers: LAYERS, bristles: 6, splats: 3,
-    });
+  // La pincelada del estado va dentro de su frase, así que se desplaza, se recorta y cambia con ella. Se pinta solo si cambia
+  const brush = document.createElement('canvas');
+  const BLEED = [16, 13]; // lo que rebasa la frase por los lados y por arriba y abajo
+  function dressPhrase(detail) {
+    const el = detail.querySelector('.phrase'), w = el?.offsetWidth, h = el?.offsetHeight;
+    if (!w || !h) return;
+    const col = getComputedStyle(el).getPropertyValue('--c').trim(), key = [col, w, h, DPR].join();
+    if (brush.parentNode !== el) el.prepend(brush);
+    if (brush._key === key) return;
+    brush._key = key;
+    const [mx, my] = BLEED, { base, edge } = loadOf(col), g = brush.getContext('2d');
+    brush.width = Math.round((w + mx * 2) * DPR); brush.height = Math.round((h + my * 2) * DPR);
+    brush.style.cssText = `left:${-mx}px;top:${-my}px;width:${w + mx * 2}px;height:${h + my * 2}px`;
+    g.setTransform(DPR, 0, 0, DPR, mx * DPR, my * DPR);
+    paintBrushStroke(g, -4, h * 0.52 + 1.5, w + 4, h * 0.52 - 1.5, Math.max(24, h * 0.92), col, { seed: 640, alpha: base, edgeCol: edge, layers: LAYERS, bristles: 6, splats: 3, bow: 0 });
+  }
+  // Al abrir el panel la va extendiendo el pincel, de derecha a izquierda, por delante de su texto
+  function sweepPhrase(dr, t) {
+    const r = brush.getBoundingClientRect(), p = t === null ? 1 : easeOut(span(t, panelAt(r.top + r.height / 2, dr), panelAt(r.top + r.height / 2, dr) + 0.3)) * 1.2;
+    brush.style.maskImage = p >= 1 ? '' : `linear-gradient(to left, #000 ${((p - 0.2) * 100).toFixed(1)}%, transparent ${(p * 100).toFixed(1)}%)`;
   }
 
   function paintPanel(detail) {
     const dr = detail.getBoundingClientRect();
     if (dr.width <= 0 || dr.height <= 0) { panel.p = 1; return; } // tapado por el menú en pantallas estrechas
-    const accent = getComputedStyle(detail).getPropertyValue('--c1').trim() || '#86b27a';
-    if (panel.scene && panel.to && detail.scrollTop !== panel.scene.scroll) panel.v = panel.p = 1;
+    dressPhrase(detail);
     if (panel.p < 1) {
       // las medidas se toman con el texto en su sitio
-      if (!panel.scene) { settle(panelTexts(detail), null); panel.scene = buildPanelScene(detail, dr, accent); }
+      if (!panel.scene) { settle(panelTexts(detail), null); panel.scene = buildPanelScene(dr); }
       const sc = panel.scene;
       const t = panel.v;
       drawArrived(sc, sc.veil, sc.wash, 0.16, t);
       drawBloom(sc, t);
       drawArrived(sc, sc.strokes, sc.brush, 0.09, t);
+      sweepPhrase(dr, t);
       settle(panelTexts(detail), t, (r) => panelAt(r.top + Math.min(r.height, 80) / 2, dr), 14);
     } else {
-      if (panel.scene) { panel.scene = null; settle(panelTexts(detail), null); }
+      if (panel.scene) { panel.scene = null; settle(panelTexts(detail), null); sweepPhrase(dr, null); }
       paintPaperPlate(ctx, dr, 601);
-      paintPhraseStroke(ctx, detail, dr, accent);
     }
 
     // El hilo que lo une a su agente se tiende al final; al cerrar se recoge hacia el panel
@@ -970,6 +959,7 @@ export function createWatercolorUI() {
 
   return {
     schedule,
+    dressPhrase,
     syncLayout,
     setMenu,
     setPanel,

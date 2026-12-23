@@ -278,7 +278,8 @@ test('ficha: todo lo de sus últimas 24 h, contadas desde lo último que hizo', 
 
 test('Antigravity: contexto, modelo, acciones, errores y límites de cada conversación', () => {
   const t = secs(now - HOUR), at = (more) => ({ 1: { 1: t }, ...more });
-  antigravity([{ id: 'a' }, { id: 'sin-creditos' }, { id: 'agotada' }, { id: 'rota' }]);
+  antigravity([{ id: 'a' }, { id: 'sin-creditos' }, { id: 'agotada' }, { id: 'rota' }, { id: 'doble' }, { id: 'medio' }]);
+  for (const [id, model, label] of [['doble', 'gemini-4-neon-tiered-high', 'Gemini Neon (High)'], ['medio', 'claude-sonnet-5-5-medium', 'Claude Sonnet (Medium)']]) conversation(id, [[0, 14, 3, at(), { 19: { 2: 'Hola' } }]], { 1: { 19: model, 21: label } });
   conversation('a', [
     [0, 14, 3, at(), { 19: { 2: 'Haz el menú' } }],
     [1, 15, 3, at({ 9: { 2: 100, 3: 20, 5: 900 } }), { 20: { 1: 'Voy' } }],
@@ -290,6 +291,7 @@ test('Antigravity: contexto, modelo, acciones, errores y límites de cada conver
   put('.gemini/antigravity/conversations/rota.db', 'esto no es una base de datos');
   const by = Object.fromEntries(read().map((s) => [s.id.slice(12), s])), { a } = by;
   assert.deepEqual([a.ctx, a.model, a.effort, a.steps, a.cache.ratio, a.usage.h5], [{ used: 150_000, max: 512_000 }, 'gemini-4', 'high', 2, 0.9, 120]);
+  assert.deepEqual([by.doble, by.medio].map((s) => [s.model, s.effort]), [['gemini-4-neon', 'high'], ['claude-sonnet-5-5', 'medium']], 'el esfuerzo no se repite en el modelo');
   assert.deepEqual(eventsOf(a).map((e) => [e.kind, e.text]), [['user', 'Haz el menú'], ['say', 'Voy'], ['tool', 'edit_file menu.js'], ['tool', 'run_command npm test'], ['err', 'Falló']]);
   assert.equal(by['sin-creditos'].events[0].text, 'Sin créditos de Google AI');
   assert.equal(by.agotada.events[0].until, secs(now + HOUR) * 1000);

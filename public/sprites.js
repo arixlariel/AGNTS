@@ -6,7 +6,8 @@ const LEVELS = 5;           // cada nivel tiene la mitad de resolución que el a
 const ENOUGH = 0.8;         // con esta parte de los píxeles que ocupa ya se ve nítido
 const MAX_SIDE = 2600;      // píxeles de lado del dibujo más grande
 const BUDGET = 256 << 20;   // bytes que pueden sumar entre todos
-const UPGRADE = 1e9;        // lo que aún no se ve en ninguna resolución va antes que lo que solo se mejora
+const LATER = 5e8;          // lo que está fuera de la pantalla se pinta después de lo que se ve…
+const UPGRADE = 1e9;        // …y lo que ya tiene alguna resolución y solo se mejora, al final
 
 export function createSprites() {
   const done = new Map();   // clave|nivel -> dibujo, del que hace más que no se usa al último usado
@@ -60,22 +61,27 @@ export function createSprites() {
      * paint(x, q): lo pinta; puede ser un generador que cede el paso de vez en cuando
      * q: píxeles por unidad a máxima resolución · need: los que hacen falta ahora · order: los de menos van primero
      * exact: cada resolución se pinta aparte, porque sus trazos no encogen por debajo de un píxel
+     * lazy: vale cualquier resolución que haya · ahead: todavía no se ve, se prepara para cuando haga falta
      */
-    get(key, w, h, paint, q, need, order = 0, exact = false) {
+    get(key, w, h, paint, q, need, { order = 0, exact = false, lazy = false, ahead = false } = {}) {
       q = Math.min(q, MAX_SIDE / Math.max(w, h));
       const level = clamp(Math.floor(Math.log2(q / (need * ENOUGH))), 0, LEVELS - 1), id = `${key}|${level}`;
       let s = use(id);
       if (s) return s;
       s = closest(key, level);
+      if (s && lazy) return s;
       let j = jobs.get(id);
       if (!j) jobs.set(id, j = { key, level, w, h, paint, exact, q: q / 2 ** level });
-      j.frame = frame; j.order = order + (s ? UPGRADE : 0);
+      if (ahead) { if (j.frame !== frame) { j.ahead = true; j.order = order + LATER + (s ? UPGRADE : 0); } }
+      else { j.frame = frame; j.ahead = false; j.order = order + (s ? UPGRADE : 0); }
       return s;
     },
-    /** Pinta durante `ms` lo que se haya pedido en este fotograma; lo que ya no se pide se olvida. Dice si queda algo. */
+    /** ¿Hay algo a la vista que aún no tenga ningún dibujo? */
+    get missing() { for (const j of jobs.values()) if (j.frame === frame && j.order < LATER) return true; return false; },
+    /** Pinta durante `ms` lo que se haya pedido en este fotograma o por adelantado; lo que ya no se pide se olvida. Dice si queda algo. */
     run(ms) {
       const end = performance.now() + ms;
-      for (const [id, j] of jobs) if (j.frame !== frame) jobs.delete(id);
+      for (const [id, j] of jobs) if (j.frame !== frame && !j.ahead) jobs.delete(id);
       for (const [id, j] of [...jobs].sort((a, b) => a[1].order - b[1].order)) {
         work(id, j, end);
         if (performance.now() >= end) break;

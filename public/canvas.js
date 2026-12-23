@@ -13,7 +13,7 @@ import { garden } from './garden.js';
 import { solar } from './solar.js';
 import { FLOWER_POOL } from './flora.js';
 import {
-  RESTING, STAIN_HALF_FACTOR, assignClusterStyles, compactClusters, computeBounds, computeCanvasBounds, computeLabelAnchor, isResting, placeNewCluster, resolveLabelCollisions, resolveOverlaps,
+  RESTING, STAIN_HALF_FACTOR, assignClusterStyles, compactClusters, computeBounds, computeCanvasBounds, computeFrame, computeLabelAnchor, computeReach, isResting, placeNewCluster, resolveLabelCollisions, resolveOverlaps,
 } from './cluster-layout.js';
 import { solveClusterItems } from './item-layout.js';
 import { TAU, clamp, hash01, hashStr, lerp, mkCanvas, rngf, sstep, wc } from './math-art.js';
@@ -23,7 +23,6 @@ const KINDS = [ink, reef, garden, solar]; // los tres que se reparten, en orden,
 const LEVEL = { agent: 0, thread: 1, api: 2, local: 3 }, SIZE = [150, 96, 58, 58];
 const LONE_R = 440, MIN_R = 480;          // radio mínimo de una conversación suelta y de un proyecto
 const TURN_DUR = 1.6;                     // y lo que tarda un proyecto en dormirse o despertar
-const CLOSER = 1.14;                      // al centrar un proyecto, algo más cerca que lo justo para verlo entero
 const BOB_DUR = 2.6;                      // lo que tarda en aquietarse un agente que cambia de color
 const FONT = 'italic 600 100px "Iowan Old Style","Palatino Linotype",Georgia,serif';
 const byId = (a, b) => (a.id < b.id ? -1 : 1);
@@ -189,10 +188,12 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
 
   // Lo que reciben los estilos: dónde pintar, el instante, los píxeles por unidad y cómo pedir un dibujo a la resolución justa
   const view = {
-    ctx: main, t: 0, dpr: 1, px: 1, order: 0,
-    sprite: (key, w, h, paint, q, by = 1, exact = false) => sprites.get(key, w, h, paint, q, cam.tz * DPR * by, view.order, exact),
+    ctx: main, t: 0, dpr: 1, px: 1, order: 0, lazy: false,
+    sprite: (key, w, h, paint, q, by = 1, exact = false) => sprites.get(key, w, h, paint, q, cam.tz * DPR * by, { order: view.order, exact, lazy: view.lazy }),
   };
-  const toCentre = (x, y) => Math.hypot(x * cam.z + cam.x - W / 2, y * cam.z + cam.y - H / 2); // lo del centro de la pantalla se pinta antes
+  // Se pinta para donde va la cámara: antes lo que quedará en el centro, y lo que se va a perder de vista se queda como esté
+  const toCentre = (x, y) => Math.hypot(x * cam.tz + cam.tx - W / 2, y * cam.tz + cam.ty - H / 2);
+  const leaves = (x, y, r) => { const sx = x * cam.tz + cam.tx, sy = y * cam.tz + cam.ty, m = r * cam.tz; return sx + m < 0 || sx - m > W || sy + m < 0 || sy - m > H; };
   const breathOf = (c) => 1 + c.breath.depth * Math.sin(T * c.breath.speed + c.breath.phase);
 
   // El papel: su grano, sus fibras y las esquinas algo más oscuras, fijos a la pantalla y encima del terreno
@@ -281,11 +282,13 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   function drawItem(e) {
     const { ctx } = view, style = styleOf(e.cluster), alpha = sstep(e.vis), k = sstep(e.mix) * Math.PI / 2;
     const bob = e.drop < BOB_DUR ? Math.sin(e.drop * 5.2) * Math.exp(-e.drop * 1.7) : 0;
-    view.order = toCentre(e.x, e.y);
+    const { lazy } = view;
+    view.order = toCentre(e.x, e.y); view.lazy = leaves(e.x, e.y, style.reach(e));
     if (bob) { ctx.save(); ctx.translate(e.x, e.y + bob * e.u * style.scale * 0.05); ctx.scale(1 + bob * 0.035, 1 - bob * 0.035); ctx.translate(-e.x, -e.y); }
     const paint = (cn, a) => { e.paint = cn; return style.drawItem(view, e, e.u * style.scale, a); };
     if (e.mix < 1) paint(e.was, alpha * Math.cos(k)); // un color se funde en el otro sin que el agente se aclare a medio camino
     e.ready = paint(e.cn, e.mix < 1 ? alpha * Math.sin(k) : alpha);
+    view.lazy = lazy;
     if (bob) ctx.restore();
   }
   const near = (...es) => es.some((e) => e.id === selected || e.id === hover);
@@ -371,8 +374,8 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   }
   function drawNotices() {
     main.save(); main.setTransform(DPR, 0, 0, DPR, 0, 0);
-    edges.draw(main, T, ({ kind, cn, seed }) => sprites.get(`aviso:${kind}:${cn}:${seed}`, NOTICE_SIZE, NOTICE_SIZE, (x, q) => KINDS[kind].paintNotice(x, rngf(seed), KINDS[kind].colors[cn], q), 2, DPR, -2e6),
-      () => sprites.get('aviso', ...HAZE, paintHaze, 1, DPR, -2e6), hoverNotice);
+    edges.draw(main, T, ({ kind, cn, seed }) => sprites.get(`aviso:${kind}:${cn}:${seed}`, NOTICE_SIZE, NOTICE_SIZE, (x, q) => KINDS[kind].paintNotice(x, rngf(seed), KINDS[kind].colors[cn], q), 2, DPR, { order: -2e6 }),
+      () => sprites.get('aviso', ...HAZE, paintHaze, 1, DPR, { order: -2e6 }), hoverNotice);
     main.restore();
   }
 
@@ -403,21 +406,38 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     const inView = (x, y, r) => x + r > x0 && x - r < x1 && y + r > y0 && y - r < y1;
     const seen = [...C.values()].filter((c) => inView(c.x, c.y, c.R * (STAIN_HALF_FACTOR + 0.2)) || (freeLayer(c), false)).sort((a, b) => a.y - b.y);
 
-    for (const c of seen) { view.order = toCentre(c.x, c.y) - 1e6; drawStain(c); } // los fondos, antes que nadie
+    const aside = (c) => leaves(c.x, c.y, c.R * STAIN_HALF_FACTOR);
+    for (const c of seen) { view.order = toCentre(c.x, c.y) - 1e6; view.lazy = aside(c); drawStain(c); } // los fondos, antes que nadie
     labels = resolveLabelCollisions(seen.map(layLabel), cam.z);
     for (const l of labels) drawLabel(l);
     for (const c of seen) {
       const style = styleOf(c), scene = () => style.drawScene(view, c,
         (e) => { if (inView(e.x, e.y, style.reach(e))) drawItem(e); },
         () => { for (const e of c.items) if (e.parent?.cluster === c) drawLink(e); });
+      view.lazy = aside(c);
       if (style.clip) inLayer(c, scene); else scene();
       for (const e of c.items) if (near(e)) drawRing(e);
     }
+    view.lazy = false;
     drawFarLinks();
     for (const c of seen) drawWaves(c);
     drawNotices();
     drawGrain(seen.length ? 0.67 + 0.33 * seen.filter((c) => styleOf(c).dark).length / seen.length : 0.67);
     for (const c of seen) drawPast(c); // ya lleva su grano
+  }
+  // Con la cámara quieta y cerca, se va preparando la vista general de todo, también lo que ha cambiado de color fuera de la pantalla:
+  // al alejar o ir a otro proyecto ya está pintado. Cada escena se recorre entera sobre un lienzo de un píxel, solo para que pida sus dibujos
+  const blank = mkCanvas(1, 1).getContext('2d');
+  let foreseen = 0;
+  function foresee() {
+    const zoom = camera.fitZoom(everything().rect);
+    if (T < foreseen || camera.busy() || sprites.missing || cam.z < zoom * 1.05) return;
+    foreseen = T + 2;
+    const { ctx, sprite, px } = view;
+    view.ctx = blank; view.px = zoom * DPR;
+    view.sprite = (key, w, h, paint, q, by = 1, exact = false) => sprites.get(key, w, h, paint, q, zoom * DPR * by, { order: view.order, exact, ahead: true });
+    try { for (const c of C.values()) { drawStain(c); styleOf(c).drawScene(view, c, drawItem, () => {}); } }
+    finally { view.ctx = ctx; view.sprite = sprite; view.px = px; view.lazy = false; }
   }
   // Lo que se veía antes de cambiar de estilo, sujeto a su proyecto aunque la cámara se mueva
   function drawPast(c) {
@@ -444,7 +464,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   /* ───── cámara y puntero ───── */
 
   const everything = () => ({ rect: computeBounds(C.values(), true) });
-  const clusterView = (key) => () => { const c = C.get(key); return c && { rect: computeBounds([c], true), closer: CLOSER }; };
+  const clusterView = (key) => () => { const c = C.get(key); return c && { rect: computeFrame(c) }; };
   // El agente se queda en el centro de lo que ocupa, sin seguir su vaivén; en Solar, sin dejar que se escape
   function itemView(id) {
     let off = null;
@@ -456,7 +476,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     };
   }
   const camera = createCamera(canvas, {
-    bounds: () => everything().rect, wake,
+    bounds: () => everything().rect, reach: (aim) => computeReach(C.values(), aim), wake,
     held() { // el elegido, mientras esté a la vista
       const e = S.get(selected);
       if (e?.x === undefined) return null;
@@ -527,10 +547,12 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     draw(); painted++;
     emitLabels();
     store.flush(ms);
-    // lo que quede de fotograma, para pintar lo pendiente
-    const left = Math.max(3, (camera.busy() ? 10 : 14) - (performance.now() - start));
+    foresee();
+    // lo que quede de fotograma, para pintar lo pendiente: primero los agentes y luego el terreno
+    const missing = sprites.missing, moving = camera.busy(), hurry = !moving && (missing || !terrain.stats.ready); // con huecos a la vista y la cámara quieta, más vale pintar que ir fluido
+    const left = Math.max(hurry ? 12 : 3, (moving ? 10 : missing ? 28 : 14) - (performance.now() - start));
     if (C.size) terrain.ask([...C.values()].map((c) => ({ x: c.tx, y: c.ty, R: c.Rt, alpha: c.alpha })), computeCanvasBounds(everything().rect, W, H).panBounds, T);
-    const share = left * (terrain.stats.ready ? 0.4 : 0.7), mapping = terrain.run(share, T); // el primer mapa, cuanto antes
+    const share = missing ? 0 : left * 0.6, mapping = share ? terrain.run(share, T) : !terrain.stats.ready;
     painting = sprites.run(mapping ? left - share : left) || mapping;
     raf = requestAnimationFrame(frame);
   }
@@ -552,7 +574,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     focusItem(id) {
       const e = S.get(id);
       selected = id;
-      if (e) camera.go(itemView(id), { zoom: Math.max(cam.tz, camera.fitZoom(computeBounds([e.cluster], true)) * 0.85) });
+      if (e) camera.go(itemView(id), { zoom: Math.max(cam.tz, camera.fitZoom(computeFrame(e.cluster)) * 0.75) });
     },
     focusCluster(key, snap = false) { camera.go(clusterView(key), { snap }); },
     reset() { camera.go(everything); },

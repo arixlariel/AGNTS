@@ -3,7 +3,7 @@ import { createScene } from './canvas.js';
 import { doneText, statusPhrase } from './status.js';
 import { awayNews, watchReturn } from './away.js';
 import { activityRows, detailHTML, TOOL_ICON } from './panel.js';
-import { createWatercolorUI, paintEntry, tabIcon } from './watercolor-ui.js';
+import { createWatercolorUI, paintEntry } from './watercolor-ui.js';
 import { ALERT_COLORS, COLOR_PRIORITY, TOOL_NAME } from './palette.js';
 import { esc, dots, fmtTok, fmtReset, agoText, lasting } from './format.js';
 const wcUi = createWatercolorUI();
@@ -53,22 +53,14 @@ const loadCfg = () => fetch('/api/config').then((r) => r.json()).then((c) => { C
 const PHRASE_MAX = 32;
 const phrase = (s) => statusPhrase(s, CFG, Date.now(), PHRASE_MAX);
 
-/* ── quién te espera: en la pestaña (título e icono) y sobre el botón del menú ── */
+/* ── quién te espera: en el título de la pestaña y sobre el botón del menú ── */
 const colorName = (s) => scene.colorOf(s.id) || 'salvia';
 const sessColor = (s, cn = colorName(s)) => scene.paletteOf(s.id)[cn]; // el mismo tono con el que está pintado en el lienzo
 const isUrgent = (s) => ALERT_COLORS.includes(colorName(s));
 const countText = (n) => (n ? `${n} ${n === 1 ? 'aviso' : 'avisos'}` : '');
-let shown = -1;
 function updateBadge() {
   const n = data.sessions.filter(isUrgent).length, title = n ? `(${n}) Agent Canvas` : 'Agent Canvas';
-  if (n !== shown) {
-    shown = n;
-    document.title = title;
-    // uno nuevo cada vez: hay navegadores que no miran si cambia el que ya tenían
-    const icon = Object.assign(document.createElement('link'), { rel: 'icon', type: 'image/png', href: tabIcon(n) });
-    document.querySelectorAll('link[rel="icon"]').forEach((l) => l.remove());
-    document.head.append(icon);
-  }
+  if (document.title !== title) document.title = title;
   const b = css('officeBadge'), text = countText(n);
   if (b && b.textContent !== text) b.textContent = text;
   wcUi.setBadge(n);
@@ -629,8 +621,13 @@ function renderDetail() {
   wcUi.attachScroll(el);
   if (!s) { wcUi.setPanel(false); syncDockState(); return; }
   el.classList.remove('hidden'); wcUi.setPanel(true); syncDockState(); el.style.setProperty('--c1', sessColor(s));
-  const keep = el.scrollTop;
-  if (!el.firstChild) el.innerHTML = '<div class="dtop"></div><div class="dlog"></div>';
+  const keep = el._id === s.id ? el.scrollTop : 0; // otro agente se empieza a leer por arriba
+  el._id = s.id;
+  if (!el.firstChild) {
+    el.innerHTML = '<div class="dtop"></div><div class="dlog"></div><div class="dup"><button type="button" title="Volver arriba" aria-label="Volver arriba">↑</button></div>';
+    el.lastChild.firstChild.onclick = () => el.scrollTo({ top: 0, behavior: smooth() });
+    el.addEventListener('scroll', () => el.classList.toggle('far', el.scrollTop > 180), { passive: true });
+  }
   const [top, log] = el.children, demo = Boolean(data.demo);
   setHTML(top, detailHTML(s, {
     demo,
@@ -639,8 +636,9 @@ function renderDetail() {
     color: sessColor(s),
     claims: data.claims.filter((cl) => (cl.cwd && s.cwd ? normPath(cl.cwd) === normPath(s.cwd) : normName(cl.project) === normName(s.project))),
   }));
+  wcUi.dressPhrase(el);
   setRows(log, activityRows(s, { demo, cfg: CFG, detail: detailCache.get(s.id) || null }));
-  el.scrollTop = keep;
+  if (el.scrollTop !== keep) el.scrollTop = keep; // ponerlo sin necesidad cortaría una subida en marcha
   el.querySelectorAll('[data-copy]').forEach((b) => {
     b.onclick = async () => {
       try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copiado'; } catch { b.textContent = 'No se pudo'; }

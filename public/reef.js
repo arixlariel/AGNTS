@@ -546,19 +546,25 @@ function drawVeil({ ctx, t }, c) {
   ctx.restore();
 }
 
-// Una medusa en su gota de agua, con los tentáculos hacia donde está su proyecto
+// Una medusa en su gota de agua, con los tentáculos hacia donde está su proyecto: cinco que ondulan a la vez, sin cruzarse, y se afinan hasta la punta
 function paintNotice(x, r, col) {
-  wc(x, r, 1, 0, 17, '#0b3350', { layers: 12, alpha: 0.12, ir: 0.3 });
-  wc(x, r, 0, 0, 14, mix(col, '#0b3350', 0.4), { layers: 8, alpha: 0.05, ir: 0.34 });
-  const pale = mix(col, '#ffffff', 0.35);
-  x.lineCap = 'round';
-  for (let i = 0; i < 9; i++) {
-    const y = (i / 8 - 0.5) * 13, far = r.U(24, 39);
-    x.strokeStyle = rgba(i % 2 ? mix(col, '#0b3350', 0.15) : col, 0.75); x.lineWidth = r.U(0.8, 1.6);
-    x.beginPath(); x.moveTo(1, y); x.bezierCurveTo(10, y + r.U(-3, 3), 17, y * 0.3 + r.U(-4, 4), far, r.G() * 2); x.stroke();
+  x.save(); x.rotate(-Math.PI / 2); // aquí, abajo es hacia donde señala
+  x.save(); x.translate(0, 4); x.scale(0.94, 1.2);
+  wc(x, r, 0, 0, 21, '#0b3350', { layers: 14, alpha: 0.12, ir: 0.2 });
+  wc(x, r, 0, 0, 16, mix(col, '#0b3350', 0.55), { layers: 8, alpha: 0.05, ir: 0.28 });
+  x.restore();
+  x.translate(0, -8);
+  const R = 12.5, beat = r.U(0, TAU), side = r.R() < 0.5 ? -1 : 1, pale = mix(col, '#ffffff', 0.35);
+  const at = (i, f) => { const k = i / 2 - 1; return k * R * (0.66 - 0.1 * f) + side * Math.sin(f * 5.4 + beat + k * 0.9) * 2.7 * Math.min(1, f * 2); };
+  for (const [grow, fill, alpha] of [[2.4, col, 0.16], [1, pale, 0.95]]) for (let i = 0; i < 5; i++) {
+    const long = 37 - Math.abs(i - 2) * 4.2, pts = Array.from({ length: 25 }, (_, j) => [at(i, j / 24), j / 24 * long, (0.95 * (1 - j / 24) ** 0.8 + 0.16) * grow]);
+    x.globalAlpha = alpha; x.fillStyle = fill; x.beginPath();
+    for (const [px, py, w] of pts) x.lineTo(px - w, py);
+    for (const [px, py, w] of pts.reverse()) x.lineTo(px + w, py);
+    x.closePath(); x.fill();
   }
-  x.save(); x.rotate(-Math.PI / 2);
-  dome(x, r, 3, 12.5, col, 14, 0.12, 0.95); dome(x, r, 2.5, 9, pale, 9, 0.07, 0.85); dome(x, r, 1, 5, '#ffffff', 6, 0.07, 0.66);
+  x.globalAlpha = 1;
+  dome(x, r, 1.5, R, col, 14, 0.12, 0.95); dome(x, r, 1, 9, pale, 9, 0.07, 0.85); dome(x, r, 0, 5, '#ffffff', 6, 0.07, 0.66);
   x.restore();
 }
 

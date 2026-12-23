@@ -8,11 +8,11 @@ const KEY_SPEED = 760;    // px por segundo con el teclado
 const PAN = { w: [0, 1], a: [1, 0], s: [0, -1], d: [-1, 0], arrowup: [0, 1], arrowleft: [1, 0], arrowdown: [0, -1], arrowright: [-1, 0] };
 
 /**
- * bounds(): rectángulo del mundo con todo lo que hay · wake(): algo se mueve, hay que pintar
+ * bounds(): rectángulo del mundo con todo lo que hay · reach(punto): el de lo que se puede poner en el centro · wake(): algo se mueve, hay que pintar
  * onHover(x, y): el ratón pasa por ahí, o se ha ido si no hay punto · onTap(x, y): clic; devuelve false si no admite un segundo que acerque
  * held(): punto del mundo que se queda quieto al hacer zoom, o null para que sea el del cursor
  */
-export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
+export function createCamera(canvas, { bounds, reach, wake, onHover, onTap, held }) {
   const cam = { x: 0, y: 0, z: 0.8, tx: 0, ty: 0, tz: 0.8 }; // dónde está y a dónde va
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let W = 1, H = 1;
@@ -24,10 +24,10 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
   // Zona libre de botones y paneles, con su centro, y hasta dónde se ve el lienzo (`seen`). Se mide una vez por fotograma
   let area = null;
   function measure() {
-    const wide = W > 700, panel = document.querySelector('#dock > :not(.hidden):not(.leaving)');
-    const left = wide ? 44 : 20, right = wide && panel ? 376 : left, top = wide ? 36 : 28;
+    const wide = W > 700, rim = wide ? 60 : 53, panel = document.querySelector('#dock > :not(.hidden):not(.leaving)');
+    const left = wide ? 44 : 20, right = wide && panel ? 376 : left;
     const sheet = !wide && panel && panel.offsetParent !== null ? panel.getBoundingClientRect().top : H; // en el móvil la ficha sube desde abajo
-    const bottom = wide ? 84 : sheet < H ? H - sheet + 14 : 78;
+    const top = sheet < H ? 28 : rim, bottom = sheet < H ? H - sheet + 14 : rim; // arriba y abajo lo mismo: el centro es el de la pantalla
     const vw = Math.max(120, W - left - right), vh = Math.max(120, H - top - bottom);
     return { vw, vh, cx: left + vw / 2, cy: top + vh / 2, seen: [wide && panel ? W - 368 : W, sheet] };
   }
@@ -36,13 +36,13 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
   const viewOf = (x, y, z, { cx, cy } = free()) => [(cx - x) / z, (cy - y) / z, z];
   function confine(x, y, z) {
     const { vw, vh, cx, cy } = free(), [wx, wy] = viewOf(x, y, z);
-    const [X, Y] = clampCameraViewport(wx, wy, computeCanvasBounds(bounds(), vw, vh).panBounds, vw, vh, z, aim);
+    const [X, Y] = clampCameraViewport(wx, wy, computeCanvasBounds(bounds(), vw, vh).panBounds, vw, vh, z, reach(aim));
     return [cx - X * z, cy - Y * z];
   }
   function settle() { // a dónde hay que ir ahora mismo: lo encuadrado puede moverse y la zona libre cambiar
     const { vw, vh, cx, cy } = free(), to = goal?.();
     if (goal && !to) goal = null;
-    if (to?.rect) cam.tz = computeFitZoom(to.rect, vw, vh) * (to.closer || 1);
+    if (to?.rect) cam.tz = computeFitZoom(to.rect, vw, vh);
     cam.tz = clamp(cam.tz, Math.min(minZoom(), MAX_ZOOM), MAX_ZOOM);
     if (to) {
       aim = to.point || [(to.rect[0] + to.rect[2]) / 2, (to.rect[1] + to.rect[3]) / 2];
@@ -51,7 +51,7 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
     [cam.tx, cam.ty] = confine(cam.tx, cam.ty, cam.tz);
   }
 
-  /** Encuadra lo que diga `to()` ({ rect, closer } o { point }) y lo sigue hasta que el usuario mueva la cámara. */
+  /** Encuadra lo que diga `to()` ({ rect } o { point }) y lo sigue hasta que el usuario mueva la cámara. */
   function go(to, { snap = false, zoom = cam.tz } = {}) {
     goal = to; vx = vy = 0; cam.tz = zoom; area = null;
     settle();

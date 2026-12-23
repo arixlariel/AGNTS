@@ -2,8 +2,10 @@
 import { GOLDEN_ANGLE, clamp, hashStr, lerp, smoothstep } from './math-art.js';
 
 export const CLUSTER_GAP = 140;
-export const STAIN_HALF_FACTOR = 1.55; // la mancha llega a 1,55 radios de su centro…
-export const LABEL_TOP_FACTOR = 1.72;  // …y por arriba hay que contar además el nombre
+export const STAIN_HALF_FACTOR = 1.55; // la mancha nunca pasa de 1,55 radios de su centro
+const NAME_ROOM = 0.27;                // lo que ocupa el nombre encima de la mancha, en radios
+const AIR = 0.35, CLOSE = 0.06;        // aire alrededor de un proyecto, en radios: en el lienzo entero y al centrarlo
+const ROUND = { minX: -1.2, maxX: 1.2, minTopY: -1.2, maxBotY: 1.2 }; // mientras no se sabe su silueta
 const EDGE_PAD = CLUSTER_GAP * 0.55;
 
 const finite = (a, b) => (Number.isFinite(a) ? a : Number.isFinite(b) ? b : 0);
@@ -203,15 +205,25 @@ export const ABS_MIN_ZOOM = 0.002;
 export const MAX_ZOOM = 14;
 const MAX_FIT_ZOOM = 1.6;
 
-// Rectángulo que ocupan los proyectos, con su mancha y su nombre
-export function computeBounds(clusters, useTarget = false) {
+// Rectángulo que ocupan de verdad los proyectos, con su silueta y su nombre, y el mismo aire por los cuatro lados
+export function computeBounds(clusters, useTarget = false, air = AIR, pad = EDGE_PAD) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const c of clusters) {
-    const r = visibleRadius(c), side = r * STAIN_HALF_FACTOR + EDGE_PAD, [cx, cy] = useTarget ? targetPos(c) : currentPos(c);
-    x0 = Math.min(x0, cx - side); x1 = Math.max(x1, cx + side);
-    y0 = Math.min(y0, cy - r * LABEL_TOP_FACTOR - EDGE_PAD); y1 = Math.max(y1, cy + side);
+    const r = visibleRadius(c), side = r * air + pad, [cx, cy] = useTarget ? targetPos(c) : currentPos(c), p = c.profile || ROUND;
+    x0 = Math.min(x0, cx + p.minX * r - side); x1 = Math.max(x1, cx + p.maxX * r + side);
+    y0 = Math.min(y0, cy + (p.minTopY - NAME_ROOM) * r - side); y1 = Math.max(y1, cy + p.maxBotY * r + side);
   }
   return x0 < Infinity ? [x0, y0, x1, y1] : [-300, -200, 300, 200];
+}
+/** Encuadre de un proyecto: él solo, casi a pantalla completa. */
+export const computeFrame = (c) => computeBounds([c], true, CLOSE, 0);
+/** Rectángulo con el centro de todos los encuadres, y el de `aim`: a cualquiera de sus puntos se puede llevar la cámara. */
+export function computeReach(clusters, aim = null) {
+  const at = [...clusters].map((c) => { const [x0, y0, x1, y1] = computeFrame(c); return [(x0 + x1) / 2, (y0 + y1) / 2]; });
+  if (aim) at.push(aim);
+  if (!at.length) return null;
+  const xs = at.map((p) => p[0]), ys = at.map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
 export function computeFitZoom([x0, y0, x1, y1], viewW, viewH) {
@@ -226,16 +238,16 @@ export function computeCanvasBounds(world, viewW, viewH) {
   return { panBounds: [cx - hw, cy - hh, cx + hw, cy + hh], minZoom };
 }
 
-// Centro de cámara más cercano al pedido sin que se vea nada fuera de `bounds`. `aim`: a donde se ha ido a propósito, que se puede
-// centrar aunque esté en una esquina; al alejar del todo deja de contar, para que el lienzo entero se vea siempre igual
-export function clampCameraViewport(cx, cy, [x0, y0, x1, y1], viewW, viewH, zoom, aim = null) {
+// Centro de cámara más cercano al pedido sin que se vea nada fuera de `bounds`. `reach`: lo que se puede poner en el centro aunque esté
+// pegado a un borde; al alejar del todo deja de contar, para que el lienzo entero se vea siempre igual
+export function clampCameraViewport(cx, cy, [x0, y0, x1, y1], viewW, viewH, zoom, reach = null) {
   const z = Math.max(0.001, zoom || 1), hw = Math.max(0, viewW) / (2 * z), hh = Math.max(0, viewH) / (2 * z);
-  const loose = aim ? smoothstep(1, 1.6, (z * (x1 - x0)) / Math.max(1, viewW)) : 0;
-  const axis = (v, lo, hi, to) => {
+  const loose = reach ? smoothstep(1, 1.5, (z * (x1 - x0)) / Math.max(1, viewW)) : 0;
+  const axis = (v, lo, hi, from, to) => {
     if (lo > hi) lo = hi = (lo + hi) / 2;
-    return loose ? clamp(v, lerp(lo, Math.min(lo, to), loose), lerp(hi, Math.max(hi, to), loose)) : clamp(v, lo, hi);
+    return loose ? clamp(v, lerp(lo, Math.min(lo, from), loose), lerp(hi, Math.max(hi, to), loose)) : clamp(v, lo, hi);
   };
-  return [axis(cx, x0 + hw, x1 - hw, aim?.[0]), axis(cy, y0 + hh, y1 - hh, aim?.[1])];
+  return [axis(cx, x0 + hw, x1 - hw, reach?.[0], reach?.[2]), axis(cy, y0 + hh, y1 - hh, reach?.[1], reach?.[3])];
 }
 
 // Camino de una vista [x, y, zoom] a otra. Si queda lejos, se aleja a medio camino para que se vea por dónde va
