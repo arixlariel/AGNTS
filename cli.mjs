@@ -81,7 +81,7 @@ function printStatus(st) {
   }
   if (st.alerts.length) {
     lines.push('Alerts:');
-    for (const a of st.alerts) lines.push(`  [${a.hitlPending ? `approve ${a.hitlPending.toolName}` : a.status}] ${a.tool}/${a.project}: ${a.title} (${a.id})`);
+    for (const a of st.alerts) lines.push(`  [${a.status}] ${a.tool}/${a.project}: ${a.title} (${a.id})`);
   }
   lines.push(...claimLines(st.claims, inProject));
   console.log(lines.join('\n'));

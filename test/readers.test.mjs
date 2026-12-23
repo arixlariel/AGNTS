@@ -57,8 +57,15 @@ test('Claude: una respuesta repartida en varias líneas cuenta sus tokens una so
   const same = [1, 2, 3].map((i) => says(now - MIN, [{ type: 'text', text: `parte ${i}` }], { id: 'repetido', usage: usage(10, 90, 0, i) }));
   claude('a', same);
   claude('b', [...same, says(now, [{ type: 'text', text: 'sigo' }], { usage: usage(0, 100, 0, 5) })]);
-  assert.deepEqual(read().map((s) => s.usage.h5).sort((x, y) => x - y), [103, 105]);
+  assert.deepEqual(read().map((s) => s.usage.h5).sort((x, y) => x - y), [5, 13]);
   assert.equal(read()[0].usage.input, 100);
+});
+
+test('Claude: el modelo y el esfuerzo son los de la última respuesta, no los del principio', () => {
+  const turn = (t, model, effort) => ({ ...says(t, [{ type: 'text', text: 'x' }], { id: `m${t}`, model }), effort });
+  claude('s', [turn(now - 3 * MIN, 'claude-sonnet-5-6', 'medium'), turn(now - 2 * MIN, 'claude-opus-5-6', 'max'), turn(now - MIN, '<synthetic>')]);
+  const [s] = read();
+  assert.deepEqual([s.model, s.effort], ['claude-opus-5-6', 'max']);
 });
 
 test('Claude: consumo exacto de 5 horas y 7 días', () => {
@@ -176,17 +183,23 @@ test('registros: CRLF, líneas dañadas, una línea a medias, archivo recortado 
 const codex = (name, lines) => put(`.codex/sessions/2026/12/20/rollout-${name}.jsonl`, jsonl(lines.map(([t, type, payload]) => ({ timestamp: iso(t), type, payload }))));
 const meta = (id, more) => [now - HOUR, 'session_meta', { id, cwd: app, ...more }];
 const ev = (t, type, more) => [t, 'event_msg', { type, ...more }];
-const count = (t, total, more = {}) => ev(t, 'token_count', { info: { model_context_window: 258_400, last_token_usage: { input_tokens: 10_000, cached_input_tokens: 7500, total_tokens: 10_200 }, total_token_usage: { total_tokens: total, input_tokens: total, cached_input_tokens: 0 } }, ...more });
+const count = (t, total, more = {}) => ev(t, 'token_count', { info: { model_context_window: 258_400, last_token_usage: { input_tokens: 10_000, cached_input_tokens: 7500, total_tokens: 10_200 }, total_token_usage: { total_tokens: total, input_tokens: total, cached_input_tokens: total / 2 } }, ...more });
 const call = (t, id, name, args) => [t, 'response_item', { type: 'function_call', name, call_id: id, arguments: JSON.stringify(args) }];
 const output = (t, id) => [t, 'response_item', { type: 'function_call_output', call_id: id, output: 'x' }];
 const ran = (t, command, status = 'completed', more) => ev(t, 'item_completed', { item: { type: 'CommandExecution', id: 'i', command: ['/bin/zsh', '-lc', command], status, ...more } });
+
+test('Codex: un cambio de modelo o de esfuerzo cuenta en cuanto se hace', () => {
+  codex('1', [meta('x'), [now - 9 * MIN, 'turn_context', { model: 'gpt-a', effort: 'low' }], ev(now - 8 * MIN, 'thread_settings_applied', { thread_settings: { model: 'gpt-b', reasoning_effort: 'high' } })]);
+  const [s] = read();
+  assert.deepEqual([s.model, s.effort], ['gpt-b', 'high']);
+});
 
 test('Codex: límites, contexto, caché y consumo sin contar lo heredado de la conversación original', () => {
   codex('1', [meta('x', { forked_from_id: 'original', git: { branch: 'dev' } }), count(now - 50 * MIN, 23_132), ev(now - 49 * MIN, 'task_started', {}), count(now - 48 * MIN, 25_132),
     count(now - 47 * MIN, 30_132, { rate_limits: { primary: { used_percent: 42, window_minutes: 300, resets_at: 9 }, secondary: { used_percent: 18, window_minutes: 10_080 } } }), ev(now - 46 * MIN, 'task_complete', { last_agent_message: 'Listo' })]);
   put('.codex/session_index.jsonl', jsonl([{ id: 'x', thread_name: 'Primer nombre' }, { id: 'x', thread_name: 'Nombre nuevo' }]));
   const [s] = read();
-  assert.deepEqual([s.title, s.parentId, s.branch, s.usage.h5], ['Nombre nuevo', 'codex:original', 'dev', 7000]);
+  assert.deepEqual([s.title, s.parentId, s.branch, s.usage.h5], ['Nombre nuevo', 'codex:original', 'dev', 3500], 'lo releído de la caché no cuenta');
   assert.deepEqual([s.ctx, s.cache.ratio], [{ used: 10_200, max: 258_400 }, 0.75]);
   assert.deepEqual([s.limits.h5.pct, s.limits.h5.resetsAt, s.limits.week.pct], [42, 9000, 18]);
 });
@@ -227,7 +240,7 @@ function antigravity(rows) {
   fs.mkdirSync(path.join(dir, 'conversations'), { recursive: true });
   const db = new DatabaseSync(path.join(dir, 'conversation_summaries.db'));
   db.exec('CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, preview TEXT, step_count INTEGER, last_modified_time TEXT, workspace_uris TEXT, status TEXT, agent_name TEXT, parent_conversation_id TEXT)');
-  for (const { id, age = 0, dirs = [app], title = id, parent = '' } of rows) db.prepare('INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,?,?,?)').run(id, title, '', 3, iso(now - age), JSON.stringify(dirs.map((d) => pathToFileURL(d).href)), 'CASCADE_RUN_STATUS_IDLE', '', parent);
+  for (const { id, age = 0, dirs = [app], title = id, parent = '', role = '' } of rows) db.prepare('INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,?,?,?)').run(id, title, '', 3, iso(now - age), JSON.stringify(dirs.map((d) => pathToFileURL(d).href)), 'CASCADE_RUN_STATUS_IDLE', role, parent);
   db.close();
 }
 function conversation(id, steps, gen) {
@@ -248,6 +261,21 @@ test('Antigravity: todas las conversaciones de 60 días, en su carpeta de proyec
   assert.equal(list.find((s) => s.id === 'antigravity:hija-vieja').parentId, 'antigravity:10d');
 });
 
+test('Antigravity: los subagentes con el mismo papel se distinguen por su encargo', () => {
+  const kid = { title: '', role: 'browser', parent: 'padre' }, task = (words) => [[0, 101, 3, { 1: { 1: secs(now - HOUR) } }, { 114: { 2: { 10: { 1: words } } } }]];
+  antigravity([{ id: 'padre' }, { id: 'h1', ...kid }, { id: 'h2', ...kid }, { id: 'h3', ...kid }]);
+  conversation('h1', task('Comprueba el menú')); conversation('h2', task('Mira la portada')); conversation('h3', []);
+  const by = Object.fromEntries(read().map((s) => [s.id.slice(12), s]));
+  assert.deepEqual(['h1', 'h2', 'h3'].map((id) => [by[id].title, by[id].parentId]), [['Comprueba el menú', 'antigravity:padre'], ['Mira la portada', 'antigravity:padre'], ['browser', 'antigravity:padre']]);
+});
+
+test('ficha: todo lo de sus últimas 24 h, contadas desde lo último que hizo', () => {
+  const end = now - 3 * DAY;
+  claude('s', Array.from({ length: 300 }, (_, i) => uses(end - (299 - i) * 6 * MIN, `t${i}`, 'Bash', { command: `echo ${i}` })));
+  const [s] = read(), { events } = sessionDetail(s.id, s);
+  assert.deepEqual([events.length, events.at(-1).t - events[0].t], [241, DAY]);
+});
+
 test('Antigravity: contexto, modelo, acciones, errores y límites de cada conversación', () => {
   const t = secs(now - HOUR), at = (more) => ({ 1: { 1: t }, ...more });
   antigravity([{ id: 'a' }, { id: 'sin-creditos' }, { id: 'agotada' }, { id: 'rota' }]);
@@ -256,12 +284,12 @@ test('Antigravity: contexto, modelo, acciones, errores y límites de cada conver
     [1, 15, 3, at({ 9: { 2: 100, 3: 20, 5: 900 } }), { 20: { 1: 'Voy' } }],
     [2, 132, 3, at({ 4: { 2: 'edit_file', 3: JSON.stringify({ Path: path.join(app, 'menu.js'), Replacement: 'secreto' }) } })],
     [3, 132, 7, at({ 4: { 2: 'run_command', 3: JSON.stringify({ CommandLine: 'npm test' }) } }), {}, { 3: 'Falló' }],
-  ], { 1: { 9: { 10: { 1: 150_000, 4: 512_000 } }, 19: 'gemini-4' } });
+  ], { 1: { 9: { 10: { 1: 150_000, 4: 512_000 } }, 19: 'gemini-4', 21: 'Gemini Helium (High)' } });
   conversation('sin-creditos', [[0, 17, 3, at(), { 24: { 3: { 10: '[{"reason":"INSUFFICIENT_G1_CREDITS_BALANCE"}]' } } }]]);
   conversation('agotada', [[0, 17, 3, at(), { 24: { 3: { 10: JSON.stringify({ reason: 'QUOTA_EXHAUSTED', metadata: { quotaResetTimeStamp: iso(secs(now + HOUR) * 1000) } }) } } }]]);
   put('.gemini/antigravity/conversations/rota.db', 'esto no es una base de datos');
   const by = Object.fromEntries(read().map((s) => [s.id.slice(12), s])), { a } = by;
-  assert.deepEqual([a.ctx, a.model, a.steps, a.cache.ratio, a.usage.h5], [{ used: 150_000, max: 512_000 }, 'gemini-4', 2, 0.9, 1020]);
+  assert.deepEqual([a.ctx, a.model, a.effort, a.steps, a.cache.ratio, a.usage.h5], [{ used: 150_000, max: 512_000 }, 'gemini-4', 'high', 2, 0.9, 120]);
   assert.deepEqual(eventsOf(a).map((e) => [e.kind, e.text]), [['user', 'Haz el menú'], ['say', 'Voy'], ['tool', 'edit_file menu.js'], ['tool', 'run_command npm test'], ['err', 'Falló']]);
   assert.equal(by['sin-creditos'].events[0].text, 'Sin créditos de Google AI');
   assert.equal(by.agotada.events[0].until, secs(now + HOUR) * 1000);

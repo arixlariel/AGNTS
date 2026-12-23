@@ -3,7 +3,7 @@
 import { createCamera } from './camera.js';
 import { createStore } from './layout-store.js';
 import { createSprites } from './sprites.js';
-import { HAZE, NOTICE_SIZE, createEdges, paintHaze, paintNotice } from './edges.js';
+import { HAZE, NOTICE_SIZE, createEdges, paintHaze } from './edges.js';
 import { CLIP, STAIN_SIZE, mask, paintStain, shape } from './stains.js';
 import { DROP_DUR, WAVE_DUR, drawRipple, drawWave } from './ripples.js';
 import { ink } from './ink.js';
@@ -22,6 +22,7 @@ const KINDS = [ink, reef, garden, solar]; // los tres que se reparten, en orden,
 const LEVEL = { agent: 0, thread: 1, api: 2, local: 3 }, SIZE = [150, 96, 58, 58];
 const LONE_R = 440, MIN_R = 480;          // radio mínimo de una conversación suelta y de un proyecto
 const TURN_DUR = 1.6;                     // y lo que tarda un proyecto en dormirse o despertar
+const CLOSER = 1.14;                      // al centrar un proyecto, algo más cerca que lo justo para verlo entero
 const BOB_DUR = 2.6;                      // lo que tarda en aquietarse un agente que cambia de color
 const FONT = 'italic 600 100px "Iowan Old Style","Palatino Linotype",Georgia,serif';
 const byId = (a, b) => (a.id < b.id ? -1 : 1);
@@ -340,7 +341,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
       const them = c.items.filter((e) => e.x !== undefined && rank(e) >= 0), rim = edges.has(c.key) ? 26 : 4; // el aviso no se quita hasta que se ve con holgura
       if (!them.length || them.some((e) => { const [x, y] = at(e); return x > rim && x < right - rim && y > rim && y < bottom - rim; })) continue;
       const e = them.sort((a, b) => rank(a) - rank(b) || b.s.lastActive - a.s.lastActive)[0], [x, y] = at(e), more = them.length - 1;
-      wants.push({ key: c.key, id: e.id, cn: e.cn, name: c.name, info: W > 700 ? phraseOf(e.s) + (more ? ` y ${more} más` : '') : '', x, y }); // en el móvil el texto taparía medio proyecto
+      wants.push({ key: c.key, id: e.id, cn: e.cn, kind: kindOf(c), name: c.name, info: W > 700 ? phraseOf(e.s) + (more ? ` y ${more} más` : '') : '', x, y }); // en el móvil el texto taparía medio proyecto
     }
     if (wants.length && (coveredAt < 0 || T - coveredAt > 0.4)) { covered = covers(); coveredAt = T; }
     const names = labels.map((l) => [(l.lx - l.titleW / 2) * cam.z + cam.x, (l.ly - l.fs / 2) * cam.z + cam.y, (l.lx + l.titleW / 2) * cam.z + cam.x, (l.ly + l.fs / 2) * cam.z + cam.y]);
@@ -349,7 +350,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   }
   function drawNotices() {
     main.save(); main.setTransform(DPR, 0, 0, DPR, 0, 0);
-    edges.draw(main, T, (cn, seed) => sprites.get(`aviso:${cn}:${seed}`, NOTICE_SIZE, NOTICE_SIZE, paintNotice(cn, seed), 2, DPR, -2e6),
+    edges.draw(main, T, ({ kind, cn, seed }) => sprites.get(`aviso:${kind}:${cn}:${seed}`, NOTICE_SIZE, NOTICE_SIZE, (x, q) => KINDS[kind].paintNotice(x, rngf(seed), KINDS[kind].colors[cn], q), 2, DPR, -2e6),
       () => sprites.get('aviso', ...HAZE, paintHaze, 1, DPR, -2e6), hoverNotice);
     main.restore();
   }
@@ -422,7 +423,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   /* ───── cámara y puntero ───── */
 
   const everything = () => ({ rect: computeBounds(C.values(), true) });
-  const clusterView = (key) => () => { const c = C.get(key); return c && { rect: computeBounds([c], true) }; };
+  const clusterView = (key) => () => { const c = C.get(key); return c && { rect: computeBounds([c], true), closer: CLOSER }; };
   // El agente se queda en el centro de lo que ocupa, sin seguir su vaivén; en Solar, sin dejar que se escape
   function itemView(id) {
     let off = null;
@@ -483,12 +484,11 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   }
   new ResizeObserver(resize).observe(canvas);
 
-  /* ───── ritmo: a tope mientras algo se mueve o lo llevas tú, tranquilo si solo hay agentes trabajando, y parado en reposo ───── */
+  /* ───── ritmo: a tope mientras algo se mueve o lo llevas tú, y tranquilo el resto. A la vista nunca se para: un lienzo quieto parece roto ───── */
 
-  const FULL = 1000 / 120, LIVELY = 1000 / 60, CALM = 1000 / 30, SETTLE = 1200;
-  let raf = 0, last = 0, lastBusy = 0, painting = false, painted = 0;
+  const FULL = 1000 / 120, LIVELY = 1000 / 60, CALM = 1000 / 30;
+  let raf = 0, last = 0, painting = false, painted = 0;
   function wake() {
-    lastBusy = performance.now();
     if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); }
   }
   const busy = () => camera.busy() || painting || edges.busy()
@@ -497,9 +497,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   function frame(ms) {
     raf = 0;
     if (document.hidden || !paper) return;
-    const moving = busy();
-    if (moving) lastBusy = ms;
-    const every = moving ? FULL : ms - pointerAt < 4000 ? LIVELY : CALM;
+    const every = busy() ? FULL : ms - pointerAt < 4000 ? LIVELY : CALM;
     if (last && ms - last < every - 2) { raf = requestAnimationFrame(frame); return; }
     const dt = last ? clamp((ms - last) / 1000, 0.004, 0.06) : 1 / 60, start = performance.now();
     last = ms;
@@ -509,7 +507,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     emitLabels();
     store.flush(ms);
     painting = sprites.run(Math.max(3, (camera.busy() ? 10 : 14) - (performance.now() - start))); // lo que quede de fotograma, para pintar lo pendiente
-    if (moving || painting || ms - lastBusy < SETTLE || [...S.values()].some((e) => e.working)) raf = requestAnimationFrame(frame);
+    raf = requestAnimationFrame(frame);
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) store.flush(); else wake(); });
   // un proyecto se duerme aunque no llegue ningún dato nuevo
@@ -535,8 +533,11 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     reset() { camera.go(everything); },
     /** Con el menú abierto los avisos del borde se retiran: ahí ya está la lista entera. */
     quiet(on) { quiet = on; wake(); },
-    clusters: () => [...C.values()].map((c) => ({ key: c.key, name: c.name, n: c.items.length })).sort((a, b) => b.n - a.n),
+    clusters: () => [...C.values()].map((c) => ({ key: c.key, name: c.name, n: c.items.length, colors: styleOf(c).colors })).sort((a, b) => b.n - a.n),
     colorOf: (id) => S.get(id)?.cn || null,
+    /** Los colores del estilo en el que está pintado: con ellos se pinta también todo lo que habla de él. */
+    paletteOf: (id) => { const e = S.get(id); return e ? styleOf(e.cluster).colors : KINDS[0].colors; },
+    clusterOf: (id) => S.get(id)?.cluster.key || null,
     frames: () => painted,
     _S: S, _C: C, _cam: cam, _hit: hit, _sprites: sprites, _edges: edges, // para las comprobaciones con el navegador sin ventana
   };

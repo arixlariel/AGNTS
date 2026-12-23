@@ -25,6 +25,13 @@ test('prioridad: cubre todos los colores y solo rojo, rosa y gris avisan', () =>
   for (const c of [...Object.values(P.STATUS_COLOR), ...P.PULSE]) assert.ok(NAMES.includes(c), c);
 });
 
+test('las marcas de la barra de contexto no se parecen a ningún color de estado', () => {
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), far = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+  const states = [P.COLORS, P.REEF_COLOR, P.GARDEN_COLOR, P.SOLAR_COLOR].flatMap(Object.values);
+  for (const m of Object.values(P.MARKS)) for (const c of states) assert.ok(far(m, c) > 75, `${m} se parece a ${c}`);
+  assert.ok(far(P.MARKS.warn, P.MARKS.compact) > 100);
+});
+
 test('ningún estilo pinta según la herramienta', () => {
   for (const f of ['canvas', 'reef', 'garden', 'solar', 'flora']) {
     const lines = fs.readFileSync(new URL(`../public/${f}.js`, import.meta.url), 'utf8').split('\n');

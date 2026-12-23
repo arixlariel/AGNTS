@@ -93,7 +93,7 @@ test('MCP: el lienzo y su puente, sin las consultas para agentes salvo que se pi
   assert.equal((await api('/api/focus')).data.focus.project, 'Portfolio');
   assert.equal((await api('/api/state')).data.demo, true);
   assert.equal((await api('/api/layout', 'PATCH', { 'pos2:dir:/a': [1, 2] })).data.n, 1);
-  assert.deepEqual([(await api('/nada')).status, (await api('//')).status, (await api('/api/state', 'BORRAR')).status, (await api('/api/hitl/resolve', 'POST', { id: 'x', decision: 'allow' })).status], [404, 400, 405, 404]);
+  assert.deepEqual([(await api('/nada')).status, (await api('//')).status, (await api('/api/state', 'BORRAR')).status], [404, 400, 405]);
   const { contents: [view] } = (await rpc('resources/read', { uri: 'ui://agent-canvas/canvas.html' })).result;
   assert.match(view.text, /^<!doctype html>/i);
 });

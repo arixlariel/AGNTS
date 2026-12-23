@@ -8,7 +8,6 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { createApi } from './lib/api.mjs';
 import { createConfig } from './lib/config.mjs';
-import { createHitlQueue } from './lib/hitl.mjs';
 import { createSnapshot } from './lib/snapshot.mjs';
 import { dataDir, readJsonBody } from './lib/storage.mjs';
 import { SEC, stat } from './lib/util.mjs';
@@ -20,8 +19,7 @@ const EVERY = 2 * SEC;
 const MAX_LAG = 8 << 20; // una pestaña que no lee lo que se le manda no puede acumularlo sin fin
 
 /* ───────── estado ───────── */
-const config = createConfig(DIR), hitl = createHitlQueue({ onChange: () => refresh() });
-const snapshot = createSnapshot({ dir: DIR, config, forceDemo, hitl });
+const config = createConfig(DIR), snapshot = createSnapshot({ dir: DIR, config, forceDemo });
 const clients = new Set();
 let state, json, sig, readAt = 0;
 
@@ -40,7 +38,7 @@ setInterval(() => { if (clients.size) refresh(); }, EVERY).unref();
 setInterval(() => { for (const c of clients) c.write(': sigo aquí\n\n'); }, 25 * SEC).unref();
 refresh();
 
-const api = createApi({ dir: DIR, config, hitl, getState: () => { fresh(); return state; }, onChange: refresh });
+const api = createApi({ dir: DIR, config, getState: () => { fresh(); return state; }, onChange: refresh });
 
 /* ───────── peticiones ───────── */
 const HEADERS = {
@@ -74,16 +72,6 @@ function openStream(req, res) {
   res.on('close', () => clients.delete(res));
 }
 
-/** El hook PermissionRequest de Claude Code se queda esperando hasta que alguien decide. */
-async function claudeHook(req, res) {
-  const asked = await readJsonBody(req, 256_000);
-  if (!clients.size) return sendJson(req, res, { status: 200, data: {} }); // sin ninguna página abierta no hay quien conteste: que pregunte ya en su ventana
-  const { id, answer } = hitl.ask(asked);
-  res.on('close', () => hitl.cancel(id));
-  const data = await answer;
-  if (!res.destroyed) sendJson(req, res, { status: 200, data });
-}
-
 function sendFile(req, res, pathname) {
   const [, name, ext] = pathname.match(/^\/([\w-]+)\.(html|js|css)$/) || (pathname === '/' ? [0, 'index', 'html'] : []);
   const file = name && path.join(PUB, `${name}.${ext}`), st = file && stat(file);
@@ -97,7 +85,6 @@ async function handle(req, res) {
   const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (isForeign(req, pathname)) return send(req, res, 403, 'text/plain; charset=utf-8', 'Solo desde esta máquina');
   if (pathname === '/events') return openStream(req, res);
-  if (pathname === '/api/hooks/claude' && req.method === 'POST') return claudeHook(req, res);
   if (!isData(pathname)) return sendFile(req, res, pathname);
   if (req.method === 'GET') return sendJson(req, res, api({ route: req.url }));
   // esta cabecera obliga al navegador a pedir permiso antes de mandar nada desde otra web

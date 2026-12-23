@@ -42,7 +42,7 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
   function settle() { // a dónde hay que ir ahora mismo: lo encuadrado puede moverse y la zona libre cambiar
     const { vw, vh, cx, cy } = free(), to = goal?.();
     if (goal && !to) goal = null;
-    if (to?.rect) cam.tz = computeFitZoom(to.rect, vw, vh);
+    if (to?.rect) cam.tz = computeFitZoom(to.rect, vw, vh) * (to.closer || 1);
     cam.tz = clamp(cam.tz, Math.min(minZoom(), MAX_ZOOM), MAX_ZOOM);
     if (to) {
       aim = to.point || [(to.rect[0] + to.rect[2]) / 2, (to.rect[1] + to.rect[3]) / 2];
@@ -51,7 +51,7 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
     [cam.tx, cam.ty] = confine(cam.tx, cam.ty, cam.tz);
   }
 
-  /** Encuadra lo que diga `to()` ({ rect } o { point }) y lo sigue hasta que el usuario mueva la cámara. */
+  /** Encuadra lo que diga `to()` ({ rect, closer } o { point }) y lo sigue hasta que el usuario mueva la cámara. */
   function go(to, { snap = false, zoom = cam.tz } = {}) {
     goal = to; vx = vy = 0; cam.tz = zoom; area = null;
     settle();

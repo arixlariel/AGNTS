@@ -3,7 +3,7 @@
 No hay dependencias de npm. Sigue los pasos a mano o pega el [prompt del final](#prompt-para-tu-agente) en Claude Code, Codex o Antigravity, abierto en la carpeta del repositorio.
 
 1. Instala [Node](https://nodejs.org) 22.13 o superior. `node --version` dice cuál tienes.
-2. `npm run doctor` comprueba la máquina: qué herramientas encuentra, dónde guardan sus sesiones y qué queda sin conectar.
+2. `npm run doctor` comprueba la máquina: qué herramientas encuentra, dónde guardan sus sesiones y con qué se abren las carpetas.
 3. `node server.mjs` y abre `http://127.0.0.1:4747`.
 
 Sin ninguna conversación de Claude Code, Codex o Antigravity se muestran datos de ejemplo.
@@ -17,22 +17,6 @@ Ninguno es obligatorio. Los archivos se guardan junto al programa, o en la carpe
 | `canvas.config.json` | `contextWarnTokens`: tokens a partir de los que un agente se pone azul (125000). `editor`: con qué se abren las carpetas: `auto`, `antigravity`, `cursor`, `code` o `system` (el explorador de archivos) |
 | `aliases.json` | Lo escribes tú si una carpeta de proyecto cambió de sitio y no se reconoce sola: `{ "/ruta/vieja": "/ruta/nueva" }` |
 | `canvas.layout.json`, `canvas.claims.json`, `.canvas-folders.json` | Disposición del lienzo, reservas entre agentes y carpetas conocidas. Los escribe el programa |
-
-## Aprobar permisos desde el lienzo (Claude Code, opcional)
-
-Con este aviso en `~/.claude/settings.json`, cuando Claude Code pide permiso puedes aprobarlo o denegarlo desde el lienzo. Funciona con la página abierta en el puerto 4747.
-
-```json
-{
-  "hooks": {
-    "PermissionRequest": [
-      { "matcher": "*", "hooks": [{ "type": "http", "url": "http://127.0.0.1:4747/api/hooks/claude" }] }
-    ]
-  }
-}
-```
-
-Si no contestas en dos minutos, o el lienzo no está abierto, Claude Code pregunta en su propia ventana como siempre.
 
 ## Cuándo compactará
 

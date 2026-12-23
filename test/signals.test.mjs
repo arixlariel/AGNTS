@@ -31,7 +31,6 @@ test('ningún estado caduca por tiempo y todos acaban al resolverse', () => {
   assert.equal(status([ask, event(now, 'user', 'sí')]), null);
   assert.equal(status([bash('rm x')], { waitingFor: 'approval' }), 'waiting');
   assert.equal(phrase([bash('rm x')], { waitingFor: 'approval' }), 'Necesita tu aprobación');
-  assert.equal(phrase([bash('rm x')], { hitlPending: { toolName: 'Bash' } }), 'Aprobar Bash');
 
   assert.equal(status([bash('git push')]), 'shipped');
   assert.equal(status([bash('git push'), done]), null);

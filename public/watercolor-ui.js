@@ -1,6 +1,6 @@
 // Interfaz pintada: cuadrante del menú, pinceladas de cada fila, panel de detalle, muestras de estilo y el hilo de tinta
 // que une el panel con su agente. Todo va en un único lienzo por debajo de los textos.
-import { TAU, rngf, rgba, smoothClosedPath } from './math-art.js';
+import { TAU, hexLum, hexv, mix, rgba, rngf, smoothClosedPath } from './math-art.js';
 
 function paintBrushStroke(ctx, x0, y0, x1, y1, width, color, opts = {}) {
   const r = rngf(opts.seed || 42);
@@ -173,7 +173,7 @@ function paintMenuIcon(ctx, cx, cy, R, { urgent }, turn = 0) {
   ctx.stroke();
   ctx.restore();
 
-  if (urgent) { // cuántos te esperan
+  if (urgent) { // cuántos avisos hay
     const label = String(urgent), x = R * 0.64, y = -R * 0.64;
     paintStain(ctx, x, y, 10 * (1.05 + (label.length - 1) * 0.26), 10, '#c2241c', { seed: 91, alpha: 0.14, layers: 9 });
     ctx.fillStyle = '#f8f4ec';
@@ -185,14 +185,22 @@ function paintMenuIcon(ctx, cx, cy, R, { urgent }, turn = 0) {
   ctx.restore();
 }
 
-/** El mismo dibujo para la pestaña del navegador, con su número. */
+/** El mismo dibujo para la pestaña del navegador. Allí mide 16 píxeles: la mancha llena el cuadro y el punto rojo ocupa un cuarto. */
 export function tabIcon(urgent) {
-  const cv = document.createElement('canvas'), x = cv.getContext('2d'), R = 24;
+  const cv = document.createElement('canvas'), x = cv.getContext('2d');
   cv.width = cv.height = 128;
-  x.scale(128 / 62, 128 / 62);
-  x.fillStyle = '#dfceb4'; // con cuerpo debajo, para que se vea igual en una pestaña oscura
-  x.beginPath(); x.ellipse(31, 33, R * 1.12, R * 1.02, 0, 0, TAU); x.fill();
-  paintMenuIcon(x, 31, 32, R, { urgent });
+  x.fillStyle = '#d2ab7a';
+  x.beginPath(); x.ellipse(64, 65, 61, 59, 0, 0, TAU); x.fill();
+  x.save(); x.beginPath(); x.ellipse(64, 65, 63, 62, 0, 0, TAU); x.clip();
+  x.translate(urgent ? 58 : 64, urgent ? 70 : 65); x.scale(2.25, 2.25);
+  paintMenuIcon(x, 0, 0, 24, { urgent: 0 });
+  x.restore();
+  if (urgent) {
+    x.fillStyle = '#f7f1e6'; x.beginPath(); x.arc(92, 36, 37, 0, TAU); x.fill();
+    x.fillStyle = '#e0150c'; x.beginPath(); x.arc(92, 36, 32, 0, TAU); x.fill();
+    x.fillStyle = '#fff'; x.font = `700 ${urgent > 9 ? 36 : 46}px system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(String(Math.min(urgent, 99)), 92, 39);
+  }
   return cv.toDataURL();
 }
 
@@ -263,14 +271,14 @@ function paintDistinctStroke(ctx, rect, color, edgeCol, seed, alpha = 0.075, til
     seed,
     alpha,
     edgeCol,
-    layers: 11,
+    layers: LAYERS,
     bristles: 8,
     splats: 3,
   });
 }
 
 // ── Ritmo y agua del menú ──
-const span = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+const span = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a))); // también al revés, con a > b
 const easeOut = (k) => 1 - (1 - k) ** 3;
 const easeInOut = (k) => k * k * (3 - 2 * k);
 
@@ -314,23 +322,34 @@ const HARNESS_PIGMENT = {
   local: ['#3f66fe', '#2340b8', 0.034], // azul DeepSeek / Qwen
 };
 
-// Pigmento de cada color de estado: aguada, borde y carga con la que el texto se lee encima
-const STATE_PIGMENT = {
-  bermellon: ['#ff3b2e', '#bd0000', 0.036],
-  garanza: ['#ff4eae', '#c4006b', 0.036],
-  siena: ['#6a6e74', '#141517', 0.038],
-  violeta: ['#5a66ff', '#0000c0', 0.034],
-  plomo: ['#c6d0dc', '#68768a', 0.062],
-  ocre: ['#ffc800', '#b87c00', 0.05],
-  indigo: ['#2cc0ff', '#0072b8', 0.044],
-  salvia: ['#86b27a', '#3f834f', 0.05],
-};
+// Carga de una pincelada del color exacto de su agente: toda la que deja leer el texto que lleva encima
+const light = (c) => c.reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i] * ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), 0);
+const PAPER = hexv('#ebe7dc'), TEXT = light(hexv('#2a241e')) + 0.05, LAYERS = 11;
+const loads = new Map();
+function loadOf(col) {
+  if (!loads.has(col)) {
+    const reach = (contrast, k) => {
+      while (k > 0.1 && (light(hexv(col).map((v, i) => PAPER[i] + (v - PAPER[i]) * k)) + 0.05) / TEXT < contrast) k -= 0.01;
+      return 1 - (1 - k) ** (1 / LAYERS); // lo que pone cada capa
+    };
+    loads.set(col, { base: reach(5, 0.6), max: reach(4, 0.8), edge: mix(col, hexLum(col) > 0.85 ? '#5b6b82' : '#1c1410', hexLum(col) > 0.85 ? 0.75 : 0.32) });
+  }
+  return loads.get(col);
+}
 
-// Pincelada de una fila con el color de su estado; las de los hijos son más finas
+// Pincelada de una fila con el color de su agente; las de los hijos son más finas
 function paintStateStroke(ctx, el, r, seed, tilt, strength = 1) {
-  const [col, edge, a] = STATE_PIGMENT[el.dataset.cn] || STATE_PIGMENT.salvia;
+  const col = el.dataset.c, { base, max, edge } = loadOf(col);
   const box = el.classList.contains('kid') ? { left: r.left, right: r.right, width: r.width, top: r.top + r.height * 0.14, height: r.height * 0.7 } : r;
-  paintDistinctStroke(ctx, box, col, edge, seed, a * strength, tilt);
+  paintDistinctStroke(ctx, box, col, edge, seed, Math.min(max, base * strength), tilt);
+  if (!el.classList.contains('sel')) return;
+  // la elegida lleva el mismo punto de tinta que el hilo de su ficha, y va subrayada
+  const y = box.top + box.height * 0.52, words = document.createRange(), alpha = Math.min(1, strength);
+  words.selectNodeContents(el.querySelector('b'));
+  const name = words.getBoundingClientRect();
+  ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = '#2a241e';
+  ctx.beginPath(); ctx.arc(box.left - 1, y, 3.4, 0, TAU); ctx.fill(); ctx.restore();
+  inkLine(ctx, name.left, name.bottom - 0.5, Math.min(name.right, box.right - 14), name.bottom - 0.5, '#2a241e', 0.75 * alpha, 1.2, seed + 3);
 }
 
 // La misma entrada del menú, suelta sobre el lienzo: papel debajo y la pincelada de su estado encima
@@ -395,11 +414,11 @@ function inkCalloutCurve(ctx, x0, y0, x1, y1, color, k = 1) {
   ctx.moveTo(x0, y0);
   const dx = Math.abs(x0 - x1);
   const bend = Math.min(110, Math.max(42, dx * 0.32));
-  const mix = (a, b) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  const at = (a, b) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
   const p = [[x0, y0], [x0 - bend, y0 + 22], [x1 + bend, y1 - 28], [x1, y1]];
-  const [a, b, c] = [mix(p[0], p[1]), mix(p[1], p[2]), mix(p[2], p[3])];
-  const [d, e] = [mix(a, b), mix(b, c)];
-  const end = mix(d, e);
+  const [a, b, c] = [at(p[0], p[1]), at(p[1], p[2]), at(p[2], p[3])];
+  const [d, e] = [at(a, b), at(b, c)];
+  const end = at(d, e);
   ctx.bezierCurveTo(...a, ...d, ...end);
   ctx.stroke();
   ctx.setLineDash([]);
@@ -506,6 +525,7 @@ export function createWatercolorUI() {
 
   // Cada fila termina en el arco del cuadrante y, cerca del botón, deja sitio para el icono
   const KID_INDENT = 26; // sangría de los subagentes; en móvil la pone .orow.kid
+  const ICON_ROOM = 78;  // y la que deja libre el botón
   function shapeCircularRows(office, ox, oy, R) {
     if (W <= 700) {
       office.querySelectorAll('.c-arc').forEach((el) => {
@@ -522,7 +542,7 @@ export function createWatercolorUI() {
       const cy = r.top + r.height * 0.5;
       const dy = Math.max(0, oy - cy);
       // Indentation near bottom to wrap smoothly around the Compass Rose
-      const indent = (dy < 66 ? 78 : dy < 104 ? Math.round(((104 - dy) / 38) * 78) : 0) + (el.classList.contains('kid') ? KID_INDENT : 0);
+      const indent = Math.round(ICON_ROOM * span(dy, 104, 66)) + (el.classList.contains('kid') ? KID_INDENT : 0);
       const radAvail = dy < R - 18 ? Math.sqrt(Math.max(0, (R - 18) ** 2 - dy * dy)) : 160;
       const leftEdge = oRect.left + 12 + indent;
       const maxW = Math.max(el.classList.contains('osearch') ? 356 : 168, Math.min(390, Math.round(ox + radAvail - leftEdge - 14)));
@@ -531,34 +551,34 @@ export function createWatercolorUI() {
     });
   }
 
-  // Hilo de tinta que sale de la pincelada del proyecto elegido y va enhebrando las de sus agentes
-  function paintProjectThread(ctx, row, group) {
+  // Hilo de tinta que sale de la pincelada del proyecto elegido y va enhebrando las de sus agentes. Cerca del botón
+  // se aparta igual que las filas, para no pasarle por encima
+  function paintProjectThread(ctx, row, group, oy) {
+    const aside = (y) => (W > 700 ? ICON_ROOM * easeInOut(span(oy - y, 112, 62)) : 0);
     const tip = (el) => {
-      const r = el.getBoundingClientRect();
-      return { x: r.left - 2, y: r.top + r.height * 0.52 };
+      const r = el.getBoundingClientRect(), y = r.top + r.height * 0.52;
+      return { x: r.left - 2, y, base: r.left - 2 - aside(y) }; // base: dónde caería sin el botón
     };
     const tips = [...group.querySelectorAll('.orow')].map(tip);
     if (!tips.length) return;
     const from = tip(row);
-    const side = Math.min(from.x, tips[0].x) - 9;
     ctx.save();
     ctx.strokeStyle = '#2a241e';
-    ctx.lineCap = 'round';
+    ctx.lineCap = ctx.lineJoin = 'round';
     ctx.lineWidth = 1.15;
     ctx.globalAlpha = 0.6;
     ctx.beginPath();
-    ctx.moveTo(from.x, from.y);
-    ctx.bezierCurveTo(side, from.y + 2, side, from.y + 12, side, from.y + 24);
-    ctx.lineTo(side, tips[0].y - 22);
-    ctx.bezierCurveTo(side, tips[0].y - 8, side + 1, tips[0].y, tips[0].x, tips[0].y);
-    for (let i = 1; i < tips.length; i++) {
-      const a = tips[i - 1];
-      const b = tips[i];
-      if (a.y > H) break;
-      const x = Math.min(a.x, b.x) - 9;
+    [from, ...tips].forEach((b, i, all) => {
+      const a = all[i - 1];
+      if (!a || Math.min(a.y, b.y) > H) return;
+      const side = Math.min(a.base, b.base) - 9, curl = Math.min(24, (b.y - a.y) / 2), end = b.y - curl;
+      const at = (y) => side + aside(y);
       ctx.moveTo(a.x, a.y);
-      ctx.bezierCurveTo(x, a.y + 6, x, b.y - 6, b.x, b.y);
-    }
+      ctx.bezierCurveTo(at(a.y), a.y + 2, at(a.y + curl), a.y + curl / 2, at(a.y + curl), a.y + curl);
+      for (let y = a.y + curl; y < end; y += 5) ctx.lineTo(at(y), y);
+      ctx.lineTo(at(end), end);
+      ctx.bezierCurveTo(at(end), b.y - curl / 2, at(b.y), b.y - 2, b.x, b.y);
+    });
     ctx.stroke();
     ctx.restore();
   }
@@ -666,7 +686,7 @@ export function createWatercolorUI() {
   }
 
   // ── Panel de detalle: la misma agua, que entra por el borde derecho de la pantalla ──
-  const panelTexts = (el) => [...el.children];
+  const panelTexts = (el) => [...el.firstElementChild.children, el.lastElementChild];
   const panelAt = (y, dr) => 0.14 + 0.3 * Math.min(1, Math.max(0, (y - dr.top) / dr.height)); // el pincel baja por el panel
 
   function buildPanelScene(detail, dr, accent) {
@@ -704,9 +724,9 @@ export function createWatercolorUI() {
     const pr = phraseEl.getBoundingClientRect();
     if (pr.width <= 20 || pr.top < dr.top - 4 || pr.bottom > dr.bottom + 4) return;
     const pCol = getComputedStyle(phraseEl).getPropertyValue('--c').trim() || accent;
-    const py = pr.top + pr.height * 0.52;
+    const py = pr.top + pr.height * 0.52, { base, edge } = loadOf(pCol);
     paintBrushStroke(ctx, pr.left - 4, py + 1.5, pr.right + 4, py - 1.5, Math.max(24, pr.height * 0.92), pCol, {
-      seed: 640, alpha: 0.036, edgeCol: pCol, layers: 10, bristles: 6, splats: 3,
+      seed: 640, alpha: base, edgeCol: edge, layers: LAYERS, bristles: 6, splats: 3,
     });
   }
 
@@ -855,7 +875,7 @@ export function createWatercolorUI() {
         const chosenRow = office.querySelector('[data-cluster-key].sel');
         each(all('[data-wc-block="projects"] .orow'), (el, r, k, i) => paintStateStroke(ctx, el, r, 455 + i * 19, i % 2 ? -1.4 : 1.4, k * Math.min(1.5, inkLoad(el)) * (chosenRow && el !== chosenRow ? 0.45 : 1)));
         each(all('.orow', itemGrp), (el, r, k, i) => paintStateStroke(ctx, el, r, 520 + i * 13, i % 2 ? 1.5 : -1.5, k * Math.min(1.5, inkLoad(el))));
-        if (itemGrp && chosenRow) paintProjectThread(ctx, chosenRow, itemGrp);
+        if (itemGrp && chosenRow) paintProjectThread(ctx, chosenRow, itemGrp, oy);
         ctx.restore();
       }
     }

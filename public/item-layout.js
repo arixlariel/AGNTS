@@ -472,6 +472,8 @@ const sunRadius = (families) => (families <= 8 ? SOLAR_SUN_R : Math.max(0.095, S
 // Radio de un planeta respecto al de la mancha: siempre se ve
 export const solarPlanetRadiusNorm = (u, Rt, isMajor = false) => clamp((u / Math.max(1, Rt)) * (isMajor ? 0.66 : 0.54), 0.032, 0.072);
 
+const PARENT_SIZE = [1.45, 1.32, 1.2, 1.1]; // cuánto más grande es quien tiene hijos: lo más que quepa sin encoger a nadie
+
 export function solarOrbitPoint(sunX, sunY, rx, ry, tilt, ang) {
   const ct = Math.cos(tilt), st = Math.sin(tilt), lx = Math.cos(ang) * rx, ly = Math.sin(ang) * ry;
   return [sunX + lx * ct - ly * st, sunY + lx * st + ly * ct];
@@ -582,29 +584,32 @@ function shareRings(families, rings) {
 }
 
 // Reparto en `count` órbitas con planetas `size` veces su tamaño; null si no caben o si alguna vez podrían tocarse
-function tryOrbits(edt, items, families, Rt, key, count, size) {
+function tryOrbits(edt, items, families, Rt, key, count, size, parent = 1) {
   const h = hashStr('solar|' + key), tilt = -0.26 + ((h % 1000) / 1000) * 0.12, [sunX, sunY] = edt.pole;
-  const sunR = sunRadius(families.length), r = new Map(items.map((it) => [it.id, solarPlanetRadiusNorm(it.u, Rt, !!it.isMajor) * size])), maxR = Math.max(...r.values());
-  families.sort((a, b) => r.get(a.root.id) - r.get(b.root.id) || byId(a.root, b.root));
+  const sunR = sunRadius(families.length), r = new Map(items.map((it) => [it.id, solarPlanetRadiusNorm(it.u, Rt, !!it.isMajor) * size])), of = (it) => r.get(it.id);
+  families.sort((a, b) => of(a.root) - of(b.root) || byId(a.root, b.root));
+  for (const f of families) if (f.children.length) r.set(f.root.id, Math.max(...[f.root, ...f.children].map(of)) * parent);
+  const maxR = Math.max(...r.values());
 
   // La órbita más grande que cabe en la mancha y la más pequeña que libra el sol
   const pad = maxR * 1.32 + EDGE_MARGIN + 0.012;
   let lo = 0.24, hi = 1.42;
   for (let i = 0; i < 20; i++) { const mid = (lo + hi) * 0.5; if (orbitClearance(edt, sunX, sunY, mid, tilt) >= pad) lo = mid; else hi = mid; }
-  const firstR = Math.max(...[families[0].root, ...families[0].children].map((it) => r.get(it.id)));
+  const firstR = Math.max(...[families[0].root, ...families[0].children].map(of));
   const inner = Math.max(sunR + firstR * 1.9 + 0.048, (sunR + firstR * 1.48 + 0.042) / ORBIT_ASPECT);
   if (lo < inner) return null;
 
-  const rings = orbitRings(count, inner, lo, maxR, h), speeds = orbitSpeeds(rings, h);
+  const rings = orbitRings(count, inner, lo, maxR, h), speeds = orbitSpeeds(rings, h), shared = shareRings(families, rings);
+  const biggest = shared.map((fams) => Math.max(...fams.flatMap((f) => [f.root, ...f.children]).map(of)));
   // Dos órbitas vecinas nunca se acercan más que por su lado estrecho: con ese hueco, sus planetas no se tocan jamás
-  if (rings.some((ring, k) => k && (ring.rx - rings[k - 1].rx) * ORBIT_ASPECT < maxR * 2 * CLEAR)) return null;
+  if (rings.some((ring, k) => k && (ring.rx - rings[k - 1].rx) * ORBIT_ASPECT < (biggest[k] + biggest[k - 1]) * CLEAR)) return null;
 
   const phase = ((h >>> 8) % 628) / 100, orbits = new Map(), angles = [];
-  for (const [k, fams] of shareRings(families, rings).entries()) {
+  for (const [k, fams] of shared.entries()) {
     const members = interleave(fams), offset = staggeredOffset(members.length, angles, phase + k * GOLDEN_ANGLE), { rx, ry } = rings[k];
-    if (members.length > 1 && Math.hypot(rx * (1 - Math.cos(TAU / members.length)), ry * Math.sin(TAU / members.length)) < maxR * 2 * CLEAR) return null; // y los de una misma órbita guardan siempre la distancia
+    if (members.length > 1 && Math.hypot(rx * (1 - Math.cos(TAU / members.length)), ry * Math.sin(TAU / members.length)) < Math.max(...members.map((it, i) => of(it) + of(members[(i + 1) % members.length]))) * CLEAR) return null; // y los de una misma órbita guardan siempre la distancia
     angles.push(members.map((it, i) => offset + (i / members.length) * TAU));
-    members.forEach((it, i) => orbits.set(it.id, { ring: k, rx, ry, ang0: angles[k][i], omega: speeds[k], tilt, sunX, sunY, rNorm: r.get(it.id) }));
+    members.forEach((it, i) => orbits.set(it.id, { ring: k, rx, ry, ang0: angles[k][i], omega: speeds[k], tilt, sunX, sunY, rNorm: of(it) }));
   }
   return { sunX, sunY, sunR, tilt, rings, comet: cometPath(edt, sunX, sunY, lo, tilt), orbits };
 }
@@ -617,7 +622,7 @@ export function solveSolarOrbits({ edt, items, key = '', Rt = 480 }) {
   for (const sizes of [[1, 0.88], [0.78, 0.68, 0.6], [0.5, 0.4, 0.3, 0.2, 0.1]]) {
     for (let count = most; count >= Math.min(most, 3); count--) for (const size of sizes) {
       const found = tryOrbits(edt, sorted, families, Rt, key, count, size);
-      if (found) return found;
+      if (found) return PARENT_SIZE.reduce((best, k) => best || tryOrbits(edt, sorted, families, Rt, key, count, size, k), null) || found;
     }
   }
   // Siluetas degeneradas: una sola órbita

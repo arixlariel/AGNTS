@@ -35,6 +35,9 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 .lab canvas{position:absolute;left:-16px;top:-12px}
 .lab .oname{position:relative}
 
+/* Punto que separa dos datos. Dibujado, porque el de la letra pequeña casi no se ve; el texto conserva el suyo al copiarlo */
+.dot{display:inline-block;width:4px;height:4px;margin:0 6px;border-radius:50%;background:currentColor;opacity:.8;vertical-align:.13em;font-size:0;letter-spacing:0;overflow:hidden}
+
 /* ── botón del menú y aviso de arriba ── */
 .compass-dock{position:fixed;left:28px;bottom:24px;z-index:8}
 .office-btn{
@@ -85,12 +88,13 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
   display:none;flex-direction:column;gap:12px;z-index:6;
 }
 body.office-open .office,body.office-closing .office{display:flex}
+.office::after{content:'';flex:none;height:24px} /* la última fila acaba por encima del borde difuminado */
 body.office-closing .office{pointer-events:none}
 .oh{display:flex;flex-direction:column;gap:2px;padding:0 2px 4px}
 .oh b{font:italic 600 18px/1.1 var(--serif);letter-spacing:.01em}
 .oh small{font:500 8.5px/1 var(--mono);letter-spacing:.17em;text-transform:uppercase;color:var(--dim)}
 
-/* sin aprobaciones o reservas el bloque no existe: si no, el hueco entre secciones se triplica */
+/* sin avisos o reservas el bloque no existe: si no, el hueco entre secciones se triplica */
 #officeNeeds:empty,#officeClaims:empty{display:none}
 .osec,.ogrp{display:flex;flex-direction:column;gap:6px}
 /* El ancho de cada bloque sigue el arco al hacer scroll: nada puede saltar de línea o las filas bailarían */
@@ -133,7 +137,7 @@ body.office-closing .office{pointer-events:none}
 .qbar i{display:block;height:100%;background:#4f7a44;border-radius:99px}
 .qbar.warn i{background:#c28812}
 .qbar.hot i{background:#c2241c}
-.hmeta{display:flex;gap:9px;white-space:nowrap;overflow:hidden;font:9.5px var(--mono);color:var(--dim)}
+.hmeta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:9.5px var(--mono);color:var(--dim)}
 
 .ores{display:flex;flex-direction:column;gap:12px;min-height:0}
 .orow{display:flex;align-items:center;gap:9px;width:100%;padding:6px 10px;border-radius:4px}
@@ -142,13 +146,10 @@ body.office-closing .office{pointer-events:none}
 .ogrp[data-chosen] .orow:not(.sel):not(:hover):not(:focus-visible) > *{opacity:.55}
 .oname{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .oname b{font:600 13px/1.2 var(--serif);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.oname small{font:9.5px var(--mono);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oname small{font:9.5px var(--mono);color:#3a3128;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ocnt{font:600 10px var(--mono);color:var(--dim);flex:none}
 .oempty{font:italic 12px var(--serif);color:var(--dim);padding:6px 12px}
 
-.hitlmini{display:flex;flex-direction:column;gap:6px;padding-bottom:4px}
-.hitlmini > :not(.orow){margin:0 10px}
-.hitlmini .hitlcmd{max-height:104px}
 .claimlist{display:flex;flex-direction:column;gap:5px}
 .claimrow{display:flex;align-items:center;gap:6px;padding:5px 7px;border-left:2px solid #5f8656;background:rgba(255,250,242,.4)}
 .claimmain{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0;padding:0}
@@ -168,11 +169,11 @@ body.office-closing .office{pointer-events:none}
 #detail{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:none;padding:16px 18px 18px 20px}
 #detail.leaving{pointer-events:none}
 
-.dhead{display:flex;gap:10px;align-items:center;margin-bottom:6px;padding-right:4px;min-width:0;overflow:hidden}
-.tico{width:18px;height:18px;flex:none}
+.dhead{display:flex;gap:8px;align-items:center;padding:2px 4px 0 6px;min-width:0;overflow:hidden}
+.tico{width:16px;height:16px;flex:none}
 .tico svg{width:100%;height:100%;display:block}
-.tname{font:italic 600 16px/1.2 var(--serif);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#detail h3{font:italic 600 19.5px/1.22 var(--serif);margin:10px 0;overflow-wrap:anywhere}
+.tname{font:italic 600 14.5px/1.15 var(--serif);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#detail h3{font:italic 600 19.5px/1.25 var(--serif);margin:1px 0 6px;padding-left:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* frase de estado, sobre la pincelada que pinta #art-layer */
 .phrase{display:flex;align-items:center;padding:8px 12px;margin:2px 0 8px;font:italic 600 13.5px/1.3 var(--serif);color:#1f1914}
@@ -187,25 +188,8 @@ body.office-closing .office{pointer-events:none}
 .dacts{display:flex;gap:8px;margin-top:10px}
 .actbtn{font:600 10.5px var(--mono);padding:5px 11px;border-radius:2px}
 .actbtn:disabled{opacity:.5;cursor:default}
-.linkbtn,.linkbtn:hover{border:0;background:none}
-.linkbtn{padding:0;font:600 9.5px var(--mono);text-decoration:underline;text-align:left}
-.linkbtn:hover{opacity:.75}
 
 /* 20 px de aire: la pincelada de la frase de estado rebasa su línea */
-.hitlbox{margin-top:20px;padding:10px 11px;border-left:2.5px solid #c2241c;background:rgba(255,248,244,.65);display:flex;flex-direction:column;gap:7px}
-.hitlhead{font:600 10.5px var(--mono);color:#a3120d}
-/* Lo que se aprueba se lee entero: mientras quede texto por ver, ese borde se oscurece */
-.hitlcmd{
-  font:10.5px/1.45 var(--mono);white-space:pre-wrap;max-height:210px;overflow:auto;overflow-wrap:anywhere;padding:5px 7px;border-radius:2px;
-  background:linear-gradient(#fbf7f0 40%,transparent) top/100% 26px no-repeat local,linear-gradient(transparent,#fbf7f0 60%) bottom/100% 26px no-repeat local,
-    linear-gradient(rgba(120,40,30,.3),transparent) top/100% 9px no-repeat,linear-gradient(transparent,rgba(120,40,30,.3)) bottom/100% 9px no-repeat,#fbf7f0;
-}
-.hitlacts{display:flex;gap:6px}
-.hbtn{flex:1;font:600 10.5px var(--mono);padding:6px 10px;border-radius:2px}
-.hbtn.allow{background:#2d7a46;color:#fff;border-color:#2d7a46}
-.hbtn.allow:hover{background:#236338}
-.hbtn.deny{background:#b8201b;color:#fff;border-color:#b8201b}
-.hbtn.deny:hover{background:#941814}
 .alertbox{margin-top:20px;padding:8px 10px;border-left:2.5px solid #2e3033;background:rgba(255,250,242,.5);display:flex;flex-direction:column;gap:5px;font-size:12px}
 .alertbox b{font:600 10.5px var(--mono);color:#2e3033}
 .alertbox span{font:10.5px var(--mono);color:var(--dim);overflow-wrap:anywhere}
@@ -217,18 +201,19 @@ body.office-closing .office{pointer-events:none}
 .dclaim span{font:10.5px var(--mono);color:var(--dim);overflow-wrap:anywhere}
 
 .ctx{position:relative;height:6px;border-radius:99px;background:rgba(48,40,32,.14);margin:14px 0 8px}
-.ctx i{display:block;height:100%;border-radius:99px;background:var(--c1)}
-.tick{position:absolute;top:-4px;width:2px;height:14px;border-radius:2px;background:#d69d18}
-.tick.cp{background:#0000ff}
-.ctxgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px;padding:5px 0;border-top:1px dashed rgba(48,40,32,.18);border-bottom:1px dashed rgba(48,40,32,.18)}
+.ctx i{display:block;height:100%;border-radius:99px;background:var(--c1);box-shadow:inset 0 0 0 1px rgba(48,40,32,.2)}
+/* --m: el color de cada marca (MARKS en palette.js), que no usa ningún estado; el filo de papel la separa de la barra */
+.tick{position:absolute;top:-5px;width:3px;height:16px;margin-left:-1.5px;border-radius:2px;background:var(--m);box-shadow:0 0 0 1.5px #ede8dc}
+.mk::before{content:"";display:inline-block;width:3px;height:8px;margin-right:4px;border-radius:2px;background:var(--m);vertical-align:-1px}
+.ctxgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:6px;margin-bottom:6px;padding:5px 0;border-top:1px dashed rgba(48,40,32,.18);border-bottom:1px dashed rgba(48,40,32,.18)}
 .ctxgrid div{display:flex;flex-direction:column;gap:1px}
 .ctxgrid span{font:9px var(--mono);text-transform:uppercase;color:var(--dim)}
 .ctxgrid b{font:600 11.5px var(--mono)}
-.ctxl{font:9.5px var(--mono);color:var(--dim);display:flex;justify-content:space-between;gap:8px;margin-top:2px}
+.ctxl{font:9.5px var(--mono);color:var(--dim);margin-top:2px}
 .csrc{font:9.5px var(--mono);color:var(--dim);overflow-wrap:anywhere;margin-top:3px}
 
-.evhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px}
-.evhead h4{margin:0;font:600 9.5px var(--mono);letter-spacing:.15em;text-transform:uppercase;color:var(--dim)}
+.evhead{margin:14px 0 4px;font:600 9.5px var(--mono);letter-spacing:.15em;text-transform:uppercase;color:var(--dim)}
+.evday{padding:9px 0 3px;font:italic 600 12px/1.2 var(--serif);color:var(--dim)}
 .ev{display:grid;grid-template-columns:38px minmax(0,1fr);gap:8px;padding:5px 0;border-top:1px dashed rgba(48,40,32,.16);font:12.5px/1.4 var(--serif)}
 .ev span{min-width:0;overflow-wrap:anywhere;word-break:break-word;white-space:pre-wrap}
 .ev.openable{cursor:pointer}

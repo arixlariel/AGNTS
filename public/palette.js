@@ -3,7 +3,6 @@
 export const PAPER = '#e9e8e3';
 export const TOOL_NAME = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', local: 'Local' };
 
-export const COLORS = { indigo: '#00b8ff', bermellon: '#ff0800', siena: '#2e3033', salvia: '#86b27a', ocre: '#ffc800', violeta: '#0000ff', garanza: '#ff0f99', plomo: '#f4f6fa' };
 export const REEF_COLOR = { indigo: '#38ccff', bermellon: '#ff4236', siena: '#6c717a', salvia: '#74d68c', ocre: '#ffd43b', violeta: '#6478ff', garanza: '#ff4eb8', plomo: '#eef4ff' };
 export const GARDEN_COLOR = { indigo: '#00b8ff', bermellon: '#ff0800', siena: '#2e3033', salvia: '#32c48c', ocre: '#f5be00', violeta: '#0000ff', garanza: '#ff0f99', plomo: '#eef2f7' };
 export const SOLAR_COLOR = { indigo: '#00b8ff', bermellon: '#ff0800', siena: '#2e3033', salvia: '#63ab72', ocre: '#f5be00', violeta: '#0000ff', garanza: '#ff0f99', plomo: '#e6ecf3' };
@@ -20,6 +19,10 @@ export const INK_STYLE = {
   garanza:   { col: '#ff0f99', innerCol: '#f20089', lineCol: '#d40074', washMul: 0.94, innerMul: 0.92, lineMul: 0.94, lwMul: 0.96, dotMul: 0.92 },
   plomo:     { col: '#e6ecf3', innerCol: '#c6d0dc', lineCol: '#68768a', blend: 'source-over', washMul: 1.75, innerMul: 1.25, lineMul: 1.75, lwMul: 1.06, dotMul: 1.2 },
 };
+// El color de cada estado en Tinta; los otros tres estilos tienen el suyo arriba
+export const COLORS = Object.fromEntries(Object.entries(INK_STYLE).map(([cn, st]) => [cn, st.col]));
+// Marcas de la barra de contexto: tonos que no usa ningún estado, para que nunca se confundan con ella
+export const MARKS = { warn: '#a8562a', compact: '#8a35b8' };
 
 export const STATUS_COLOR = { waiting: 'bermellon', quota: 'garanza', error: 'siena', loop: 'siena', collision: 'siena', context: 'violeta', debug: 'plomo', security: 'plomo', seo: 'plomo', shipped: 'ocre', build: 'ocre', deploy: 'ocre' };
 // Del más al menos urgente. Solo avisan los tres primeros: son los que están parados esperándote

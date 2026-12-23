@@ -15,7 +15,7 @@ Necesita Node 22.13 o superior y nada más: no hay dependencias que instalar. `P
 - **Estilos.** Cada proyecto nuevo toma uno por orden (Tinta, Arrecife, Jardín y vuelta a empezar) y se lo queda para siempre.
 - **Reposo.** Un proyecto con todas sus conversaciones archivadas, o en el que nadie trabaja desde hace más de siete días, pasa a ser un sistema solar. En cuanto alguien vuelve a trabajar en él recupera su estilo.
 - **Agentes.** Las conversaciones de los últimos 60 días y sus subagentes, unidos a quien los lanzó. También los modelos cargados en Ollama y LM Studio, y las API de modelos: las que tienen clave en el entorno y las que un agente acaba de llamar desde la terminal.
-- **Avisos en el borde.** Al acercarte, una gota señala hacia cada proyecto que te necesita y no se ve. Púlsala para ir.
+- **Avisos en el borde.** Al acercarte, un dibujo del estilo de cada proyecto (gota, medusa, flor o planeta) señala hacia el que te necesita y no se ve. Púlsala para ir.
 - **Mientras no estabas.** Al volver después de 15 minutos o más, un resumen de lo que ha terminado o se ha parado.
 - **Sitio fijo.** La disposición se guarda y es la misma en cualquier navegador.
 
@@ -41,6 +41,7 @@ Los tres primeros te necesitan y son los únicos que avisan: en la pestaña, en 
 | Clic en un agente | Centrarlo y abrir su panel |
 | Clic en el nombre de un proyecto | Encuadrarlo |
 | Clic en un aviso del borde | Ir hasta ese agente |
+| Clic en el vacío | Cerrar el menú y, con otro, el panel. Con el menú abierto, lo que eliges en el lienzo se marca en él |
 | `I` | Menú radial: límites, proyectos y agentes |
 | `/` o Ctrl+K | Buscar un proyecto, un agente o lo que hizo en las últimas 24 horas |
 | `F` | Verlo todo |
@@ -69,8 +70,9 @@ Todo se lee de los registros de cada herramienta. Lo que no aparece en ellos no 
 | | Claude Code | Codex | Antigravity |
 |---|---|---|---|
 | Trabajando o en pausa | Sí, de su lista de sesiones abiertas | Turno abierto en el registro | Sí, de su base de datos |
-| Pide permiso | Con el [aviso conectado](docs/AGENT_SETUP.md#aprobar-permisos-desde-el-lienzo-claude-code-opcional), al momento; sin él, según versión | No lo registra | Sí |
-| Contexto y modelo | Sí | Sí | Sí |
+| Pide permiso | Según versión | No lo registra | Sí |
+| Contexto, modelo actual y su esfuerzo | Sí | Sí | Sí |
+| Tokens gastados, sin contar lo que se relee de la caché | Sí | Sí | Sí |
 | Límites de 5 horas y semanal | Solo cuando se agotan | Porcentaje del último uso | Solo cuando se agotan |
 | Cuándo compactará | [De sus ajustes](docs/AGENT_SETUP.md#cuándo-compactará) | Si está en sus ajustes | No lo dice |
 

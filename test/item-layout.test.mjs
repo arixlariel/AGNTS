@@ -165,6 +165,11 @@ test('cada familia comparte órbita, bien repartida, y las demás van en otra', 
     family.forEach((a, i) => family.slice(i + 1).forEach((b) => assert.ok(turn(of(a).ang0, of(b).ang0) >= angle - 0.05, `${a} y ${b} demasiado juntos`)));
   };
   spaced(items, ['p-1', 'c-1a', 'c-1b'], (2 * Math.PI) / 3);
+  // el padre se ve más grande que cualquiera de sus hijos, y ellos no encogen por eso
+  const size = (list) => { const { orbits } = solveSolarOrbits({ edt, items: list, key: 'familias' }); return (id) => orbits.get(id).rNorm; };
+  const own = size(items), alone = size(items.map(({ parentId, ...it }) => it));
+  assert.ok(own('p-1') >= own('c-1a') * 1.1 && own('p-1') > alone('p-1'));
+  for (const id of ['c-1a', 'c-1b', 'p-2', 'p-3']) assert.ok(own(id) >= alone(id) - 1e-9, `${id} ha encogido`);
   spaced([...items, { id: 'c-1c', u: 58, parentId: 'p-1' }], ['p-1', 'c-1a', 'c-1b', 'c-1c'], Math.PI / 2);
 });
 

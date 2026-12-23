@@ -1,8 +1,8 @@
-// Avisos en el borde: al acercarte, una gota señala hacia cada proyecto que te espera y no se ve. Al pulsarla se va hasta él.
-import { TAU, clamp, hashStr, lerp, rngf, softly, sstep, wc } from './math-art.js';
-import { COLORS, PAPER } from './palette.js';
+// Avisos en el borde: al acercarte, un dibujo del estilo de cada proyecto (gota, medusa, flor o planeta) señala hacia el que te espera y no se ve. Al pulsarla se va hasta él.
+import { TAU, clamp, hashStr, lerp, rngf, softly, sstep } from './math-art.js';
+import { PAPER } from './palette.js';
 
-export const NOTICE_SIZE = 88;                       // lado del dibujo de la gota
+export const NOTICE_SIZE = 88;                       // lado del dibujo; cada estilo pinta el suyo apuntando a la derecha
 const HALF = 25, TEXT = 25, ROOM = 12, STEP = 14;    // medio alto de un aviso, dónde empieza su texto, aire hasta la orilla y paso al buscar sitio
 const NAME = 'italic 600 13.5px "Iowan Old Style","Palatino Linotype",Georgia,serif', INFO = '500 12px "Iowan Old Style","Palatino Linotype",Georgia,serif';
 
@@ -31,19 +31,6 @@ export function placeNotices(list, [x0, y0, x1, y1], blocked = []) {
   return out;
 }
 
-/** La gota, apuntando a la derecha: al estamparla se gira hacia su proyecto. */
-export const paintNotice = (cn, seed) => (x) => {
-  const r = rngf(seed), col = COLORS[cn];
-  wc(x, r, 0, 0, 15, col, { layers: 10, alpha: 0.055, ir: 0.34 });
-  wc(x, r, 0, 0, 8.5, col, { layers: 10, alpha: 0.10, ir: 0.3 });
-  x.globalAlpha = 0.16; x.strokeStyle = col;
-  for (let i = 0; i < 26; i++) {
-    const y = r.G() * 5;
-    x.lineWidth = r.U(0.5, 1.4);
-    x.beginPath(); x.moveTo(r.U(-6, 2), y); x.quadraticCurveTo(16, y * 0.5, r.U(24, 38), r.G() * 1.2); x.stroke();
-  }
-};
-
 // Una bruma de papel bajo el texto, para que se lea igual sobre una escena oscura
 export const HAZE = [220, 76];
 export const paintHaze = (x, q) => softly(x, 7 * q, (g) => {
@@ -61,7 +48,7 @@ export function createEdges(widthOf) {
     has: (key) => all.get(key)?.on || false,
     busy: () => moving,
     boxes: () => shown().map((n) => boxOf(n.x, n.y, n.w, n.left)),
-    /** wants: [{ key, id, cn, name, info, x, y }], el más urgente primero, con x, y del agente al que señalan */
+    /** wants: [{ key, id, cn, kind, name, info, x, y }], el más urgente primero, con x, y del agente al que señalan */
     step(dt, wants, frame, blocked) {
       const ease = 1 - Math.exp(-dt * 11);
       for (const n of all.values()) n.on = false;
@@ -84,12 +71,12 @@ export function createEdges(widthOf) {
         if (!n.on && !n.a) all.delete(key);
       }
     },
-    /** drop(cn, forma) y haze(): los dibujos, o null si aún no están pintados · lit: proyecto bajo el ratón */
+    /** drop(aviso) y haze(): los dibujos, o null si aún no están pintados · lit: proyecto bajo el ratón */
     draw(ctx, t, drop, haze, lit) {
       ctx.save();
       ctx.textBaseline = 'middle';
       for (const n of all.values()) {
-        const s = drop(n.cn, n.seed), h = haze(), a = sstep(n.a), on = n.key === lit, x = n.x + (n.left ? -TEXT : TEXT);
+        const s = drop(n), h = haze(), a = sstep(n.a), on = n.key === lit, x = n.x + (n.left ? -TEXT : TEXT);
         n.ready = Boolean(s && h);
         if (!n.ready || !a) continue;
         const hh = n.info ? HAZE[1] : HAZE[1] * 0.68; // con una sola línea, menos bruma

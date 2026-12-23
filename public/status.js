@@ -39,8 +39,7 @@ export const quotaText = (e, now = Date.now()) => `${e?.text || 'Límite de uso'
 
 function phrase(s, cfg, now) {
   const last = (kind) => (s.events || []).findLast((e) => e.kind === kind);
-  switch (s.hitlPending ? 'hitl' : s.status) {
-    case 'hitl': return ['waiting', `Aprobar ${s.hitlPending.toolName}`];
+  switch (s.status) {
     case 'waiting': return ['waiting', s.waitingFor === 'answer' ? 'Espera tu respuesta' : 'Necesita tu aprobación'];
     case 'quota': return ['quota', quotaText(last('quota'), now)];
     case 'loop': return ['loop', loopPhrase(s.loop)];
@@ -49,7 +48,7 @@ function phrase(s, cfg, now) {
   }
   const at = s.compact?.at || s.ctx?.max, ratio = at ? s.ctx.used / at : 0;
   if (ratio >= 0.95) return ['compact', 'A punto de compactar'];
-  if (ctxWarnHit(s, cfg)) return ['context', at ? `Contexto al ${Math.round(ratio * 100)}% de ${s.compact ? 'compactar' : 'su tope'}` : `Contexto en ${Math.round(s.ctx.used / 1000)}k tokens`];
+  if (ctxWarnHit(s, cfg)) return ['context', at ? `Contexto al ${Math.round(ratio * 100)}% de ${s.compact ? 'compactar' : 'su límite'}` : `Contexto en ${Math.round(s.ctx.used / 1000)}k tokens`];
   if (s.state === 'working') return ['working', workPhrase(s, now)];
   return ['done', doneText(s.lastActive, now)];
 }

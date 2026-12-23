@@ -1,9 +1,11 @@
 // Panel de detalle de un agente, igual para todos los editores.
 import { statusPhrase, quotaText, DEFAULT_CONTEXT_WARN_TOKENS } from './status.js';
 import { describe } from './tools.js';
-import { TOOL_NAME } from './palette.js';
-import { esc, fmtTok, ago, agoText, capital, shortPath } from './format.js';
+import { MARKS, TOOL_NAME } from './palette.js';
+import { esc, dots, fmtTok, clock, dayText, shortPath } from './format.js';
 const PHRASE_MAX = 44;
+// Cuánto razona el modelo, como lo guarda cada editor
+const EFFORT = { minimal: 'mínimo', low: 'bajo', medium: 'medio', high: 'alto', xhigh: 'muy alto', max: 'máximo' };
 
 // Marcas vectoriales monocromo de cada harness (heredan currentColor).
 export const TOOL_ICON = {
@@ -27,18 +29,6 @@ function gitBadgeHTML(s) {
   return `<div class="gitrow">${bits.map((b) => `<span>${esc(b)}</span>`).join('')}</div>`;
 }
 
-/** Un permiso pendiente, igual en la ficha y en el menú: lo que se va a hacer, entero, y los dos botones. */
-export const permitHTML = (h) => `${h.summary ? `<div class="hitlcmd">${esc(h.summary)}</div>` : ''}${h.missing ? `
-    <div class="hitlhead">Faltan ${h.missing} caracteres: míralo entero en Claude Code antes de aprobar</div>` : ''}
-    <div class="hitlacts">
-      <button class="hbtn allow" data-hitl-id="${esc(h.id)}" data-hitl-dec="allow">Aprobar</button>
-      <button class="hbtn deny" data-hitl-id="${esc(h.id)}" data-hitl-dec="deny">Denegar</button>
-    </div>`;
-const hitlHTML = ({ hitlPending: h }) => (h ? `<div class="hitlbox">
-    <div class="hitlhead">Pide permiso para usar <b>${esc(h.toolName)}</b></div>
-    ${permitHTML(h)}
-  </div>` : '');
-
 function alertsHTML(s) {
   const out = [];
   if (s.loop) {
@@ -61,18 +51,17 @@ function contextHTML(s, cfg) {
   const at = k && k.at > 0 ? k.at : 0;
   const warnTok = cfg.contextWarnTokens ?? DEFAULT_CONTEXT_WARN_TOKENS;
   const cachePct = s.cache && typeof s.cache.ratio === 'number' ? Math.round(s.cache.ratio * 100) : null;
-  const cacheRow = cachePct != null
-    ? `<div class="ctxl" title="En su última respuesta"><span>Caché ${cachePct}%</span><span>${fmtTok(s.cache.read)} leídos · ${fmtTok(s.cache.input + (s.cache.write || 0))} nuevos</span></div>`
-    : '';
+  const cacheRow = cachePct != null ? `<div class="ctxl" title="Parte de lo que leyó en su última respuesta que ya tenía guardada, y lo que ha tenido que leer de nuevas">Caché ${cachePct}%<i class="dot"> · </i>${fmtTok(s.cache.input + (s.cache.write || 0))} nuevos</div>` : '';
   return `<div class="ctxbox">
     <div class="ctx"><i style="width:${(ratio * 100).toFixed(1)}%"></i>
-      ${warnTok <= mx ? `<b class="tick" style="left:${Math.min(100, (warnTok / mx) * 100)}%" title="Aquí avisa (${fmtTok(warnTok)})"></b>` : ''}
-      ${at ? `<b class="tick cp" style="left:${Math.min(100, (at / mx) * 100)}%" title="Compacta aquí (${fmtTok(at)})"></b>` : ''}
+      ${warnTok <= mx ? `<b class="tick" style="left:${Math.min(100, (warnTok / mx) * 100)}%;--m:${MARKS.warn}" title="Aquí avisa (${fmtTok(warnTok)})"></b>` : ''}
+      ${at ? `<b class="tick" style="left:${Math.min(100, (at / mx) * 100)}%;--m:${MARKS.compact}" title="Compacta aquí (${fmtTok(at)})"></b>` : ''}
     </div>
     <div class="ctxgrid">
       <div><span>Ahora</span><b>${fmtTok(used)}</b></div>
-      <div>${at ? `<span>Compacta</span><b>${fmtTok(at)}</b>` : warnTok <= mx ? `<span>Aviso</span><b>${fmtTok(warnTok)}</b>` : ''}</div>
-      <div><span>Tope</span><b>${fmtTok(mx)}</b></div>
+      ${warnTok <= mx ? `<div style="--m:${MARKS.warn}"><span class="mk">Aviso</span><b>${fmtTok(warnTok)}</b></div>` : ''}
+      ${at ? `<div style="--m:${MARKS.compact}"><span class="mk">Compacta</span><b>${fmtTok(at)}</b></div>` : ''}
+      <div><span>Límite</span><b>${fmtTok(mx)}</b></div>
     </div>
     ${cacheRow}
     ${k?.label ? `<div class="csrc">${esc(k.label)}</div>` : ''}
@@ -82,37 +71,45 @@ function contextHTML(s, cfg) {
 function claimsHTML(claims) {
   if (!claims || !claims.length) return '';
   return `<div class="dclaims">${claims.map((c) => `
-    <div class="dclaim"><b>Reserva · ${esc(c.agent)}</b><span>${esc(c.scope === '*' ? 'todo el proyecto' : c.scope)}${c.note ? `: ${esc(c.note)}` : ''} · quedan ${c.expiresInMin ?? 0}m</span></div>`).join('')}</div>`;
+    <div class="dclaim"><b>Reserva · ${esc(c.agent)}</b><span>${esc(c.scope === '*' ? 'todo el proyecto' : c.scope)}${c.note ? `: ${esc(c.note)}` : ''}<i class="dot"> · </i>quedan ${c.expiresInMin ?? 0}m</span></div>`).join('')}</div>`;
 }
 
-function eventHTML(e, when, s, opens) {
+function eventHTML(e, s, opens) {
   const [verb, what] = describe(e, Boolean(s.parentId)), text = e.kind === 'quota' ? quotaText(e) : what;
   const open = opens && e.file ? ` data-open-file="${esc(e.file)}" data-cwd="${esc(s.cwd)}" title="Abrir en ${esc(opens)}"` : '';
-  return `<div class="ev ${e.kind}${open && ' openable'}"${open}><time>${when}</time><span>${verb && e.kind !== 'say' ? `<b>${esc(verb)}</b> ` : ''}${esc(text)}</span></div>`;
+  return `<div class="ev ${e.kind}${open && ' openable'}"${open}><time>${clock(e.t)}</time><span>${verb && e.kind !== 'say' ? `<b>${esc(verb)}</b> ` : ''}${esc(text)}</span></div>`;
+}
+
+const hasDir = (s) => Boolean(s.cwd && !/^local:/.test(s.cwd)), canOpen = (s, demo) => hasDir(s) && !demo; // las carpetas de la demo no existen
+
+// Lo que hizo en sus últimas 24 h, lo último primero y cada cosa en su fila: las acciones con su hora, y el día cuando cambia
+export function activityRows(s, { cfg, detail = null, demo = false }) {
+  const opens = canOpen(s, demo) && (cfg.opens || 'editor');
+  // lo último llega con cada dato; lo anterior, con la ficha
+  const live = s.events || [], from = live[0]?.t ?? Infinity, events = [...(detail?.events || []).filter((e) => e.t < from), ...live];
+  let day = '';
+  const rows = events.toReversed().flatMap((e) => {
+    const d = dayText(e.t), row = eventHTML(e, s, opens);
+    return d === day ? [row] : [`<div class="evday">${esc(day = d)}</div>`, row];
+  });
+  return rows.length ? rows : ['<div class="meta">Sin actividad reciente.</div>'];
 }
 
 // `color`: el del agente en el lienzo; la pincelada de la frase usa el mismo.
-export function detailHTML(s, { cfg, color, detail = null, claims = [], expandedTimeline = false, demo = false, openText = '' }) {
-  const { kind, text } = statusPhrase(s, cfg, Date.now(), PHRASE_MAX);
-  const meta = [s.model, s.steps ? `${s.steps} pasos` : '', kind !== 'done' && capital(agoText(s.lastActive))].filter(Boolean).map(esc).join(' · '); // «Terminó hace…» ya lo dice
-  const hasDir = Boolean(s.cwd && !/^local:/.test(s.cwd));
-  const canOpen = hasDir && !demo, opens = cfg.opens || 'editor'; // las carpetas de la demo no existen
-  const allEvents = (detail?.events && detail.events.length >= (s.events?.length || 0)) ? detail.events : (s.events || []);
-  const shown = expandedTimeline ? allEvents.slice().reverse() : allEvents.slice(-14).reverse();
-  const hasMore = allEvents.length > 14;
-  const whenOf = (e) => capital(ago(e.t)), when = shown.map((e, i) => (i && whenOf(shown[i - 1]) === whenOf(e) ? '' : whenOf(e))); // la misma hora, una sola vez
+export function detailHTML(s, { cfg, color, claims = [], demo = false, openText = '' }) {
+  const { text } = statusPhrase(s, cfg, Date.now(), PHRASE_MAX);
+  const effort = s.effort && `Esfuerzo ${EFFORT[s.effort] || s.effort}`, meta = [s.model, effort, s.steps ? `${s.steps} pasos` : ''].filter(Boolean).join(' · ');
+  const opens = cfg.opens || 'editor';
   return `<div class="dhead"><span class="tico">${TOOL_ICON[s.tool] || TOOL_ICON.local}</span>
       <div class="tname">${esc(TOOL_NAME[s.tool] || s.tool)}</div></div>
-    <h3>${esc(s.title)}</h3>
+    <h3 title="${esc(s.title)}">${esc(s.title)}</h3>
     <div class="phrase" style="--c:${color}"><span>${esc(text)}</span></div>
-    ${hitlHTML(s)}
     ${alertsHTML(s)}
     ${claimsHTML(claims)}
     ${gitBadgeHTML(s)}
-    <div class="meta">${meta}</div>
-    ${s.cwd ? `<div class="cwdrow"><div class="cwd" title="${esc(s.cwd)}">${esc(shortPath(s.cwd)).replace(/[\\/]/g, '$&<wbr>')}</div>${canOpen ? `<button class="copybtn" data-copy="${esc(s.cwd)}" title="Copiar ruta">Copiar</button>` : ''}</div>` : ''}
-    ${hasDir ? `<div class="dacts"><button class="actbtn" id="openEditorBtn" data-cwd="${esc(s.cwd)}"${demo ? ' disabled title="En la demostración las carpetas no existen"' : openText ? ' disabled' : ''}>${esc(demo ? 'Sin carpeta en la demo' : openText || `Abrir en ${opens}`)}</button></div>` : ''}
+    <div class="meta">${dots(meta)}</div>
+    ${s.cwd ? `<div class="cwdrow"><div class="cwd" title="${esc(s.cwd)}">${esc(shortPath(s.cwd)).replace(/[\\/]/g, '$&<wbr>')}</div>${canOpen(s, demo) ? `<button class="copybtn" data-copy="${esc(s.cwd)}" title="Copiar ruta">Copiar</button>` : ''}</div>` : ''}
+    ${hasDir(s) ? `<div class="dacts"><button class="actbtn" id="openEditorBtn" data-cwd="${esc(s.cwd)}"${demo ? ' disabled title="En la demostración las carpetas no existen"' : openText ? ' disabled' : ` title="Abrir en ${esc(opens)}"`}>${esc(demo ? 'Sin carpeta en la demo' : openText || 'Abrir')}</button></div>` : ''}
     ${contextHTML(s, cfg)}
-    <div class="evhead"><h4>Actividad</h4>${hasMore ? `<button class="linkbtn" id="toggleTl">${expandedTimeline ? 'Ver menos' : `Ver todo (${allEvents.length})`}</button>` : ''}</div>
-    ${shown.map((e, i) => eventHTML(e, when[i], s, canOpen && opens)).join('') || '<div class="meta">Sin actividad reciente.</div>'}`;
+    <h4 class="evhead">Actividad</h4>`;
 }

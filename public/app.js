@@ -2,15 +2,14 @@
 import { createScene } from './canvas.js';
 import { doneText, statusPhrase } from './status.js';
 import { awayNews, watchReturn } from './away.js';
-import { detailHTML, permitHTML, TOOL_ICON } from './panel.js';
+import { activityRows, detailHTML, TOOL_ICON } from './panel.js';
 import { createWatercolorUI, paintEntry, tabIcon } from './watercolor-ui.js';
-import { ALERT_COLORS, COLORS, COLOR_PRIORITY, TOOL_NAME } from './palette.js';
-import { esc, fmtTok, fmtReset, agoText, lasting } from './format.js';
+import { ALERT_COLORS, COLOR_PRIORITY, TOOL_NAME } from './palette.js';
+import { esc, dots, fmtTok, fmtReset, agoText, lasting } from './format.js';
 const wcUi = createWatercolorUI();
 
-let data = { sessions: [], harnesses: [], hitl: [], claims: [], demo: false };
+let data = { sessions: [], harnesses: [], claims: [], demo: false };
 let selectedId = null;
-let expandedTimeline = false;
 const detailCache = new Map();
 let officeQuery = '';
 const mutedTools = new Set(); // harnesses apagados desde su tarjeta
@@ -56,17 +55,19 @@ const phrase = (s) => statusPhrase(s, CFG, Date.now(), PHRASE_MAX);
 
 /* ── quién te espera: en la pestaña (título e icono) y sobre el botón del menú ── */
 const colorName = (s) => scene.colorOf(s.id) || 'salvia';
-const sessColor = (s) => COLORS[colorName(s)];
+const sessColor = (s, cn = colorName(s)) => scene.paletteOf(s.id)[cn]; // el mismo tono con el que está pintado en el lienzo
 const isUrgent = (s) => ALERT_COLORS.includes(colorName(s));
-const countText = (n) => (n ? `${n} te ${n === 1 ? 'espera' : 'esperan'}` : '');
-const favicon = document.querySelector('link[rel="icon"]');
+const countText = (n) => (n ? `${n} ${n === 1 ? 'aviso' : 'avisos'}` : '');
 let shown = -1;
 function updateBadge() {
   const n = data.sessions.filter(isUrgent).length, title = n ? `(${n}) Agent Canvas` : 'Agent Canvas';
   if (n !== shown) {
     shown = n;
     document.title = title;
-    if (favicon) { favicon.type = 'image/png'; favicon.href = tabIcon(n); }
+    // uno nuevo cada vez: hay navegadores que no miran si cambia el que ya tenían
+    const icon = Object.assign(document.createElement('link'), { rel: 'icon', type: 'image/png', href: tabIcon(n) });
+    document.querySelectorAll('link[rel="icon"]').forEach((l) => l.remove());
+    document.head.append(icon);
   }
   const b = css('officeBadge'), text = countText(n);
   if (b && b.textContent !== text) b.textContent = text;
@@ -79,7 +80,7 @@ const labelLayer = document.createElement('div'); labelLayer.id = 'labels'; css(
 const topColor = (list) => COLOR_PRIORITY.find((cn) => list.some((s) => colorName(s) === cn)) || 'salvia';
 const isChild = (s) => Boolean(s.parentId || s.kind === 'thread');
 // Texto de un agente: el mismo en su fila del menú y sobre el lienzo. `info` cuenta otra cosa en lugar de su estado
-const entryText = (s, withProject = true, info = '') => `<b>${esc(s.title)}</b><small>${esc(info || [withProject && s.project, phrase(s).text].filter(Boolean).join(' · '))}</small>`;
+const entryText = (s, withProject = true, info = '') => `<b>${esc(s.title)}</b><small>${dots(info || [withProject && s.project, phrase(s).text].filter(Boolean).join(' · '))}</small>`;
 const pool = new Map();
 function onLabels(list, ctx) {
   const seen = new Set();
@@ -98,14 +99,14 @@ function onLabels(list, ctx) {
       labelLayer.appendChild(el);
       pool.set(key, el);
     }
-    const html = entryText(s);
-    const cn = colorName(s);
+    const html = entryText(s, false); // el nombre del proyecto ya está encima de su mancha
+    const color = sessColor(s);
     const lit = sel || hov;
-    const k = `${html}|${cn}|${lit}`;
+    const k = `${html}|${color}|${lit}`;
     if (el._k !== k) {
       el._k = k;
       el.className = `lab${isChild(s) ? ' kid' : ''}${lit ? ' lit' : ''}`;
-      el.dataset.cn = cn;
+      el.dataset.c = color;
       el.lastChild.innerHTML = html;
       paintEntry(el.firstChild, el, key);
       el._w = el.offsetWidth;
@@ -121,15 +122,20 @@ function onLabels(list, ctx) {
   wcUi.setSelectedPoint(selPt);
 }
 
-// Un clic en el lienzo vacío con el menú abierto solo cierra el menú; no toca la selección.
+const menuOpen = () => document.body.classList.contains('office-open');
+// El menú sigue abierto mientras se eligen cosas en el lienzo, y las va marcando. Un clic en el vacío cierra solo el menú;
+// el siguiente, la ficha. Donde el menú tapa el lienzo, se cierra siempre.
 function onCanvasPick(id, x, y, clusterKey) {
-  if (document.body.classList.contains('office-open') && !wcUi.insideMenu(x, y)) {
-    setOfficeOpen(false);
-    if (!id && !clusterKey) return;
+  if (menuOpen() && !wcUi.insideMenu(x, y)) {
+    const picked = id || clusterKey;
+    if (!picked || innerWidth <= 900) setOfficeOpen(false);
+    if (!picked) return;
   }
   if (clusterKey) { // nombre de un proyecto: se centra entero, sin panel que le quite sitio
+    if (menuOpen()) officeProject = clusterKey;
     select(null);
     scene.focusCluster(clusterKey);
+    if (menuOpen()) reveal('[data-wc-block="projects"] .sel');
     return;
   }
   select(id);
@@ -162,13 +168,17 @@ function select(id, { focus = false } = {}) {
   const next = focus ? id : (id === selectedId ? null : id);
   const changed = next !== selectedId;
   selectedId = next;
-  if (changed) expandedTimeline = false;
   if (selectedId) {
     fetchSessionDetail(selectedId);
   }
   renderDetail();
   if (focus && selectedId) scene.focusItem(selectedId);
   else scene.select(selectedId);
+  if (!menuOpen()) return;
+  if (selectedId && officeProject) officeProject = scene.clusterOf(selectedId);
+  renderNeeds();
+  renderOfficeResults();
+  if (selectedId) reveal('[data-item-id].sel');
 }
 
 /* ── mientras no estabas: al volver, lo que se ha parado o ha terminado ── */
@@ -177,7 +187,7 @@ let away = null; // { since, until, visited, all }: la ausencia que se está con
 const awayBox = document.createElement('aside'); awayBox.className = 'away'; awayBox.setAttribute('aria-label', 'Mientras no estabas'); document.body.appendChild(awayBox);
 function renderAway() {
   const news = away && !data.demo ? awayNews(data.sessions, away.since, away.until, colorName) : [], rows = away?.all ? news : news.slice(0, awayRows()), more = news.length - rows.length;
-  const row = (s) => `<button class="lab${away.visited.has(s.id) ? ' seen' : ''}" data-away="${esc(s.id)}" data-cn="${isUrgent(s) ? colorName(s) : 'salvia'}"><canvas aria-hidden="true"></canvas><span class="oname">${entryText(s, true, isUrgent(s) ? '' : `${s.project} · ${doneText(s.lastActive)}`)}</span></button>`;
+  const row = (s) => `<button class="lab${away.visited.has(s.id) ? ' seen' : ''}" data-away="${esc(s.id)}" data-c="${sessColor(s, isUrgent(s) ? undefined : 'salvia')}"><canvas aria-hidden="true"></canvas><span class="oname">${entryText(s, true, isUrgent(s) ? '' : `${s.project} · ${doneText(s.lastActive)}`)}</span></button>`;
   const fresh = !awayBox.firstChild;
   if (!setHTML(awayBox, !news.length ? '' : `<div class="awayh">Mientras no estabas (${lasting(away.until - away.since)})<button data-away-close title="Cerrar (Esc)" aria-label="Cerrar">×</button></div>
     <div class="awayl">${rows.map(row).join('')}</div>${more ? `<button class="awaym" data-away-all>y ${more} más</button>` : ''}`)) return;
@@ -203,7 +213,7 @@ function updateAtlasMeta() {
   const n = scene.clusters().length;
   const t = data.sessions.length;
   const sub = document.getElementById('officeSub');
-  if (sub) sub.textContent = `${n} ${n === 1 ? 'PROYECTO' : 'PROYECTOS'} · ${t} ${t === 1 ? 'AGENTE' : 'AGENTES'}`;
+  if (sub) setHTML(sub, dots(`${n} ${n === 1 ? 'PROYECTO' : 'PROYECTOS'} · ${t} ${t === 1 ? 'AGENTE' : 'AGENTES'}`));
 }
 
 function setOfficeOpen(open, { search = true } = {}) {
@@ -232,7 +242,7 @@ function initOfficeMenu() {
   btn.setAttribute('aria-label', 'Menú radial');
   btn.setAttribute('aria-expanded', 'false');
   btn.innerHTML = '<b id="officeBadge" class="obadge"></b>';
-  btn.onclick = () => setOfficeOpen(!document.body.classList.contains('office-open'));
+  btn.onclick = () => setOfficeOpen(!menuOpen());
 
   dockLeft.append(btn);
   document.body.appendChild(dockLeft);
@@ -260,11 +270,11 @@ function initOfficeMenu() {
   wcUi.attachScroll(officePanel);
   for (const ev of ['pointerover', 'pointerout', 'focusin', 'focusout']) officePanel.addEventListener(ev, wcUi.schedule);
 
-  // Pulsar fuera cierra el menú. El lienzo lo resuelve onCanvasPick, para no cerrarlo al arrastrar.
+  // Pulsar fuera cierra el menú, salvo en la ficha del agente. El lienzo lo resuelve onCanvasPick, para no cerrarlo al arrastrar.
   document.addEventListener('click', (e) => {
-    if (!document.body.classList.contains('office-open')) return;
+    if (!menuOpen()) return;
     const path = e.composedPath();
-    if (path.includes(css('stage')) || path.includes(dockLeft)) return;
+    if (path.includes(css('stage')) || path.includes(dockLeft) || path.includes(dock)) return;
     if (path.includes(officePanel)) {
       if (path.some((n) => n.matches?.('button,input,label')) || wcUi.insideMenu(e.clientX, e.clientY)) return;
     }
@@ -283,11 +293,6 @@ function initOfficeMenu() {
     renderOffice();
   });
   officePanel.addEventListener('click', (e) => {
-    const hbtn = e.target.closest('[data-hitl-id]');
-    if (hbtn) {
-      resolveHitl(hbtn.dataset.hitlId, hbtn.dataset.hitlDec, hbtn);
-      return;
-    }
     const cbtn = e.target.closest('[data-release-claim]');
     if (cbtn) {
       releaseOfficeClaim(cbtn.dataset.releaseClaim, cbtn);
@@ -320,6 +325,14 @@ function initOfficeMenu() {
   });
 }
 
+const smooth = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+// Lleva el menú hasta la fila marcada, si no se ve ya; con dos iguales, a la que quede más cerca
+function reveal(selector) {
+  const box = officePanel.getBoundingClientRect(), mid = (box.top + box.bottom) / 2;
+  const off = [...officePanel.querySelectorAll(selector)].map((el) => { const r = el.getBoundingClientRect(); return { by: (r.top + r.bottom) / 2 - mid, room: (box.height - r.height) / 2 - 30 }; }).sort((a, b) => Math.abs(a.by) - Math.abs(b.by))[0];
+  if (off && Math.abs(off.by) > off.room) officePanel.scrollBy({ top: off.by, behavior: smooth() });
+}
+
 // Baja la lista lo justo para que asomen los agentes, sin perder de vista el proyecto elegido
 function revealProjectAgents() {
   const row = officePanel.querySelector('[data-cluster-key].sel');
@@ -329,7 +342,7 @@ function revealProjectAgents() {
   const toRow = row.getBoundingClientRect().top - box.top - 40;
   const toAgents = agents.getBoundingClientRect().top + Math.min(agents.offsetHeight, 190) - box.bottom + 20;
   const by = Math.min(toRow, toAgents);
-  if (by > 0) officePanel.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  if (by > 0) officePanel.scrollBy({ top: by, behavior: smooth() });
 }
 
 function quotaBarHTML(label, bucket) {
@@ -345,18 +358,14 @@ function quotaBarHTML(label, bucket) {
 
 // Filtros del menú: los harnesses encendidos y el parentesco
 const passes = (s) => !mutedTools.has(s.tool) && (officeRel === 'all' || isChild(s) === (officeRel === 'children'));
-const rowHTML = (s, { cls = 'c-arc', project = true, info = '' } = {}) => `<button class="orow ${cls}" data-item-id="${esc(s.id)}" data-cn="${colorName(s)}"><span class="oname">${entryText(s, project, info)}</span></button>`;
+const rowHTML = (s, { cls = 'c-arc', project = true, info = '' } = {}) => `<button class="orow ${cls}${s.id === selectedId ? ' sel' : ''}" data-item-id="${esc(s.id)}" data-c="${sessColor(s)}"><span class="oname">${entryText(s, project, info)}</span></button>`;
 
-// Lo primero, quien está parado esperándote: los permisos, que se resuelven aquí mismo, y el resto de más a menos urgente.
-// Al buscar, todo sale ya en los resultados
+// Lo primero, los avisos: quien está parado esperándote, de más a menos urgente. Al buscar, todo sale ya en los resultados
 function renderNeeds() {
-  const host = css('officeNeeds'), quiet = Boolean(officeQuery.trim()), at = (s) => ALERT_COLORS.indexOf(colorName(s));
+  const host = css('officeNeeds'), at = (s) => ALERT_COLORS.indexOf(colorName(s));
   if (!host) return;
-  const asks = quiet ? [] : data.hitl.map((h) => ({ h, s: data.sessions.find((s) => s.id === h.sessionId || s.hitlPending?.id === h.id) })).filter(({ s }) => !s || passes(s));
-  const rest = quiet ? [] : data.sessions.filter((s) => passes(s) && !s.hitlPending && isUrgent(s)).sort((a, b) => at(a) - at(b) || b.lastActive - a.lastActive);
-  const permits = asks.map(({ h, s }) => `<div class="hitlmini c-arc">${s ? rowHTML(s, { cls: '' }) : `<div class="hitlhead">${esc(h.toolName)}</div>`}${permitHTML(h)}</div>`);
-  const n = asks.length + rest.length;
-  setHTML(host, !n ? '' : `<div class="ogrp" data-wc-block="needs"><div class="ost c-arc">Te esperan (${n})</div>${[...permits, ...rest.map((s) => rowHTML(s))].join('')}</div>`);
+  const list = officeQuery.trim() ? [] : data.sessions.filter((s) => passes(s) && isUrgent(s)).sort((a, b) => at(a) - at(b) || b.lastActive - a.lastActive);
+  setHTML(host, !list.length ? '' : `<div class="ogrp" data-wc-block="needs"><div class="ost c-arc">Avisos (${list.length})</div>${list.map((s) => rowHTML(s)).join('')}</div>`);
 }
 
 function renderOfficeClaims() {
@@ -369,7 +378,7 @@ function renderOfficeClaims() {
     return `<div class="claimrow c-arc">
       <button class="claimmain" ${ck ? `data-cluster-key="${esc(ck)}"` : ''}>
         <b>${esc(cl.agent)}</b>
-        <span>${esc(label)}${cl.note ? `: ${esc(cl.note)}` : ''}</span>
+        <span>${dots(label)}${cl.note ? `: ${esc(cl.note)}` : ''}</span>
       </button>
       <em class="claimttl" title="Tiempo que le queda">${cl.expiresInMin ?? 0}m</em>
       <button class="claimx" data-release-claim="${esc(cl.id)}" title="Liberar reserva" aria-label="Liberar reserva">×</button>
@@ -385,11 +394,22 @@ function setHTML(host, html) { // dice si ha cambiado algo
   if ((host._html || '') === html || (pressing && host._html)) return false;
   host._html = html;
   const f = host.contains(document.activeElement) ? document.activeElement : null;
-  const key = f && Object.entries(f.dataset).filter(([k]) => k !== 'cn')
+  const key = f && Object.entries(f.dataset).filter(([k]) => k !== 'c')
     .map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`).join('');
   host.innerHTML = html;
   if (key) host.querySelector(key)?.focus({ preventScroll: true });
   return true;
+}
+
+// La actividad crece por arriba y puede tener más de mil filas: solo se tocan las nuevas
+function setRows(host, rows) {
+  const old = host._rows || [];
+  if (pressing && old.length) return;
+  let same = 0;
+  while (same < old.length && same < rows.length && old.at(-1 - same) === rows.at(-1 - same)) same++;
+  for (let n = old.length - same; n > 0; n--) host.firstChild.remove();
+  host.insertAdjacentHTML('afterbegin', rows.slice(0, rows.length - same).join(''));
+  host._rows = rows;
 }
 
 function renderOfficeHarnesses() {
@@ -411,7 +431,7 @@ function renderOfficeHarnesses() {
         <span class="hcnt" title="${countText(urgent)}">${urgent ? `${urgent}!` : ''}</span>
       </div>
       ${bars}
-      ${metrics.length ? `<div class="hmeta">${metrics.map((m) => `<span>${esc(m)}</span>`).join('')}</div>` : ''}
+      ${metrics.length ? `<div class="hmeta">${dots(metrics.join(' · '))}</div>` : ''}
     </button>`;
   }).join(''));
 }
@@ -432,11 +452,11 @@ function searchActivity(delay = 180) {
     } catch { /* se dice en la lista */ }
     if (q !== officeQuery.trim()) return;
     officeActivity = next;
-    if (document.body.classList.contains('office-open')) renderOfficeResults();
+    if (menuOpen()) renderOfficeResults();
   }, delay);
 }
 // con el menú abierto, lo que vayan haciendo los agentes entra solo en la búsqueda y los «hace 5m» avanzan
-setInterval(() => { if (document.body.classList.contains('office-open') && !document.hidden) { searchActivity(0); renderOffice(); } }, 10_000);
+setInterval(() => { if (menuOpen() && !document.hidden) { searchActivity(0); renderOffice(); } }, 10_000);
 
 function renderOfficeResults() {
   const host = document.getElementById('officeResults');
@@ -490,21 +510,21 @@ function renderOfficeResults() {
         const projItems = byProject.get(c.key), g = projItems.find((s) => s.git)?.git;
         const gitTag = g?.branch ? `${g.branch}${g.dirty ? ` · ${g.dirty} ${g.dirty === 1 ? 'cambio' : 'cambios'}` : ''}` : '';
         const sel = c === chosen;
-        return `<button class="orow c-arc${sel ? ' sel' : ''}" data-cluster-key="${esc(c.key)}" data-cn="${topColor(projItems)}" aria-pressed="${sel}">
-          <span class="oname"><b>${esc(c.name)}</b>${gitTag ? `<small>⎇ ${esc(gitTag)}</small>` : ''}</span>
+        return `<button class="orow c-arc${sel ? ' sel' : ''}" data-cluster-key="${esc(c.key)}" data-c="${c.colors[topColor(projItems)]}" aria-pressed="${sel}">
+          <span class="oname"><b>${esc(c.name)}</b>${gitTag ? `<small>⎇ ${dots(gitTag)}</small>` : ''}</span>
           <span class="ocnt">${projItems.length}</span>
         </button>`;
       }).join('')}</div>`
     : '';
 
-  const shownItems = chosen || q ? items : items.slice(0, 40);
+  const shownItems = chosen || q ? items : items.slice(0, Math.max(40, items.findIndex((s) => s.id === selectedId) + 12)); // con otros detrás, el elegido puede quedar en el centro
   const emptyText = !data.harnesses.some((h) => h.active && !mutedTools.has(h.id)) ? 'Ningún editor activo'
     : q && officeActivity.state === 'wait' ? 'Buscando…'
     : q && officeActivity.state === 'fail' ? 'No se pudo buscar en la actividad'
     : chosen ? `Nada en ${esc(chosen.name)} con estos filtros` : 'Sin resultados';
   const itemHTML = shownItems.length
     ? `<div class="ogrp" data-wc-block="items"><div class="ost c-arc">Agentes${chosen ? ` de ${esc(chosen.name)}` : ''}</div>${shownItems.map((s) =>
-        rowHTML(s, { cls: `c-arc${isChild(s) ? ' kid' : ''}${kin.has(s.id) ? ' kin' : ''}${s.id === selectedId ? ' sel' : ''}`, project: !chosen, info: hitText(hitOf(s)) })).join('')}</div>`
+        rowHTML(s, { cls: `c-arc${isChild(s) ? ' kid' : ''}${kin.has(s.id) ? ' kin' : ''}`, project: !chosen, info: hitText(hitOf(s)) })).join('')}</div>`
     : `<div class="oempty c-arc">${emptyText}</div>`;
 
   setHTML(host, projHTML + itemHTML);
@@ -515,7 +535,7 @@ function renderOfficeResults() {
 function renderOffice() {
   initOfficeMenu();
   updateAtlasMeta();
-  if (!document.body.classList.contains('office-open')) return;
+  if (!menuOpen()) return;
   renderNeeds();
   renderOfficeClaims();
   renderOfficeHarnesses();
@@ -548,7 +568,6 @@ async function act(btn, url, body) {
   setTimeout(() => { btn.textContent = label; btn.disabled = false; }, 1800);
 }
 const releaseOfficeClaim = (id, btn) => act(btn, '/api/claims/release', { id });
-const resolveHitl = (id, decision, btn) => act(btn, '/api/hitl/resolve', { id, decision });
 
 // Lo que dice el botón mientras se abre; vive fuera del DOM porque el panel se repinta con cada dato
 let openNote = null; // { id, text }
@@ -565,14 +584,14 @@ async function openEditor(cwd, file = '') {
   say('Abriendo…');
   const out = await post('/api/open-editor', { cwd, ...(file ? { file } : {}) });
   if (out.error) say(out.error, 4000);
-  else say(`Abierto en ${out.editor}`, 2200);
+  else say('Abierto', 2200);
 }
 
 addEventListener('keydown', (e) => {
   const typing = /input|textarea|select/i.test(e.target.tagName);
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
-    setOfficeOpen(!document.body.classList.contains('office-open'));
+    setOfficeOpen(!menuOpen());
     return;
   }
   if (!typing && e.key === '/') {
@@ -587,11 +606,11 @@ addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return; // Cmd+F busca en la página: es del navegador
   const key = e.key.toLowerCase();
   // sin llevar el cursor al buscador: así la misma tecla lo cierra (con / se abre ya escribiendo)
-  if (key === 'i' && !e.repeat) setOfficeOpen(!document.body.classList.contains('office-open'), { search: false });
+  if (key === 'i' && !e.repeat) setOfficeOpen(!menuOpen(), { search: false });
   else if (key === 'f') scene.reset();
   else if (key === 'escape') {
     // de uno en uno: cierra el menú, luego la ficha, luego el resumen y, sin nada abierto, vuelve a la vista general
-    if (document.body.classList.contains('office-open')) setOfficeOpen(false);
+    if (menuOpen()) setOfficeOpen(false);
     else if (selectedId) select(null);
     else if (awayBox.firstChild) closeAway();
     else scene.reset();
@@ -611,15 +630,16 @@ function renderDetail() {
   if (!s) { wcUi.setPanel(false); syncDockState(); return; }
   el.classList.remove('hidden'); wcUi.setPanel(true); syncDockState(); el.style.setProperty('--c1', sessColor(s));
   const keep = el.scrollTop;
-  setHTML(el, detailHTML(s, {
-    demo: Boolean(data.demo),
+  if (!el.firstChild) el.innerHTML = '<div class="dtop"></div><div class="dlog"></div>';
+  const [top, log] = el.children, demo = Boolean(data.demo);
+  setHTML(top, detailHTML(s, {
+    demo,
     openText: openNote?.id === s.id ? openNote.text : '',
     cfg: CFG,
     color: sessColor(s),
-    detail: detailCache.get(s.id) || null,
     claims: data.claims.filter((cl) => (cl.cwd && s.cwd ? normPath(cl.cwd) === normPath(s.cwd) : normName(cl.project) === normName(s.project))),
-    expandedTimeline,
   }));
+  setRows(log, activityRows(s, { demo, cfg: CFG, detail: detailCache.get(s.id) || null }));
   el.scrollTop = keep;
   el.querySelectorAll('[data-copy]').forEach((b) => {
     b.onclick = async () => {
@@ -629,16 +649,9 @@ function renderDetail() {
   });
   const openBtn = css('openEditorBtn');
   if (openBtn) openBtn.onclick = () => openEditor(openBtn.dataset.cwd);
-  el.querySelectorAll('[data-open-file]').forEach((r) => {
-    r.onclick = () => openEditor(r.dataset.cwd, r.dataset.openFile);
-  });
-  const tlBtn = css('toggleTl');
-  if (tlBtn) tlBtn.onclick = () => { expandedTimeline = !expandedTimeline; renderDetail(); };
+  log.onclick = (e) => { const r = e.target.closest('[data-open-file]'); if (r) openEditor(r.dataset.cwd, r.dataset.openFile); };
   el.querySelectorAll('[data-jump-id]').forEach((b) => {
     b.onclick = () => select(b.dataset.jumpId, { focus: true });
-  });
-  el.querySelectorAll('[data-hitl-id]').forEach((b) => {
-    b.onclick = () => resolveHitl(b.dataset.hitlId, b.dataset.hitlDec, b);
   });
   wcUi.schedule();
 }

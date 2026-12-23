@@ -15,20 +15,17 @@ line('OK', `Node ${process.versions.node}`);
 
 // Los módulos se cargan después de comprobar Node: con uno antiguo fallarían sin explicar por qué
 const { antigravityDbs } = await import('../lib/antigravity.mjs');
-const { claudeDirs, claudeRoots } = await import('../lib/claude.mjs');
+const { claudeRoots } = await import('../lib/claude.mjs');
 const { codexRoots } = await import('../lib/codex.mjs');
 const { createConfig } = await import('../lib/config.mjs');
 const { openPlan } = await import('../lib/editor.mjs');
 const { localUrls } = await import('../lib/local.mjs');
 const { apiKeyNames } = await import('../lib/providers.mjs');
-const { dataDir, readJsonCached } = await import('../lib/storage.mjs');
+const { dataDir } = await import('../lib/storage.mjs');
 
 for (const [name, places] of [['Claude Code', claudeRoots()], ['Codex', codexRoots()], ['Antigravity', antigravityDbs()]]) {
   line(places.length ? 'OK' : 'AVISO', places.length ? `${name}: ${places.join(', ')}` : `${name}: no hay sesiones (se ignora si no lo usas)`);
 }
-
-const hooked = claudeDirs().some((d) => JSON.stringify(readJsonCached(path.join(d, 'settings.json')).hooks?.PermissionRequest || '').includes('/api/hooks/claude'));
-line(hooked ? 'OK' : 'AVISO', `Permisos de Claude Code en el lienzo: ${hooked ? 'conectados' : 'sin conectar, opcional (docs/AGENT_SETUP.md)'}`);
 
 const { ollama, lmstudio } = localUrls();
 for (const [name, url] of [['Ollama', ollama], ['LM Studio', lmstudio]]) line(url ? 'OK' : 'AVISO', url ? `${name}: ${url}` : `${name}: dirección ignorada, solo se admite esta misma máquina`);

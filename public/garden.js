@@ -693,6 +693,18 @@ function drawForeground({ ctx, t, px }, c) {
   ctx.restore();
 }
 
+// Una flor cuyo tallo sale hacia donde está su proyecto
+function paintNotice(x, r, col) {
+  x.lineCap = 'round';
+  for (let i = 0; i < 5; i++) {
+    x.strokeStyle = rgba(i % 2 ? '#3e5e41' : '#6c926c', 0.5); x.lineWidth = r.U(1, 2);
+    x.beginPath(); x.moveTo(0, r.G()); x.quadraticCurveTo(18, 5 + r.G(), 38, r.G() * 0.8); x.stroke();
+  }
+  for (const [px, py, turn] of [[17, 3, -0.7], [24, 2.6, 0.75]]) { x.save(); x.translate(px, py); x.rotate(turn); x.scale(0.62, 0.62); drawBaseLeaf(x, r, 13); x.restore(); }
+  wc(x, r, 0, 0, 15, col, { layers: 8, alpha: 0.03, ir: 0.32 });
+  drawSpeciesHead(x, r, 11, 'cosmos', { tint: col });
+}
+
 export const garden = {
   scale: ITEM_SCALE,
   colors: GARDEN_COLOR,
@@ -709,6 +721,8 @@ export const garden = {
   reach: (e) => Math.max(...reachOf(e, 1)),
   paintStain,
   drawItem: drawPlant,
+  // aviso del borde, apuntando a la derecha: al estamparlo se gira hacia su proyecto
+  paintNotice,
   drawLink(view, e, parent, importance) {
     const foot = (k) => k.y + k.u * 0.06;
     drawMoss(view, parent.x, foot(parent), e.x, foot(e), e, importance);

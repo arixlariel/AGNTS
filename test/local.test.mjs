@@ -9,7 +9,6 @@ import { createCompaction } from '../lib/compaction.mjs';
 import { createConfig } from '../lib/config.mjs';
 import { openInEditor, openPlan } from '../lib/editor.mjs';
 import { createGitMonitor, parseGitStatus } from '../lib/git.mjs';
-import { createHitlQueue } from '../lib/hitl.mjs';
 import { patchLayout, readLayout } from '../lib/layout.mjs';
 import { normalizeLocalUrl } from '../lib/local.mjs';
 import { createProjectResolver, matchProjectFocus } from '../lib/projects.mjs';
@@ -108,30 +107,6 @@ test('git: lee el estado, también sin rama y en carpetas con espacios', async (
   assert.ok(!fs.existsSync(trap));
 });
 
-test('permisos: responden a quien preguntó y caducan sin decidir nada', async () => {
-  const awake = setInterval(() => {}, 1000); // la espera no mantiene vivo el proceso, y Node 22 cerraría la prueba a medias
-  let changes = 0;
-  const q = createHitlQueue({ timeoutMs: 30, onChange: () => { changes++; } });
-  const a = q.ask({ session_id: 's1', tool_name: 'Bash', tool_input: { command: `echo ${'x'.repeat(9000)}` } }), b = q.ask({ tool_name: 'Edit', tool_input: { file_path: '/r/a.js' } }), c = q.ask(null);
-  assert.deepEqual(q.list().map((h) => [h.sessionId, h.toolName]), [['claude:s1', 'Bash'], ['', 'Edit'], ['', 'acción']]);
-  assert.deepEqual([q.list()[0].summary.length, q.list()[0].missing, q.list()[1].summary], [4000, 5005, 'a.js · /r/a.js']);
-  assert.deepEqual([q.resolve(a.id, 'deny'), q.resolve(a.id, 'allow')], [true, false]);
-  assert.equal((await a.answer).hookSpecificOutput.decision.behavior, 'deny');
-  assert.deepEqual([await b.answer, await c.answer, q.list(), changes], [{}, {}, [], 6]);
-  const full = createHitlQueue(), ids = Array.from({ length: 60 }, () => full.ask({ tool_input: { command: 'echo hola\nrm -rf \u202eogla', description: 'Saluda' } }));
-  assert.equal(full.list().length, 50, 'no se acumulan sin fin');
-  assert.equal(full.list()[0].summary, 'echo hola\nrm -rf \ufffdogla', 'se ve lo que se va a ejecutar, no lo que dice que hace');
-  assert.deepEqual(await ids[59].answer, {});
-  // ningún dato de la llamada se queda sin enseñar
-  const seen = createHitlQueue(), look = (tool_input) => { const { id } = seen.ask({ tool_input }), { summary } = seen.list().at(-1); seen.cancel(id); return summary; };
-  assert.equal(look({ command: 'ls', description: 'Lista', timeout: 9, dangerouslyDisableSandbox: true }), 'ls\ndangerouslyDisableSandbox: true');
-  assert.equal(look({ file_path: '/r/a.js', old_string: 'a\nb', new_string: 'c' }), 'a.js · /r/a.js\nold_string: "a\\nb"\nnew_string: "c"');
-  assert.equal(look({ query: 'DROP TABLE x', database: 'prod' }), 'DROP TABLE x\ndatabase: "prod"');
-  assert.deepEqual([look({ prompt: 'hola', n: 0 }), look('texto'), look(['a']), look(null), look({})], ['prompt: "hola"\nn: 0', 'texto', '0: "a"', '', '']);
-  ids.forEach(({ id }) => full.cancel(id));
-  clearInterval(awake);
-});
-
 test('ajustes y disposición: solo lo que se entiende, sin perder las posiciones guardadas', () => {
   const dir = at('ajustes'), cfg = createConfig(dir);
   assert.deepEqual(cfg.get(), { contextWarnTokens: 125_000, editor: 'auto' });
@@ -156,7 +131,7 @@ test('ajustes y disposición: solo lo que se entiende, sin perder las posiciones
 test('compactación: ajustes de Claude Code y Codex, y lo que de verdad hizo', () => {
   const cwd = project('compacta'), s = (more) => ({ id: 'x', tool: 'claude', model: 'claude-opus-5-5', cwd, ctx: { used: 1, max: 1_000_000 }, ...more });
   const at = (more, env = {}) => createCompaction({ home: HOME, env })([s(more)])[0].compact;
-  assert.deepEqual(at(), { at: 367_000, label: 'por defecto de Claude Code' });
+  assert.deepEqual(at(), { at: 367_000, label: '' });
   assert.equal(at({ model: 'claude-haiku-4-5', ctx: { used: 1, max: 200_000 } }).at, 167_000);
   assert.equal(at({ compacted: { at: 372_000 } }).at, 367_000, 'cerca de lo previsto, vale lo previsto');
   assert.deepEqual(at({ compacted: { at: 250_000 } }), { at: 250_000, label: 'donde compactó la última vez' });

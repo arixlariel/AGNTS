@@ -57,9 +57,7 @@ test('ninguna web abierta en el navegador puede leer, mandar ni enmarcar nada', 
   const hostile = [{ host: 'evil.example' }, { host: '127.0.0.1.evil.example' }, { origin: 'https://evil.example' }, { origin: 'null' }, { origin: 'http://127.0.0.1:1' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }];
   for (const headers of hostile) {
     for (const p of ['/', '/api/state', '/events', '/api/config']) assert.equal((await call(p, { headers })).status, 403, `${p} ${JSON.stringify(headers)}`);
-    assert.equal((await post('/api/hooks/claude', { tool_name: 'Bash' }, headers)).status, 403, `permiso falso ${JSON.stringify(headers)}`);
   }
-  assert.deepEqual((await call('/api/state')).json().hitl, []);
   assert.equal((await call('/api/state', { headers: { host: `localhost:${PORT}`, origin: `http://localhost:${PORT}`, 'sec-fetch-site': 'same-origin' } })).status, 200);
   // un enlace de otra web sí abre la página, pero no los datos
   const link = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' };
@@ -70,7 +68,7 @@ test('ninguna web abierta en el navegador puede leer, mandar ni enmarcar nada', 
 });
 
 test('acciones: piden la cabecera propia y rechazan lo que no entienden', async () => {
-  for (const p of ['/api/open-editor', '/api/config', '/api/layout', '/api/claims/release', '/api/hitl/resolve']) assert.equal((await post(p, {}, {})).status, 405, p);
+  for (const p of ['/api/open-editor', '/api/config', '/api/layout', '/api/claims/release']) assert.equal((await post(p, {}, {})).status, 405, p);
   assert.equal((await post('/api/open-editor', { cwd: '/etc' })).status, 403);
   assert.equal((await post('/api/open-editor', { cwd: app, file: '../../../etc/passwd' })).status, 400);
   assert.equal((await post('/api/config', 'no es json')).status, 400);
@@ -81,34 +79,9 @@ test('acciones: piden la cabecera propia y rechazan lo que no entienden', async 
   assert.equal((await patch({ 'pos2:dir:/a': [1, 2] })).json().n, 1);
   assert.deepEqual((await call('/api/layout')).json(), { 'pos2:dir:/a': [1, 2] });
   assert.equal((await post('/api/state', {})).status, 405);
-  assert.equal((await post('/api/hitl/resolve', { id: 'x', decision: 'allow' })).status, 404);
   const { opens, ...saved } = (await post('/api/config', { contextWarnTokens: 1, editor: 'rm -rf' })).json();
   assert.deepEqual([saved, typeof opens], [{ contextWarnTokens: 10_000, editor: 'auto' }, 'string']);
   assert.equal((await post('/api/config', { contextWarnTokens: 125_000 })).json().contextWarnTokens, 125_000);
-});
-
-test('permiso de Claude Code: aparece en su agente, se aprueba y la respuesta llega al hook', async () => {
-  const ask = (more) => post('/api/hooks/claude', { session_id: 's1', tool_name: 'Bash', tool_input: { command: 'npm run build' }, cwd: app, ...more }, {});
-  const pending = async () => { for (let i = 0; i < 40; i++) { const s = (await call('/api/state')).json(); if (s.hitl.length) return s; await new Promise((r) => setTimeout(r, 25)); } throw new Error('no llegó'); };
-  assert.deepEqual((await ask()).json(), {}, 'sin ninguna página abierta no se hace esperar a Claude');
-  const page = http.get({ host: '127.0.0.1', port: PORT, path: '/events', agent: false });
-  page.on('error', () => {});
-  await new Promise((r) => page.on('response', (res) => res.once('data', r)));
-  const hook = ask(), state = await pending(), [s] = state.sessions;
-  assert.deepEqual([s.status, s.hitlPending.toolName, s.hitlPending.summary], ['waiting', 'Bash', 'npm run build']);
-  assert.equal((await post('/api/hitl/resolve', { id: s.hitlPending.id, decision: 'quizá' })).status, 400);
-  assert.equal((await post('/api/hitl/resolve', { id: s.hitlPending.id, decision: 'allow' })).status, 200);
-  assert.equal((await hook).json().hookSpecificOutput.decision.behavior, 'allow');
-  assert.deepEqual((await call('/api/state')).json().hitl, []);
-
-  // una sesión que aún no se conoce se reconoce por su carpeta; si Claude se va, la petición desaparece
-  const gone = http.request({ host: '127.0.0.1', port: PORT, method: 'POST', path: '/api/hooks/claude', agent: false });
-  gone.on('error', () => {}); gone.end(JSON.stringify({ session_id: 'nueva', tool_name: 'Edit', tool_input: { file_path: '/r/a.js' }, cwd: app }));
-  assert.equal((await pending()).sessions[0].hitlPending.toolName, 'Edit');
-  gone.destroy();
-  for (let i = 0; i < 40 && (await call('/api/state')).json().hitl.length; i++) await new Promise((r) => setTimeout(r, 25));
-  assert.deepEqual((await call('/api/state')).json().hitl, []);
-  page.destroy();
 });
 
 test('avisa al momento de lo que cambia, y solo si cambia', async () => {

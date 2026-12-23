@@ -962,6 +962,19 @@ function drawSun({ ctx, sprite }, c) {
   if (sun) stamp(ctx, sun, c.x + s.sunX * R, c.y + s.sunY * R, 1, R / Rt);
 }
 
+// Un planeta que deja su órbita a plumilla hacia donde está su proyecto
+function paintNotice(x, r, col) {
+  x.lineCap = 'round';
+  for (const [y, far, w] of [[-4.5, 33, 0.9], [0, 40, 1.3], [4.5, 31, 0.8]]) {
+    x.strokeStyle = 'rgba(48,44,42,0.6)'; x.lineWidth = w; x.setLineDash([7, 2.5, 3, 2.5]);
+    x.beginPath(); x.moveTo(6, y); x.quadraticCurveTo(20, y * 1.1, far, y * 0.25); x.stroke();
+  }
+  x.setLineDash([]);
+  drawRingHalf(x, 9, col, -0.3, 0.4, true);
+  paintPlanet(x, r, 9, col, true);
+  drawRingHalf(x, 9, col, -0.3, 0.4, false);
+}
+
 export const solar = {
   scale: 1,
   colors: SOLAR_COLOR,
@@ -980,6 +993,8 @@ export const solar = {
   reach: (e) => e.cluster.solar.orbits.get(e.id).rNorm * e.cluster.R * 3,
   paintStain,
   drawItem: drawPlanet,
+  // aviso del borde, apuntando a la derecha: al estamparlo se gira hacia su proyecto
+  paintNotice,
   drawScene(view, c, item) {
     const items = c.items.slice().sort((a, b) => a.depth - b.depth);
     drawOrbits(view, c, true);
