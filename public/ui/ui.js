@@ -92,7 +92,7 @@ export function createUI(stage) {
   // the plotting marks of the concept: a compass that really shows where the camera looks from
   const compass = h('div', { class: 'compass', 'aria-hidden': 'true' }, h('i'), h('b', {}, 'N'));
   const toastEl = h('div', { class: 'toast off', role: 'status', 'aria-live': 'polite' });
-  host.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), compass, toastEl, h('div', { class: 'keys' }, tr(`${MOD_K} SEARCH · WASD MOVE · ENTER/⌫ ZOOM · SPACE PULSE · N NEXT ALERT · R RESET · F CINEMA · M SOUND`, `${MOD_K} BUSCAR · WASD MOVER · INTRO/⌫ ZOOM · ESPACIO PULSO · N AVISO · R RECOLOCAR · F CINE · M SONIDO`)));
+  host.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), compass, toastEl, h('div', { class: 'keys' }, tr(`${MOD_K} SEARCH · WASD TURN · ARROWS MAP · ENTER/⌫ ZOOM · SPACE PULSE · N NEXT ALERT · R RESET · F CINEMA · M SOUND`, `${MOD_K} BUSCAR · WASD GIRAR · FLECHAS MAPA · INTRO/⌫ ZOOM · ESPACIO PULSO · N AVISO · R RECOLOCAR · F CINE · M SONIDO`)));
   createInspector(anim, host);
   const labels = createLabels(stage, host);
 
@@ -134,14 +134,17 @@ export function createUI(stage) {
   tick();
   setInterval(tick, 500);
 
-  // --- input. WASD/arrows and Enter/Backspace drive the map while the pointer or the focus is on it, the room otherwise
+  // --- input. WASD turns the room and the arrows move the constellation; Enter/Backspace zoom whichever is under the pointer
   const PAN = { w: [0, 1], a: [1, 0], s: [0, -1], d: [-1, 0], arrowup: [0, 1], arrowleft: [1, 0], arrowdown: [0, -1], arrowright: [-1, 0] };
   const held = new Set();
   anim((dt) => {
-    let ax = 0, ay = 0;
-    for (const k of held) { ax += PAN[k][0]; ay += PAN[k][1]; }
-    if (map.hot()) map.drive(Math.sign(ax), Math.sign(ay), dt);
-    else if (ax || ay) stage.turn(Math.sign(ax) * dt * 1.8, Math.sign(ay) * dt * 1.4);
+    let ax = 0, ay = 0, mx = 0, my = 0;
+    for (const k of held) {
+      if (k.startsWith('arrow')) { mx += PAN[k][0]; my += PAN[k][1]; }
+      else { ax += PAN[k][0]; ay += PAN[k][1]; }
+    }
+    map.drive(Math.sign(mx), Math.sign(my), dt);
+    if (ax || ay) stage.turn(Math.sign(ax) * dt * 1.8, Math.sign(ay) * dt * 1.4);
   });
   addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
   addEventListener('blur', () => held.clear());

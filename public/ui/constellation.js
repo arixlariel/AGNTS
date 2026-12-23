@@ -1,7 +1,7 @@
 // The constellation: every project is a metal core with its agents around it on fine threads, glowing with their colour.
 // Projects keep the arrangement of the Agent Canvas map (read, never written; a project it has not placed yet gets a
 // free spot, remembered here), packed to fill the panel. Zoomed out each project shows its most pressing agents; zoom
-// in and the rest come out. It moves like Agent Canvas: drag, wheel, double click, WASD or arrows, Enter and
+// in and the rest come out. It moves like Agent Canvas: drag, wheel, double click, arrows, Enter and
 // Backspace, and it cannot be taken further than what there is to see.
 import { t } from '../core/i18n.js';
 import { state, on, select, bySalience } from '../core/store.js';
@@ -30,7 +30,7 @@ function sprite(col, glow) {
 const remembered = () => { try { return JSON.parse(localStorage.getItem(MEMORY)) || {}; } catch { return {}; } };
 
 export function createConstellation(anim) {
-  const canvas = h('canvas', { role: 'img', tabindex: 0, 'aria-label': t('Map of agents by project', 'Mapa de agentes por proyecto'), title: t('Drag, wheel or WASD to explore · Enter and Backspace zoom · double click zooms in (with Shift, out)', 'Arrastra, rueda o WASD para explorar · Intro y Retroceso hacen zoom · doble clic acerca (con Mayús, aleja)') });
+  const canvas = h('canvas', { role: 'img', tabindex: 0, 'aria-label': t('Map of agents by project', 'Mapa de agentes por proyecto'), title: t('Drag, wheel or arrows to explore · Enter and Backspace zoom · double click zooms in (with Shift, out)', 'Arrastra, rueda o flechas para explorar · Intro y Retroceso hacen zoom · doble clic acerca (con Mayús, aleja)') });
   const meta = h('b');
   const el = panel('constel', t('CONSTELLATION', 'CONSTELACIÓN'), meta, canvas);
   let last = 0, saved = {}, groups = [], box = { x0: -100, y0: -100, x1: 100, y1: 100 };
@@ -291,7 +291,7 @@ export function createConstellation(anim) {
     el,
     fitAll,
     zoom,
-    /** Keys go to the map while the pointer or the focus is on it. */
+    /** Zoom keys go to the map while the pointer or the focus is on it. */
     hot: () => over || document.activeElement === canvas,
     drive(ax, ay, dt) { if (ax || ay) panBy(ax * KEY_SPEED * dt, ay * KEY_SPEED * dt); },
     /** For the tests: the zoom and whether everything is in view. */

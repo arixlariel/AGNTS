@@ -50,10 +50,12 @@ try {
   await page.keyboard.press('Enter');
   const closer = await view();
   check('Enter zooms the map in', closer.zoom > whole.zoom * 1.5, JSON.stringify([whole.zoom, closer.zoom]));
-  await page.keyboard.down('d'); await page.waitForTimeout(1500); await page.keyboard.up('d');
+  await page.keyboard.down('d'); await page.waitForTimeout(400); await page.keyboard.up('d');
+  check('WASD leaves the map alone', Math.abs((await view()).x - closer.x) < 1);
+  await page.keyboard.down('ArrowRight'); await page.waitForTimeout(1500); await page.keyboard.up('ArrowRight');
   const moved = await view();
-  await page.keyboard.down('d'); await page.waitForTimeout(500); await page.keyboard.up('d');
-  check('WASD moves it and stops at the edge', moved.x > closer.x && Math.abs((await view()).x - moved.x) < 1, JSON.stringify([closer.x, moved.x]));
+  await page.keyboard.down('ArrowRight'); await page.waitForTimeout(500); await page.keyboard.up('ArrowRight');
+  check('the arrows move it and stop at the edge', moved.x > closer.x && Math.abs((await view()).x - moved.x) < 1, JSON.stringify([closer.x, moved.x]));
   for (let i = 0; i < 6; i++) await page.keyboard.press('Backspace');
   check('it cannot be zoomed out past what there is', Math.abs((await view()).zoom - whole.zoom) < 1e-6);
   await store('s.select(null)');

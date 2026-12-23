@@ -113,7 +113,9 @@ span.chip{cursor:default}
 .projects .lanes{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
 .projects canvas{width:100%;display:block;cursor:pointer}
 .axis{display:flex;justify-content:space-between;padding:2px 8px 4px 100px;color:var(--ink3);font-size:9px}
-.stream{flex:1}
+.stream{flex:1;position:relative}
+.stream .back{position:absolute;bottom:8px;left:50%;translate:-50% 0;padding:3px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:10px var(--mono);white-space:nowrap}
+.stream .back[hidden]{display:none}
 .stream ol{list-style:none;overflow-y:auto;overflow-x:hidden;flex:1;min-height:0;padding:4px 8px 6px 10px}
 .stream li{line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;color:var(--ink2);cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 15.5px}
 .stream li:hover{background:rgba(255,255,255,.05)}

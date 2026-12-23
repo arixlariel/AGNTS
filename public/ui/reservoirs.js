@@ -13,12 +13,11 @@ const left = (at, now = Date.now()) => {
 
 function limit(label, q) {
   const pct = Math.max(0, Math.min(100, Math.round(q.pct)));
-  // a window that reset with nothing reported since is assumed empty, not measured
-  const assumed = pct === 0 && q.resetsAt == null, reset = left(q.resetsAt);
+  const reset = left(q.resetsAt);
   const bar = h('u');
   bar.style.width = `${pct}%`;
   bar.style.background = hue(pct);
-  return h('div', { class: 'limit' }, h('span', {}, label), h('i', {}, bar), h('b', {}, `${assumed ? '≈' : ''}${pct}%${reset ? ` · ${t('resets in', 'vuelve en')} ${reset}` : ''}`));
+  return h('div', { class: 'limit' }, h('span', {}, label), h('i', {}, bar), h('b', {}, `${pct}%${reset ? ` · ${t('Resets in', 'Vuelve en')} ${reset}` : ''}`));
 }
 
 export function createReservoirs() {
@@ -32,12 +31,11 @@ export function createReservoirs() {
     last = sig;
     body.replaceChildren(...list.map((x) => {
       const spent = [x.tokens5h != null && `${fmtTokens(x.tokens5h)} ${t('in 5 h', 'en 5 h')}`, x.tokens7d != null && `${fmtTokens(x.tokens7d)} ${t('in 7 d', 'en 7 d')}`].filter(Boolean).join(' · ');
-      const limits = [x.quota5h && limit('5 h', x.quota5h), x.quotaWeek && limit(t('week', 'semana'), x.quotaWeek)].filter(Boolean);
+      const limits = [x.quota5h && limit('5 h', x.quota5h), x.quotaWeek && limit(t('Week', 'Semana'), x.quotaWeek)].filter(Boolean);
       return h('div', { class: 'harness' },
         h('div', { class: 'line' }, h('strong', {}, x.label || x.id), h('span', {}, spent || t('no usage reported', 'sin consumo informado'))),
         ...limits);
     }));
-    body.title = t('Tokens as Agent Canvas counts them: cache reads left out', 'Tokens como los cuenta Agent Canvas: sin las lecturas de caché');
   });
   return el;
 }

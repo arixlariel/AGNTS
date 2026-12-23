@@ -1,29 +1,36 @@
-// Everything the agents did in the last 24 hours, newest at the bottom. Names wear the agent's current colour.
+// Everything the agents did in the last 24 hours, newest at the bottom. A row that records a state (an error, a
+// limit, a question, a change) keeps that state's colour; the rest wear the agent's current colour.
 import { t, kindName } from '../core/i18n.js';
 import { on, state, select, findSession } from '../core/store.js';
 import { fetchHistory } from '../core/source.js';
 import { h, panel, color, kindOf } from './dom.js';
 
 const DAY = 86_400_000, MAX = 3000;
+const RECORDED = { err: 'fault', quota: 'quota', ask: 'waiting' };
 
 export function createStream() {
   const ol = h('ol', { 'aria-live': 'off', tabindex: '0' });
   const meta = h('b');
-  const el = panel('stream', t('LOG', 'REGISTRO'), meta, ol);
+  const back = h('button', { class: 'back', type: 'button', onclick: () => { ol.scrollTop = ol.scrollHeight; } }, t('↓ Back to the start', '↓ Volver al principio'));
+  back.hidden = true;
+  const el = panel('stream', t('LOG', 'REGISTRO'), meta, ol, back);
+  const atStart = () => ol.scrollHeight - ol.scrollTop - ol.clientHeight < 24;
+  ol.addEventListener('scroll', () => { back.hidden = atStart(); });
   const seen = new Set();
   let asked = false, epoch = 0;
 
-  const paint = (li) => { const x = findSession(li.dataset.id); li.style.setProperty('--c', color(x ? kindOf(x) : 'done')); };
-  function row({ t: at, id, tag, text }) {
+  const paint = (li) => { const x = findSession(li.dataset.id); li.style.setProperty('--c', color(li.dataset.kind || (x ? kindOf(x) : 'done'))); };
+  function row({ t: at, id, tag, text, state: recorded }) {
     const li = h('li', { 'data-id': id, title: `${tag} · ${text}`, onclick: () => findSession(id) && select({ type: 'session', id }) },
       h('time', {}, new Date(at).toTimeString().slice(0, 8)), h('em', {}, tag), text);
     li.dataset.t = at;
+    if (recorded) li.dataset.kind = recorded;
     paint(li);
     return li;
   }
   // rows are kept in time order, and the view follows the newest only if it was already there
   function add(entries) {
-    const bottom = ol.scrollHeight - ol.scrollTop - ol.clientHeight < 24;
+    const bottom = atStart();
     for (const e of entries.sort((a, b) => a.t - b.t)) {
       if (seen.has(e.key) || !e.text || e.t < Date.now() - DAY) continue;
       seen.add(e.key);
@@ -34,13 +41,13 @@ export function createStream() {
     while (ol.children.length > MAX || (ol.firstElementChild && Number(ol.firstElementChild.dataset.t) < Date.now() - DAY)) ol.firstElementChild.remove();
     if (bottom) ol.scrollTop = ol.scrollHeight;
   }
-  const entry = (x, e) => ({ key: `${x.id}|${e.t}|${e.kind}`, t: e.t, id: x.id, tag: x.project || '', text: e.text });
+  const entry = (x, e) => ({ key: `${x.id}|${e.t}|${e.kind}`, t: e.t, id: x.id, tag: x.project || '', text: e.text, state: RECORDED[e.kind] });
 
   on('event', (e) => {
     if (e.type === 'activity') return;
     const x = e.session, now = Date.now();
     const tag = e.type === 'exit' ? t('GONE', 'SALE') : e.type === 'spawn' ? t('SPAWN', 'NUEVO') : e.type === 'compact' ? t('CONTEXT SHRANK', 'CONTEXTO REDUCIDO') : kindName(e.kind).toUpperCase();
-    add([{ key: `${x.id}|${now}|${e.type}`, t: now, id: x.id, tag, text: `${x.project} · ${x.title || x.id}` }]);
+    add([{ key: `${x.id}|${now}|${e.type}`, t: now, id: x.id, tag, text: `${x.project} · ${x.title || x.id}`, state: e.kind }]);
   });
   on('change', async () => {
     meta.textContent = state.mode === 'demo' ? 'SIM' : state.online ? t('LAST 24 H', 'ÚLTIMAS 24 H') : t('OFFLINE', 'SIN CONEXIÓN');
