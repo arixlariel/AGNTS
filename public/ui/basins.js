@@ -1,6 +1,7 @@
 // Project cards: each one is a tiny magnetised pool whose spike field follows its agents.
 import { state, on, select } from '../core/store.js';
 import { h, panel, color, fit, hash } from './dom.js';
+import { needs } from './labels.js';
 
 export function createBasins(anim) {
   const list = h('div', { class: 'basin-list' });
@@ -24,7 +25,8 @@ export function createBasins(anim) {
       c.p = p;
       c.btn.style.setProperty('--c', color(p.kind));
       c.btn.classList.toggle('sel', state.selection?.type === 'project' && state.selection.id === p.name);
-      c.m.textContent = `${p.working}/${p.sessions.length} WORKING · ${p.kind.toUpperCase()}`;
+      c.m.textContent = needs(p);
+      c.btn.title = `${p.name} · ${needs(p)}`;
     }
     meta.textContent = `${state.projects.length}`;
   }

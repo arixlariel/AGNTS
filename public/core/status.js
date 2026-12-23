@@ -1,6 +1,6 @@
 // What an agent's status means, in words. The backend decides every status (thresholds included);
 // nothing here re-derives one, so the office and Agent Canvas can never disagree.
-export const FAULTS = new Set(['error', 'loop', 'collision', 'quota']);
+const FAULTS = new Set(['error', 'loop', 'collision', 'quota']);
 
 export function sessionKind(s) {
   if (s.hitlPending || s.status === 'waiting') return 'waiting';
@@ -24,7 +24,7 @@ export function statusText(s, now = Date.now()) {
   if (s.status === 'error') return 'Stopped on an error';
   if (s.status === 'context') return 'Large context';
   if (TASK[s.status]) return TASK[s.status];
-  return s.state === 'working' ? 'Working' : 'Finished';
+  return s.state === 'working' ? 'Working' : 'Idle';
 }
 
 /** Tokens in context against the point where the harness compacts, or its window. Null when neither is known. */

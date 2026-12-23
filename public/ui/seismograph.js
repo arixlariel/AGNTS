@@ -4,6 +4,7 @@ import { h, panel, fit, color, hash } from './dom.js';
 
 const SPAN = 90, RATE = 30; // seconds shown, samples per second
 const LEN = SPAN * RATE;
+const now = () => performance.now() / 1000; // wall time, so a hidden tab does not make old marks look new
 const FORCE = { spawn: 1.3, status: 1.1, compact: 1.2, activity: 0.5, exit: 0.8 };
 
 export function createSeismograph(anim) {
@@ -11,7 +12,7 @@ export function createSeismograph(anim) {
   const meta = h('b', {}, `LAST ${SPAN}s`);
   const el = panel('seismo', 'SEISMOGRAPH', meta, canvas);
   const lanes = new Map();
-  let marks = [], acc = 0, clock = 0, shown = [];
+  let marks = [], acc = 0, shown = [];
 
   const lane = (name) => {
     let l = lanes.get(name);
@@ -29,8 +30,8 @@ export function createSeismograph(anim) {
     if (!name) return;
     const l = lane(name);
     l.v += (FORCE[e.type] || 0.5) * 38 * (Math.random() < 0.5 ? -1 : 1);
-    if (e.type !== 'activity') marks.push({ t: clock, name, kind: e.kind, id: e.session.id, type: e.type });
-    marks = marks.filter((m) => clock - m.t < SPAN);
+    if (e.type !== 'activity') marks.push({ t: now(), name, kind: e.kind, id: e.session.id, type: e.type });
+    marks = marks.filter((m) => now() - m.t < SPAN);
   });
   on('pulse', ({ project }) => lanes.forEach((l, k) => { if (!project || k === project) l.v += 70; }));
 
@@ -44,7 +45,7 @@ export function createSeismograph(anim) {
   });
 
   anim((dt) => {
-    clock += dt; acc += dt * RATE;
+    acc += dt * RATE;
     const steps = Math.min(8, Math.floor(acc)); acc -= Math.floor(acc);
     for (const l of lanes.values()) for (let i = 0; i < steps; i++) {
       const d = 1 / RATE;
@@ -83,7 +84,7 @@ export function createSeismograph(anim) {
       ctx.beginPath(); ctx.arc(w - 8, mid + Math.max(-lh * 0.75, Math.min(lh * 0.75, l.y * lh * 0.09)), 2.2, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
       for (const m of marks) {
         if (m.name !== name) continue;
-        const x = w - 8 - ((clock - m.t) / SPAN) * span;
+        const x = w - 8 - ((now() - m.t) / SPAN) * span;
         if (x < left) continue;
         ctx.save(); ctx.translate(x, mid); ctx.rotate(Math.PI / 4);
         ctx.fillStyle = m.type === 'exit' ? '#05060a' : color(m.kind); ctx.strokeStyle = color(m.kind);

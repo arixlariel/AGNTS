@@ -1,6 +1,6 @@
 # Oficina ferrofluida
 
-Tus agentes como ferrofluido en 3D. Cada proyecto es un recipiente electromagnético, cada conversación una gota de metal líquido sobre él. Es otra vista de [Agent Canvas](../Agent%20Canvas): los datos y las decisiones de estado son suyos, aquí no se lee ningún registro.
+Tus agentes como ferrofluido en 3D. Cada proyecto es un recipiente electromagnético, cada conversación una gota de metal líquido sobre él. Es otra vista de Agent Canvas: los datos y las decisiones de estado son suyos, aquí no se lee ningún registro.
 
 ```bash
 npm install

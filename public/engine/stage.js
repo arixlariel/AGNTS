@@ -23,8 +23,8 @@ for (const [deg, d] of [[62, 2.95], [-62, 2.95], [112, 3.05], [-112, 3.05], [0, 
 const HOME = { az: 0, el: 0.6, dist: 12.2, target: new THREE.Vector3(0, 0.25, 0.55) };
 const DAY = 86_400_000;
 // A droplet is someone in the room: busy, waiting on you, broken, or seen in the last day. The rest are in the lists.
-const inRoom = (s) => store.sessionKind(s) === 'waiting' || s.state === 'working' || Date.now() - (s.lastActive || 0) < DAY;
-const URGENCY = { fault: 5, waiting: 4, working: 3, context: 2, idle: 1 };
+const inRoom = (s) => ['waiting', 'fault'].includes(store.sessionKind(s)) || s.state === 'working' || Date.now() - (s.lastActive || 0) < DAY;
+const URGENCY = { waiting: 5, fault: 4, working: 3, context: 2, idle: 1 };
 
 export async function createStage(canvas) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('gl') });
@@ -71,7 +71,9 @@ export async function createStage(canvas) {
   scene.add(beam);
 
   // Seven chambers, any number of projects: the most urgent and most recent get one, and so does whatever is selected.
-  const rank = (a, b) => (URGENCY[b.kind] - URGENCY[a.kind]) || (b.lastActive - a.lastActive);
+  // what is happening today comes before an alert nobody has touched in days
+  const today = (p) => Date.now() - p.lastActive < DAY;
+  const rank = (a, b) => (today(b) - today(a)) || (URGENCY[b.kind] - URGENCY[a.kind]) || (b.lastActive - a.lastActive);
   function assign() {
     const present = new Map(store.state.projects.map((p) => [p.name, p]));
     const sel = store.state.selection;
@@ -93,7 +95,7 @@ export async function createStage(canvas) {
     for (const s of slots) {
       const p = s.project;
       s.vessel.setKind(p ? p.kind : 'idle');
-      s.vessel.plate(p ? p.name : 'standby', p ? `${p.sessions.length} ${p.sessions.length === 1 ? 'agent' : 'agents'} · ${p.working} active` : `chamber ${s.i + 1}`);
+      s.vessel.plate(p ? p.name : 'standby', p ? `${p.sessions.length} ${p.sessions.length === 1 ? 'agent' : 'agents'} · ${p.working} active` : `basin ${s.i + 1}`);
       const list = p ? p.sessions.filter((x) => inRoom(x) || x.id === store.state.selection?.id).sort((a, b) => (b.id === store.state.selection?.id) - (a.id === store.state.selection?.id) || store.bySalience(a, b)).slice(0, MAX_BLOBS - 1) : [];
       const ids = new Set(list.map((x) => x.id));
       for (const [id, a] of s.agents) if (!ids.has(id)) a.leaving = true;
@@ -241,6 +243,7 @@ export async function createStage(canvas) {
     }
     canvas.style.cursor = drag?.moved ? 'grabbing' : pick() ? 'pointer' : 'grab';
   });
+  canvas.addEventListener('pointercancel', () => { drag = null; });
   canvas.addEventListener('pointerleave', () => { wand.hide(); if (hover) hover.vessel.ferro.magnet.target = 0; hover = null; });
   canvas.addEventListener('pointerup', (e) => {
     if (drag && !drag.moved) {
@@ -285,7 +288,7 @@ export async function createStage(canvas) {
   resize();
 
   const frameFns = new Set();
-  let last = performance.now(), t = 0, second = 0, frames = 0, acc = 0;
+  let last = performance.now(), t = 0, frames = 0, acc = 0;
   const api = {
     fps: 60,
     resetCamera,
@@ -351,13 +354,8 @@ export async function createStage(canvas) {
 
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
-    last = now; t += dt; second += dt; acc += dt; frames++; idleFor += dt;
+    last = now; t += dt; acc += dt; frames++; idleFor += dt;
     if (acc > 0.5) { api.fps = Math.round(frames / acc); acc = 0; frames = 0; }
-    if (second >= 1) {
-      second = 0;
-      const load = Math.min(1, store.state.sessions.filter((s) => s.state === 'working').length / 10);
-      store.state.load.push(load); store.state.load.shift();
-    }
 
     const sel = selectedSlot();
     uPrism.value = store.state.knobs.dispersion;

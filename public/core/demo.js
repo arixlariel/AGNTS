@@ -69,7 +69,7 @@ export function createDemo(ingest, { seed = 7 } = {}) {
         tokens7d: own.length * 4_100_000,
       };
     });
-    ingest({ now: now(), demo: true, sessions: sessions.map((s) => ({ ...s, ctx: { ...s.ctx } })), harnesses, hitl: [...hitl], claims: [] });
+    ingest({ now: now(), demo: true, sessions: sessions.map((s) => ({ ...s, ctx: { ...s.ctx } })), harnesses, hitl: [...hitl] });
   }
   publish();
   const id = setInterval(frame, 1000);

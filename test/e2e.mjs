@@ -49,10 +49,19 @@ try {
   check('inspector shows backend detail', sheet.includes('detail line') && sheet.includes('app.js'));
   await shot(page, 'inspector');
   await store('s.select(null)');
+  const allow = page.locator('.req .hold').first();
+  check('ALLOW stays locked until the whole request has been seen', await allow.isDisabled() || (await page.locator('.req pre').evaluate((e) => e.scrollHeight <= e.clientHeight + 2)));
+  await page.locator('.req pre').evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await page.waitForTimeout(200);
   await hold(page, 'ALLOW');
   const post = canvas.calls.find((c) => c.url === '/api/hitl/resolve');
   check('holding ALLOW reaches Agent Canvas', post && JSON.parse(post.body).decision === 'allow' && post.header === '1');
-  check('no console errors', !errors.length, errors.join(' | '));
+  canvas.server.closeAllConnections();
+  canvas.server.close();
+  await page.waitForTimeout(6000);
+  const gone = await page.locator('body').innerText();
+  check('losing Agent Canvas is said, not hidden', /OFFLINE/.test(gone) && /NO CONTACT/.test(gone));
+  check('no console errors', !errors.filter((e) => !/502|Failed to load/.test(e)).length, errors.join(' | ').slice(0, 300));
   await page.close();
 
   // --- demo mode: interaction and soak
@@ -78,12 +87,15 @@ try {
   await demo.page.close();
 
   const phone = await open('/?demo=1&gl=1', { width: 390, height: 844 });
+  await phone.page.getByText('PANELS').click();
+  await phone.page.waitForTimeout(800);
+  check('phone can reach the approval chamber', await phone.page.locator('.req .decide').isVisible() && (await phone.page.locator('.rail.right').boundingBox()).x >= 0);
   check('phone, WebGL2 fallback: renders without page overflow', await phone.page.evaluate(() => window.__stats && !window.__stats.webgpu && document.documentElement.scrollWidth <= 390));
   check('no console errors (phone)', !phone.errors.length, phone.errors.join(' | '));
 } finally {
   await browser.close();
   office.child.kill();
-  canvas.server.closeAllConnections(); canvas.server.close();
+  if (canvas.server.listening) { canvas.server.closeAllConnections(); canvas.server.close(); }
 }
 console.log(failed ? `${failed} FAILED` : 'ALL PASS');
 process.exit(failed ? 1 : 0);

@@ -39,6 +39,7 @@ export function createQueue() {
   }
   on('change', render);
   on('select', render);
+  on('tick', render);
   on('event', (e) => {
     const r = rows.get(e.session?.id);
     if (r && e.type !== 'activity') { r.btn.classList.remove('flash'); void r.btn.offsetWidth; r.btn.classList.add('flash'); }

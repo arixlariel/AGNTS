@@ -14,7 +14,7 @@ export function fixture(now = Date.now()) {
   add('asks', { status: 'waiting', waitingFor: 'answer' });
   const hitl = [{ id: 'h1', tool: 'claude', sessionId: 'claude:unknown', toolName: 'Bash', summary: 'rm -rf build\n<script>window.pwned=1</script>', missing: 321, cwd: '/x/asks' }];
   return {
-    now, demo: false, sessions, hitl, claims: [],
+    now, demo: false, sessions, hitl,
     harnesses: [{ id: 'claude', label: 'Claude', quota5h: null, quotaWeek: null, tokens7d: 1234, cacheHitPct: null }, { id: 'codex', label: 'Codex', quota5h: { pct: 0, resetsAt: null }, quotaWeek: { pct: 37 }, tokens7d: null, cacheHitPct: null }],
   };
 }

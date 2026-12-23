@@ -13,13 +13,13 @@ export function createStream() {
   }
   on('event', (e) => {
     const x = e.session;
-    if (e.type === 'exit') return push('idle', 'EXIT', e.id);
+    if (e.type === 'exit') { last.delete(e.id); return push('idle', 'GONE', `${x.project} · ${x.title || e.id}`); }
     if (e.type === 'activity') {
       const line = x.events?.at(-1)?.text;
       if (line && last.get(x.id) !== line) { last.set(x.id, line); push(e.kind, x.project || '', line, x.events.at(-1).t); }
       return;
     }
-    push(e.kind, e.type === 'spawn' ? 'SPAWN' : e.type === 'compact' ? 'COMPACTED' : e.kind.toUpperCase(), `${x.project} · ${x.title || x.id}`);
+    push(e.kind, e.type === 'spawn' ? 'SPAWN' : e.type === 'compact' ? 'CONTEXT SHRANK' : e.kind.toUpperCase(), `${x.project} · ${x.title || x.id}`);
   });
   on('change', () => {
     meta.textContent = state.mode === 'demo' ? 'SIM' : state.online ? 'SSE' : 'OFFLINE';

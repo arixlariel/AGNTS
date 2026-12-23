@@ -2,6 +2,9 @@
 import { state, on, select, findProject } from '../core/store.js';
 import { h, s, color } from './dom.js';
 
+// what needs you first, then who is busy
+export const needs = (p) => [p.counts.waiting && `${p.counts.waiting} WAITING`, p.counts.fault && `${p.counts.fault} FAULT${p.counts.fault > 1 ? 'S' : ''}`, `${p.working}/${p.sessions.length} WORKING`].filter(Boolean).join(' · ');
+
 export function createLabels(stage, host) {
   const svg = s('svg');
   const layer = h('div', { class: 'labels' }, svg);
@@ -30,12 +33,12 @@ export function createLabels(stage, host) {
       t.btn.style.display = t.path.style.display = t.dot.style.display = vis ? '' : 'none';
       if (!vis) continue;
       const p = findProject(a.name), kind = p?.kind || a.kind || 'idle';
-      const sig = `${kind}|${p?.working}|${p?.sessions.length}|${state.selection?.id}`;
+      const sig = `${kind}|${p?.working}|${p?.sessions.length}|${state.selection?.id}|${p && Object.values(p.counts)}`;
       if (sig !== t.sig) {
         t.sig = sig;
         for (const e of [t.btn, t.path, t.dot]) e.style.setProperty('--c', color(kind));
         t.title.textContent = a.name;
-        t.sub.textContent = p ? `${kind.toUpperCase()} · ${p.working}/${p.sessions.length} WORKING` : kind.toUpperCase();
+        t.sub.textContent = p ? needs(p) : kind.toUpperCase();
         t.pips.replaceChildren(...(p ? Object.entries(p.counts).flatMap(([k, n]) => Array.from({ length: Math.min(n, 8) }, () => h('i', { style: `--c:${color(k)}` }))) : []));
         t.btn.classList.toggle('sel', state.selection?.id === a.name);
       }

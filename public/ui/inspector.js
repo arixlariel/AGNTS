@@ -22,19 +22,23 @@ export function createInspector(anim, host) {
     el.classList.toggle('off', !x && !p);
     el.inert = !x && !p;
     const scroll = body.scrollTop;
+    const focused = body.contains(document.activeElement) ? document.activeElement.textContent : null;
     if (x) {
       kind = kindOf(x); ratio = ctxRatio(x);
       const fill = contextFill(x), g = x.git, mine = detail?.id === x.id ? detail : null;
       badge.textContent = `AGENT · ${kind.toUpperCase()}`;
-      const events = mine?.events?.length ? mine.events : x.events || [];
+      // the fetched history, plus whatever has happened since
+      const past = mine?.events || [], since = past.at(-1)?.t || 0;
+      const events = [...past, ...(x.events || []).filter((e) => e.t > since)];
       gauge.setAttribute('aria-label', fill ? `Context ${Math.round(ratio * 100)} percent` : 'Context size unknown');
       body.replaceChildren(h('h2', {}, x.title || x.id), gauge,
         kv([['STATUS', statusText(x)], ['PROJECT', x.project], ['TOOL', x.tool], ['TYPE', x.kind === 'thread' ? 'subagent' : x.kind], ['MODEL', x.model], ['BRANCH', x.branch || g?.branch],
           ['GIT', g ? `${g.dirty} changed · ${g.ahead} ahead · ${g.behind} behind` : null], ['STEPS', x.steps],
           ['CONTEXT', x.ctx ? `${fmtTokens(x.ctx.used)}${fill ? ` of ${fmtTokens(fill.at)} ${fill.compacts ? 'before compacting' : 'window'}` : ''}` : null],
           ['CACHE HIT', x.cache ? `${Math.round(x.cache.ratio * 100)}% of last input` : null],
+          ['COMPACTS AT', fill?.compacts ? 'from your settings or the harness default' : null],
           ['STARTED', x.firstActive ? `${fmtAgo(x.firstActive)} ago` : null], ['ACTIVE', `${fmtAgo(x.lastActive)} ago`]]),
-        h('div', { class: 'act' }, editorBtn(x.cwd), h('button', { class: 'chip', type: 'button', onclick: () => select({ type: 'project', id: x.project }) }, 'PROJECT ↗')),
+        h('div', { class: 'act' }, x.kind === 'local' || x.kind === 'api' ? null : editorBtn(x.cwd), h('button', { class: 'chip', type: 'button', onclick: () => select({ type: 'project', id: x.project }) }, 'PROJECT ↗')),
         mine?.files?.length ? h('div', { class: 'sect' }, 'FILES NAMED IN ITS ACTIVITY') : null,
         mine?.files?.length ? h('pre', {}, mine.files.join('\n')) : null,
         h('div', { class: 'sect' }, 'RECENT ACTIVITY'),
@@ -45,10 +49,11 @@ export function createInspector(anim, host) {
       gauge.setAttribute('aria-label', `${p.working} of ${p.sessions.length} working`);
       body.replaceChildren(h('h2', {}, p.name), gauge,
         kv([['PATH', p.cwd], ['BRANCH', p.git?.branch], ['CHANGED', p.git?.dirty], ['AHEAD', p.git?.ahead], ['BEHIND', p.git?.behind], ['AGENTS', p.sessions.length], ['LAST', `${fmtAgo(p.lastActive)} ago`]]),
-        h('div', { class: 'act' }, editorBtn(p.cwd)),
+        h('div', { class: 'act' }, p.cwd.startsWith('local:') ? null : editorBtn(p.cwd)),
         ...p.sessions.map((q) => h('button', { class: 'q', type: 'button', style: `--c:${color(kindOf(q))}`, onclick: () => select({ type: 'session', id: q.id }) }, h('i'), h('div', { style: 'min-width:0' }, h('span', { class: 't' }, q.title || q.id), h('span', { class: 's' }, `${q.tool} · ${statusText(q)}`)), h('div', { class: 'r' }, fmtTokens(q.ctx?.used)))));
     }
     body.scrollTop = scroll;
+    if (focused) [...el.querySelectorAll('button')].find((b) => b.textContent === focused)?.focus();
   }
   let lastSig = '';
   on('select', async (sel) => {
@@ -61,10 +66,12 @@ export function createInspector(anim, host) {
     }
   });
   on('change', () => {
-    if (!state.selection || el.contains(document.activeElement)) return;
+    if (!state.selection) return;
     const sig = JSON.stringify(state.selection.type === 'session' ? findSession(state.selection.id) : findProject(state.selection.id));
     if (sig !== lastSig) { lastSig = sig; render(); }
   });
+
+  on('tick', () => { if (state.selection) render(); });
 
   anim((dt, t) => {
     if (el.classList.contains('off')) return;

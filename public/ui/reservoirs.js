@@ -6,7 +6,7 @@ const N = 18;
 const hue = (p) => (p >= 85 ? '#ff2448' : p >= 65 ? '#ffc04d' : '#58e1ff');
 
 export function createReservoirs(anim) {
-  const canvas = h('canvas', { role: 'img', 'aria-label': 'Quota per harness', title: 'A dash means the harness does not report that limit' });
+  const canvas = h('canvas', { role: 'img', 'aria-label': 'Quota per harness', title: 'Tokens of the last 7 days and share of input read from cache. A dash means the harness does not report it' });
   const meta = h('b', {}, '5H USED % · WEEK MARK');
   const el = panel('reservoirs', 'RESERVOIRS', meta, canvas);
   const tanks = new Map();

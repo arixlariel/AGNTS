@@ -16,7 +16,7 @@ function holdButton(label, c, done) {
     if (p >= 1) { fired = true; reset(); done(); return; }
     raf = requestAnimationFrame(step);
   };
-  const start = () => { if (raf || fired) return; t0 = performance.now(); raf = requestAnimationFrame(step); };
+  const start = () => { if (raf || fired || btn.disabled) return; t0 = performance.now(); raf = requestAnimationFrame(step); };
   const end = () => { fired = false; reset(); };
   btn.addEventListener('pointerdown', start);
   ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach((e) => btn.addEventListener(e, end));
@@ -30,25 +30,45 @@ export function createChamber(anim) {
   const meta = h('b');
   const el = panel('chamber', 'APPROVAL CHAMBER', meta, body);
   const seal = h('canvas');
-  let shownKey = null;
+  let shownKey = null, index = 0;
 
   function render() {
-    const first = state.hitl[0];
-    el.classList.toggle('hot', !!first);
-    meta.textContent = first ? `${state.hitl.length} PENDING` : 'SEALED';
-    const key = first ? `${first.id}` : 'none';
+    const n = state.hitl.length, offline = state.mode === 'live' && !state.online;
+    index = n ? index % n : 0;
+    const req = state.hitl[index];
+    el.classList.toggle('hot', !!req);
+    meta.textContent = offline ? 'UNKNOWN' : n ? `${n} PENDING` : 'SEALED';
+    const key = `${req?.id}|${index}|${n}|${offline}`;
     if (key === shownKey) return; // never rebuild under a finger that is holding
     shownKey = key;
-    if (!first) { body.replaceChildren(h('div', { class: 'seal' }, seal, h('div', {}, 'CONTAINMENT NOMINAL', h('br'), 'no decision required'))); return; }
+    if (!req) {
+      body.replaceChildren(h('div', { class: 'seal' }, seal, h('div', {}, offline ? 'NO CONTACT WITH AGENT CANVAS' : 'CONTAINMENT NOMINAL', h('br'), offline ? 'start it to see requests' : 'no decision required')));
+      return;
+    }
+    const text = req.summary || '(the harness sent no details)';
+    const pre = h('pre', { tabindex: '0' }, text), more = h('div', { class: 'hint warn' });
+    const allow = holdButton('ALLOW', '#63f2a8', () => resolveHitl(req.id, 'allow'));
+    const deny = holdButton('DENY', '#ff2448', () => resolveHitl(req.id, 'deny'));
+    // nobody approves what they have not seen: ALLOW unlocks once the end of the request has been on screen
+    let seen = false;
+    const check = () => {
+      seen ||= pre.clientHeight > 0 && pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 2;
+      allow.disabled = offline || !seen;
+      more.textContent = seen ? '' : `SCROLL TO THE END TO ALLOW · ${text.split('\n').length} LINES`;
+    };
+    pre.addEventListener('scroll', check);
+    deny.disabled = offline;
     body.replaceChildren(h('div', { class: 'req' },
-      h('button', { class: 'who', type: 'button', onclick: () => select({ type: 'session', id: first.sessionId }) }, `${first.project} wants ${first.toolName || 'a tool'} ↗`),
-      // the whole request, verbatim: nobody should approve what they cannot read
-      h('pre', { tabindex: '0' }, first.summary || '(the harness sent no details)'),
-      first.missing ? h('div', { class: 'hint warn' }, `${first.missing} more characters not shown. Review it in Claude Code.`) : null,
-      h('div', { class: 'decide' },
-        holdButton('ALLOW', '#63f2a8', () => resolveHitl(first.id, 'allow')),
-        holdButton('DENY', '#ff2448', () => resolveHitl(first.id, 'deny'))),
-      h('div', { class: 'hint' }, 'PRESS AND HOLD TO DECIDE')));
+      h('button', { class: 'who', type: 'button', onclick: () => select({ type: 'session', id: req.sessionId }) }, `${req.project} wants ${req.toolName || 'a tool'} ↗`),
+      req.title ? h('div', { class: 'where' }, req.title) : null,
+      req.cwd ? h('div', { class: 'where' }, `in ${req.cwd}`) : null,
+      pre, more,
+      req.missing ? h('div', { class: 'hint warn' }, `${req.missing} more characters not shown. Review it in Claude Code.`) : null,
+      h('div', { class: 'decide' }, allow, deny),
+      h('div', { class: 'hint' }, offline ? 'NO CONTACT WITH AGENT CANVAS' : 'PRESS AND HOLD · UNANSWERED, CLAUDE CODE ASKS IN ITS OWN WINDOW'),
+      n > 1 ? h('button', { class: 'chip', type: 'button', onclick: () => { index++; render(); } }, `NEXT REQUEST (${index + 1} OF ${n})`) : null));
+    check();
+    requestAnimationFrame(check);
   }
   on('change', render);
   render();

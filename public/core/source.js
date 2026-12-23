@@ -18,6 +18,7 @@ export async function refresh() {
     if (!r.ok || data.offline) throw new Error(data.reason || 'offline');
     if (state.mode === 'live') ingest(data);
   } catch {
+    if (es?.readyState === 1) return; // the stream is fine: one failed request says nothing
     state.online = false;
     emit('change', state);
   }
@@ -54,7 +55,8 @@ export function setMode(mode) {
 async function post(url, body) {
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-monolith-ui': '1' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || j.reason || String(r.status));
+  // Agent Canvas words its errors in Spanish: say what happened from the status instead
+  if (!r.ok) throw new Error({ 403: 'that folder is not on the canvas', 404: 'the request is no longer pending', 502: 'Agent Canvas is not answering' }[r.status] || `error ${r.status}`);
   return j;
 }
 

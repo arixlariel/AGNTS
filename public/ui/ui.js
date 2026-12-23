@@ -1,5 +1,6 @@
 // HUD entry point. createUI(stage) builds every DOM section around #stage.
-import { state, on, select, pulse, toast, bySalience } from '../core/store.js';
+import { state, on, emit, select, pulse, toast, bySalience } from '../core/store.js';
+import { statusText } from '../core/status.js';
 import { setMode } from '../core/source.js';
 import { h, panel, color, kindOf, fit, fmtTokens, reduced } from './dom.js';
 import { createBasins } from './basins.js';
@@ -58,7 +59,7 @@ export function createUI(stage) {
   const soundBtn = h('button', { class: 'chip opt', type: 'button', 'aria-pressed': 'false', title: 'Sonification (S)', onclick: () => sound() }, 'SOUND');
   const cinema = () => cinemaBtn.setAttribute('aria-pressed', String(app.classList.toggle('cinema')));
   const sound = () => soundBtn.setAttribute('aria-pressed', String(toggleSound()));
-  const resetView = () => { select(null); stage.resetCamera?.(); };
+  const resetView = () => stage.resetCamera();
   const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
   const nextAlert = () => {
     const list = state.sessions.filter((x) => ['waiting', 'fault', 'context'].includes(kindOf(x))).sort(bySalience);
@@ -105,7 +106,9 @@ export function createUI(stage) {
     const sample = !demo && state.online && state.snapshot?.demo;
     srcText.textContent = demo ? 'DEMO' : !state.online ? 'OFFLINE' : sample ? 'SAMPLE DATA' : 'LIVE';
     srcPip.style.setProperty('--c', demo ? '#58e1ff' : !state.online ? '#ff2448' : sample ? '#ffc04d' : '#63f2a8');
-    const attention = count('fault') ? 'fault' : state.hitl.length || count('waiting') ? 'waiting' : null;
+    // the whole office only breathes for what happened today; older alerts stay in the counters and lists
+    const fresh = (k) => state.sessions.some((x) => kindOf(x) === k && Date.now() - (x.lastActive || 0) < 86_400_000);
+    const attention = state.hitl.length || fresh('waiting') ? 'waiting' : fresh('fault') ? 'fault' : null;
     alarm.classList.toggle('on', !!attention);
     if (attention) alarm.style.setProperty('--c', color(attention));
     document.title = `${state.hitl.length ? `(${state.hitl.length}) ` : ''}SYNAPSE // MONOLITH`;
@@ -114,8 +117,8 @@ export function createUI(stage) {
   on('mode', refreshTop);
   on('event', (e) => {
     energy = Math.min(1.5, energy + (e.type === 'activity' ? 0.35 : 1));
-    if (e.type !== 'activity' && e.kind === 'waiting') toast(`${e.session?.project} NEEDS YOUR DECISION`);
-    if (e.type !== 'activity' && e.kind === 'fault') toast(`FAULT IN ${e.session?.project}`);
+    if (e.type !== 'spawn' && e.type !== 'status') return;
+    if (e.kind === 'waiting' || e.kind === 'fault') toast(`${e.session.project} · ${statusText(e.session)}`);
   });
   refreshTop();
 
@@ -148,18 +151,17 @@ export function createUI(stage) {
   }, { passive: true });
 
   // --- frame loop: DOM canvases on their own rAF, labels in step with the 3D frame
-  let last = performance.now(), t = 0, slow = 0;
+  let last = performance.now(), t = 0;
   function loop(now) {
     requestAnimationFrame(loop);
-    const dt = Math.min(0.05, (now - last) / 1000);
-    if (reduced && (slow += now - last) < 250) { last = now; return; }
-    slow = 0; last = now; t += dt;
+    // with reduced motion the panels repaint four times a second, at the true elapsed time
+    if (reduced && now - last < 250) return;
+    const dt = Math.min(reduced ? 0.3 : 0.05, (now - last) / 1000);
+    last = now; t += dt;
     for (const paint of painters) paint(dt, t);
   }
   requestAnimationFrame(loop);
-  if (stage.onFrame) stage.onFrame((dt) => labels(dt));
-  else (function l() { labels(0.016); requestAnimationFrame(l); })();
-
-  // Safety net: start the data source if the host page did not.
-  setTimeout(() => { if (!state.snapshot) setMode(state.mode); }, 700);
+  stage.onFrame((dt) => labels(dt));
+  // ages ("12s", "3m") move on even when nothing else does
+  setInterval(() => emit('tick'), 15_000);
 }

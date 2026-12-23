@@ -85,6 +85,7 @@ export class Ferro {
     this.mesh.receiveShadow = true;
   }
 
+  still = 0;
   setKind(kind) { this.kind = PRESET[kind] ? kind : 'idle'; }
   kick(amount = 1) { this.boost = Math.min(1.4, this.boost + amount); }
 
@@ -226,6 +227,10 @@ export class Ferro {
       this.#stepWaves();
       this.#stepWaves();
     }
+    // a calm mirror barely changes: redraw it 15 times a second instead of every frame
+    this.still += dt;
+    if (this.kind === 'idle' && this.boost < 0.05 && this.magnet.k < 0.02 && this.still < 1 / 15) return;
+    this.still = 0;
     this.#bake();
     this.#upload();
   }

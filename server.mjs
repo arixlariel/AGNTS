@@ -100,7 +100,6 @@ async function handle(req, res) {
   if (POSTS.has(pathname)) return req.method === 'POST' ? forward(req, res, pathname) : sendJson(res, 405, { error: 'method not allowed' });
   if (req.method !== 'GET') return sendJson(res, 405, { error: 'method not allowed' });
   if (pathname === '/events') return stream(req, res);
-  if (pathname === '/api/health') return sendJson(res, 200, { ok: true });
   if (pathname === '/api/state') return forward(req, res, pathname);
   if (pathname === '/api/session') return forward(req, res, `/api/session?id=${encodeURIComponent(url.searchParams.get('id') || '')}`);
   if (pathname === '/favicon.ico') { res.writeHead(204, HEADERS); return res.end(); }
