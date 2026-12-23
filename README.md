@@ -1,6 +1,6 @@
 # Oficina ferrofluida
 
-Tus agentes como ferrofluido en 3D. Cada proyecto es un recipiente electromagnético, cada conversación una gota de metal líquido sobre él. Es otra vista de Agent Canvas: los datos y las decisiones de estado son suyos, aquí no se lee ningún registro.
+Tus agentes como ferrofluido en 3D. Cada proyecto es un estanque, cada conversación una esfera de metal líquido que flota encima. Es otra vista de Agent Canvas: los datos y las decisiones de estado son suyos, aquí no se lee ningún registro.
 
 ```bash
 npm install
@@ -41,7 +41,7 @@ Del `/api/state` y `/api/session` de Agent Canvas, sin recalcular estados ni umb
 - Claude Code solo informa del límite de 5 horas cuando se agota; Antigravity, igual. Codex da el porcentaje de su último uso.
 - «Espera tu respuesta» y las tareas (tests, compilación, publicación) los deduce Agent Canvas del último mensaje y del programa ejecutado.
 - «Files named in its activity» son nombres que aparecen en comandos y herramientas: puede colarse algo que no es un archivo.
-- El temblor de las gotas, el goteo y las salpicaduras son animación, no medidas.
+- El temblor de las esferas, el goteo y las salpicaduras son animación, no medidas.
 
 ## Privacidad y seguridad
 
