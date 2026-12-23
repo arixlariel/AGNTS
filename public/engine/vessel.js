@@ -28,26 +28,6 @@ export class Vessel {
     this.ferro.mesh.position.y = this.surfaceY;
     this.group.add(this.ferro.mesh);
 
-    // fault: crimson obsidian breaks up through the liquid
-    const glass = new THREE.MeshPhysicalNodeMaterial({ color: '#30333a', emissive: '#050506', metalness: 0.7, roughness: 0.04, clearcoat: 1, envMapIntensity: 2, flatShading: true });
-    const count = 46;
-    this.shards = new THREE.InstancedMesh(new THREE.ConeGeometry(0.11, 0.5, 5), glass, count);
-    this.shards.castShadow = true;
-    const o = new THREE.Object3D();
-    for (let i = 0; i < count; i++) {
-      const a = i * 2.399, d = R * 0.84 * Math.sqrt((i + 0.6) / count);
-      const size = (0.55 + ((i * 11) % 7) * 0.17) * (1.25 - d * 0.55);
-      o.position.set(Math.sin(a) * d, 0.17 * size, Math.cos(a) * d);
-      o.rotation.set(Math.cos(a) * 0.55 * d, a * 3, -Math.sin(a) * 0.55 * d); // the outer ones lean out
-      o.scale.set(size, size * (0.8 + ((i * 5) % 4) * 0.18), size);
-      o.updateMatrix();
-      this.shards.setMatrixAt(i, o.matrix);
-    }
-    this.shards.position.y = this.surfaceY - 0.04;
-    this.shards.scale.y = 0.001;
-    this.shards.visible = false;
-    this.group.add(this.shards);
-
     this.hit = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.1, R * 1.1, 0.4, 32), new THREE.MeshBasicNodeMaterial());
     this.hit.visible = false;
     this.group.add(this.hit);
@@ -59,9 +39,6 @@ export class Vessel {
   }
 
   update(dt, t) {
-    const grown = this.shards.scale.y + ((this.kind === 'fault' || this.kind === 'quota' ? 1 : 0) - this.shards.scale.y) * (1 - Math.exp(-2.2 * dt));
-    this.shards.scale.y = Math.max(0.001, grown);
-    this.shards.visible = grown > 0.02;
     this.ferro.update(dt, t);
   }
 }

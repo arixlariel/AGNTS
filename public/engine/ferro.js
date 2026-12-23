@@ -5,6 +5,7 @@ import { KIND_COLOR } from '../core/status.js';
 const SPACING = 0.235; // peak spacing in unit-disk coordinates (the capillary wavelength)
 const PEAK_R = 0.245; // support radius of a single peak
 const WAVE_N = 72;
+const LEAN = 0.34;
 
 // Per status: field strength, spike height, swirl, jitter, ripple rings, and what the liquid is made of.
 const shape = (field, height, swirl, jitter, rings, tint, rough = 0.08) => ({ field, height, swirl, jitter, rings, tint, rough });
@@ -16,8 +17,9 @@ const PRESET = {
   ship: busy(KIND_COLOR.ship),
   context: shape(0.55, 0.74, 0.08, 0.0, 0, KIND_COLOR.context, 0.1),
   waiting: shape(0.5, 0.34, 0.0, 0.0, 0.4, KIND_COLOR.waiting),
-  quota: shape(0.55, 0.3, -0.5, 0.6, 0, KIND_COLOR.quota, 0.1),
-  fault: shape(0.55, 0.3, -0.5, 0.6, 0, KIND_COLOR.fault, 0.1),
+  // tall and restless: the same liquid as the others, trembling
+  quota: shape(0.95, 0.84, 0.06, 0.2, 0, KIND_COLOR.quota, 0.06),
+  fault: shape(0.95, 0.84, -0.1, 0.28, 0, KIND_COLOR.fault, 0.07),
 };
 const NUMBERS = ['field', 'height', 'swirl', 'jitter', 'rings', 'rough'];
 
@@ -149,7 +151,7 @@ export class Ferro {
       const fall = Math.max(0, 1 - (r / reach) ** 2);
       let target = field < 0.02 ? 0 : Math.pow(fall, 0.95) * Math.min(1, field * 1.15);
       target *= 1 + 0.09 * Math.sin(t * (this.kind === 'waiting' ? 1.1 : 2.6) + a.seed + r * 7);
-      if (q.jitter > 0.1) target *= 0.65 + 0.7 * Math.abs(Math.sin(t * 5.3 + a.seed * 9));
+      if (q.jitter > 0.1) target *= 0.88 + 0.24 * Math.abs(Math.sin(t * 5.3 + a.seed * 9));
       target = target * q.height + near * 0.52;
       // underdamped growth: peaks overshoot like the real instability
       a.va = (a.va + (target - a.a) * 70 * dt) * Math.exp(-7.5 * dt);
@@ -197,19 +199,29 @@ export class Ferro {
     }
   }
 
+  // Spikes follow the field lines, which fan out from the magnet under the middle: the higher a point of the surface
+  // and the farther from the centre, the more it leans outwards.
   #upload() {
-    const n = this.n, h = this.h, g = this.mesh.geometry, R = this.radius;
+    const n = this.n, h = this.h, g = this.mesh.geometry, R = this.radius, grid = this.grid;
     const pos = g.attributes.position.array, nor = g.attributes.normal.array;
-    const inv = (n - 1) / 4; // 1 / (2 * cell); heights and xz share the radius scale
+    for (let k = 0; k < n * n; k++) {
+      const v = h[k], x = grid[k * 2], z = grid[k * 2 + 1];
+      const lean = this.edge[k] ? 0 : LEAN * v * v * Math.max(0, 1 - (x * x + z * z) * 0.6);
+      pos[k * 3] = x * (1 + lean) * R;
+      pos[k * 3 + 1] = v * R;
+      pos[k * 3 + 2] = z * (1 + lean) * R;
+    }
+    // normals from the displaced surface itself, so reflections stay true where it leans
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
-        const k = j * n + i;
-        const v = h[k];
-        pos[k * 3 + 1] = v * R;
-        const dx = (h[i < n - 1 ? k + 1 : k] - h[i > 0 ? k - 1 : k]) * inv;
-        const dz = (h[j < n - 1 ? k + n : k] - h[j > 0 ? k - n : k]) * inv;
-        const l = 1 / Math.sqrt(dx * dx + dz * dz + 1);
-        nor[k * 3] = -dx * l; nor[k * 3 + 1] = l; nor[k * 3 + 2] = -dz * l;
+        const k = j * n + i, w = (i > 0 ? k - 1 : k) * 3, e = (i < n - 1 ? k + 1 : k) * 3;
+        const s = (j > 0 ? k - n : k) * 3, f = (j < n - 1 ? k + n : k) * 3;
+        const ax = pos[e] - pos[w], ay = pos[e + 1] - pos[w + 1], az = pos[e + 2] - pos[w + 2];
+        const bx = pos[f] - pos[s], by = pos[f + 1] - pos[s + 1], bz = pos[f + 2] - pos[s + 2];
+        const nx = by * az - bz * ay, ny = bz * ax - bx * az, nz = bx * ay - by * ax;
+        const l = Math.sqrt(nx * nx + ny * ny + nz * nz); // not hypot: this runs for every vertex, every frame
+        if (l > 1e-12) { nor[k * 3] = nx / l; nor[k * 3 + 1] = ny / l; nor[k * 3 + 2] = nz / l; }
+        else { nor[k * 3] = 0; nor[k * 3 + 1] = 1; nor[k * 3 + 2] = 0; }
       }
     }
     g.attributes.position.needsUpdate = true;

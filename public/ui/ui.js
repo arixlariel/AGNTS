@@ -1,6 +1,6 @@
 // HUD entry point. createUI(stage) builds every DOM section around #stage.
 import { t as tr } from '../core/i18n.js';
-import { state, on, emit, select, pulse, toast, bySalience, ALERT_KINDS } from '../core/store.js';
+import { state, on, emit, select, pulse, toast, bySalience, recall, keep, ALERT_KINDS } from '../core/store.js';
 import { statusText } from '../core/status.js';
 import { h, color, kindOf, fmtTokens, reduced, MOD_K } from './dom.js';
 import { createQueue } from './queue.js';
@@ -62,6 +62,7 @@ export function createUI(stage) {
     stage.setWide(true);
     app.classList.toggle('cinema', on);
     logo.setAttribute('aria-pressed', String(on));
+    keep('cinema', on);
     if (!on) narrowing = setTimeout(() => stage.setWide(false), reduced ? 0 : 700);
   };
   const resetView = () => { stage.resetCamera(); map.fitAll(); };
@@ -178,6 +179,12 @@ export function createUI(stage) {
     for (const paint of painters) paint(dt, t);
   }
   requestAnimationFrame(loop);
+  // back as it was left, without playing the move again
+  if (recall('cinema') === true) {
+    app.classList.add('still');
+    cinema(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => app.classList.remove('still')));
+  }
   stage.onFrame((dt) => { labels(dt); compass.firstChild.style.rotate = `${(-stage.azimuth * 180) / Math.PI}deg`; });
   // ages ("12s", "3m") move on even when nothing else does
   setInterval(() => emit('tick'), 15_000);

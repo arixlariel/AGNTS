@@ -12,8 +12,13 @@ const left = (at, now = Date.now()) => {
   return !(min > 0) ? '' : min < 60 ? `${min}m` : hours < 48 ? `${hours}h${min % 60 ? ` ${min % 60}m` : ''}` : `${Math.round(hours / 24)}d`;
 };
 
+const percent = (q) => Math.max(0, Math.min(100, Math.round(q.pct)));
+/** A tool's real usage quotas in words, one per window it reports. */
+export const quotaLines = (x) => [[x?.quota5h, '5 h'], [x?.quotaWeek, t('Week', 'Semana')]].filter(([q]) => q)
+  .map(([q, label]) => `${label} ${percent(q)}%${left(q.resetsAt) ? ` · ${t('Resets in', 'Vuelve en')} ${left(q.resetsAt)}` : ''}`);
+
 function limit(label, q) {
-  const pct = Math.max(0, Math.min(100, Math.round(q.pct)));
+  const pct = percent(q);
   const reset = left(q.resetsAt);
   const bar = h('u');
   bar.style.width = `${pct}%`;

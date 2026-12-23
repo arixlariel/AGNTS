@@ -86,6 +86,8 @@ try {
   const sheet = await page.locator('.inspector').innerText();
   check('inspector shows backend detail', sheet.includes('detail line') && sheet.includes('app.js'));
   await shot(page, 'inspector');
+  check('card buttons: project, editor, path', (await page.locator('.inspector .act button').allInnerTexts()).join() === 'PROYECTO,EDITOR,RUTA');
+  check('the card says log and drops start and the context limit row', /ARCHIVOS EN REGISTRO[\s\S]*REGISTRO DE /.test(sheet) && !/INICIO|LÍMITE|ACTIVIDAD RECIENTE/.test(sheet));
   await store('s.select(null)');
   // the search: alerts, projects and agents; what they did; a project narrows it; no commands
   const palette = page.locator('.palette'), results = () => palette.locator('.results').innerText();
@@ -158,6 +160,14 @@ try {
   await room.page.locator('.logo').click(); await room.page.waitForTimeout(1200);
   check('the logo enters cinema', (await size()).width === 1600 && (await room.page.locator('.stage').boundingBox()).width > 1500);
   await shot(room.page, 'cinema');
+  await room.page.locator('.dial').first().focus();
+  await room.page.keyboard.press('ArrowUp');
+  await room.page.evaluate(() => document.activeElement.blur());
+  await room.page.reload();
+  await room.page.waitForFunction(() => window.__stage && document.querySelector('.dial strong') && document.querySelector('.stat strong')?.textContent !== '0');
+  const kept = await room.page.evaluate(() => [document.getElementById('app').classList.contains('cinema'), document.querySelector('.dial strong').textContent, document.getElementById('app').className]);
+  check('cinema and the field dials survive a reload', kept[0] && kept[1] === '1.05', kept.join(' '));
+  await room.page.waitForTimeout(1500);
   await room.page.keyboard.press('f'); await room.page.waitForTimeout(600);
   check('F is not a shortcut', (await size()).width === 1600);
   await room.page.locator('.logo').click(); await room.page.waitForTimeout(1500);

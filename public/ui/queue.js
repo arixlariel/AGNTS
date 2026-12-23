@@ -45,7 +45,7 @@ export function createQueue() {
       r.btn.classList.toggle('sel', state.selection?.type === 'session' && state.selection.id === x.id);
       r.t.textContent = x.title || x.id;
       r.sub.textContent = `${x.project || '—'} · ${toolName(x.tool) || t('agent', 'agente')} · ${statusText(x)}`;
-      r.age.textContent = `${fmtAgo(x.lastActive)} · ctx ${fmtTokens(x.ctx?.used)}`;
+      r.age.textContent = `${fmtAgo(x.lastActive)} · ${fmtTokens(x.ctx?.used)}`;
       r.btn.title = `${x.title || x.id}\n${t('Last activity', 'Última actividad')}: ${fmtAgo(x.lastActive)}\n${t('Context in use now', 'Contexto ocupado ahora')}: ${fmtTokens(x.ctx?.used)}${x.ctx?.max ? ` ${t('of', 'de')} ${fmtTokens(x.ctx.max)}` : ''}`;
       r.used.style.width = `${ctxRatio(x) * 100}%`;
       if (ul.children[i] !== r.li) ul.insertBefore(r.li, ul.children[i] || null);

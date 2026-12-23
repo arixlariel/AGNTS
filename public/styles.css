@@ -15,6 +15,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
   grid-template:"top top top" var(--top) "left stage right" 1fr / var(--left) 1fr var(--right);
   background:var(--bg);transition:grid-template-columns .6s cubic-bezier(.7,0,.2,1)}
 .shell.cinema{grid-template-columns:0 1fr 0}
+.shell.still,.shell.still *{transition:none!important}
 .shell.cinema .rail{opacity:0;pointer-events:none}
 @media (min-width:861px){.rail.left{width:var(--left);justify-self:end}.rail.right{width:var(--right);justify-self:start}}
 

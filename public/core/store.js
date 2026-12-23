@@ -4,6 +4,17 @@ export { ALERT_KINDS, KINDS, KIND_COLOR, sessionKind };
 export const bySalience = (a, b) => (KINDS.indexOf(sessionKind(a)) - KINDS.indexOf(sessionKind(b))) || ((b.lastActive || 0) - (a.lastActive || 0));
 
 const listeners = new Map();
+/** What this browser remembers between visits: the field dials and cinema mode. */
+export function recall(key) {
+  try { return JSON.parse(localStorage.getItem(`ferrofluid.${key}`)); } catch { return null; }
+}
+export function keep(key, value) {
+  try { localStorage.setItem(`ferrofluid.${key}`, JSON.stringify(value)); } catch { /* not allowed: forgotten on reload */ }
+}
+function storedKnobs() {
+  const saved = Object.entries(recall('knobs') || {});
+  return Object.fromEntries(saved.filter(([k, v]) => ['flux', 'tension', 'dispersion'].includes(k) && Number.isFinite(v) && v >= 0 && v <= 2));
+}
 export const state = {
   mode: new URLSearchParams(location.search).get('demo') === '1' ? 'demo' : 'live',
   online: false,
@@ -12,7 +23,7 @@ export const state = {
   harnesses: [],
   projects: [], // ranked, see buildProjects()
   selection: null, // {type:'project'|'session', id}
-  knobs: { flux: 1, tension: 1, dispersion: 1 },
+  knobs: { flux: 1, tension: 1, dispersion: 1, ...storedKnobs() },
 };
 
 export function on(type, fn) {
@@ -95,6 +106,7 @@ export function select(selection) {
 }
 export function setKnob(name, value) {
   state.knobs[name] = value;
+  keep('knobs', state.knobs);
   emit('knob', { name, value });
 }
 export function pulse(project = null) { emit('pulse', { project }); }

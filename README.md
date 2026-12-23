@@ -38,7 +38,7 @@ Los tres primeros te necesitan y son los únicos que avisan.
 |---|---|
 | Estanque liso | Nadie trabaja en el proyecto |
 | Púas de ferrofluido | Alguien trabaja (o su contexto es grande) |
-| Cristales de obsidiana | Error, bucle, coincidencia en carpeta o límite de uso |
+| Pinchos altos que tiemblan | Error, bucle, coincidencia en carpeta o límite de uso |
 | Esfera con retícula roja | Ese agente espera tu permiso o tu respuesta |
 | Esfera irisada | El contexto más grande de los que pasan del umbral |
 | Una esfera se vacía sobre su estanque y vuelve más pequeña | El contexto se ha compactado |
