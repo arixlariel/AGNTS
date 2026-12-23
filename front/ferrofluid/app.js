@@ -1,5 +1,4 @@
 import { LANG, t } from './core/i18n.js';
-import { createStage } from './engine/stage.js';
 import { setMode } from './core/source.js';
 import { state } from './core/store.js';
 
@@ -18,7 +17,13 @@ const newer = async () => {
 newer();
 setInterval(newer, 4000);
 try {
-  const stage = await createStage(canvas);
+  // path traced with WebGPU; where there is none (or with ?gl=1) the raster room takes its place
+  let stage = null;
+  if (!new URLSearchParams(location.search).has('gl')) {
+    try { stage = await (await import('./engine/rt/stage.js')).createStage(canvas); }
+    catch (e) { console.warn('Sin trazado de rayos:', e.message); }
+  }
+  stage ||= await (await import('./engine/stage.js')).createStage(canvas);
   window.__stage = stage;
   try {
     const { createUI } = await import('./ui/ui.js');
