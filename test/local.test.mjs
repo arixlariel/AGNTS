@@ -105,6 +105,12 @@ test('git: lee el estado, también sin rama y en carpetas con espacios', async (
   for (let i = 0; i < 100 && !out[repo]; i++) { out = poll([repo, plain, repo, 'local:ias', '']); await new Promise((r) => setTimeout(r, 30)); }
   assert.deepEqual([out[repo].branch, out[repo].untracked, Object.keys(out)], ['main', 1, [repo]]);
   assert.ok(!fs.existsSync(trap));
+
+  const many = Array.from({ length: 9 }, (_, i) => project(`rama-${i}`)), once = createGitMonitor();
+  for (const d of many) spawnSync('git', ['init', '-b', 'main'], { cwd: d });
+  once(many);
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.equal(Object.keys(once(many)).length, many.length, 'con una sola consulta se miran todas');
 });
 
 test('ajustes y disposición: solo lo que se entiende, sin perder las posiciones guardadas', () => {
