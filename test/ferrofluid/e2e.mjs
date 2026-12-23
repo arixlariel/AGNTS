@@ -74,7 +74,9 @@ try {
   check('dragging the constellation selects nothing', !(await store('s.state.selection')));
   check('the Canvas map is read and never written', canvas.calls.some((c) => c.url === '/api/layout') && !canvas.calls.some((c) => c.method !== 'GET'));
   check('agent list says how many are left out', /\+\d+ MÁS/.test(text));
-  check('four pools at most', (await page.evaluate(() => window.__stage.anchors().length)) <= 4);
+  const onTable = await page.evaluate(`import('/core/store.js').then((s) => ({ projects: s.state.projects.length, traced: !!window.__stage.tracer, pools: window.__stats.pools, names: window.__stage.anchors().length }))`);
+  check('the table holds a pool per project', onTable.traced ? onTable.pools === Math.min(36, onTable.projects) : onTable.names <= 4, JSON.stringify(onTable));
+  check('only a few pools are named at once', onTable.names <= 6, JSON.stringify(onTable));
   check('a waiting agent wears the reticle', (await page.locator('.labels .sight').count()) >= 1);
   await shot(page, 'live');
   const off = await page.evaluate(`import('/core/store.js').then((s) => s.state.projects.map((p) => p.name).find((n) => !window.__stage.anchors().some((a) => a.name === n)))`);
@@ -181,10 +183,12 @@ try {
   await shot(room.page, 'over-the-top');
   // wherever it is taken, at the farthest zoom, the camera stays in the room and never under the table top
   const outside = await room.page.evaluate(async () => {
-    const { reach, ROOM } = await import('/engine/studio.js');
+    const { ROOM } = await import('/engine/studio.js');
+    // the traced room grows with its table; the WebGL fallback has the fixed one
+    const room = window.__stage.room?.() || ROOM;
     const stage = window.__stage, canvas = document.querySelector('#gl-canvas'), bad = [];
     const upright = () => stage.up()[1] > -0.05;
-    const inside = ([x, y, z]) => y > 0.2 && y < ROOM.ceiling - 0.4 && ROOM.walls.every((w) => (x - w.ax) * w.nx + (z - w.az) * w.nz > 0.4);
+    const inside = ([x, y, z]) => y > 0.2 && y < room.ceiling - 0.4 && room.walls.every((w) => (x - w.ax) * w.nx + (z - w.az) * w.nz > 0.4);
     for (let i = 0; i < 40; i++) canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 500, cancelable: true }));
     for (const el of [-9, 0.5, 0.7, 0.7, 0.9, -9]) {
       stage.turn(0, el);

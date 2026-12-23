@@ -62,9 +62,11 @@ Los tres primeros te necesitan y son los únicos que avisan.
 
 ## Agent Ferrofluid
 
-Cada proyecto es un estanque y cada agente una esfera. Estanque liso: nadie trabaja. Púas: alguien trabaja o su contexto es grande. Pinchos altos que tiemblan: error, bucle, coincidencia en carpeta o límite de uso. Retícula roja: te espera. Hay cuatro estanques y hasta nueve esferas, para lo más urgente y reciente; las listas lo tienen todo.
+Cada proyecto es un estanque y cada agente una esfera. Estanque liso: nadie trabaja. Púas: alguien trabaja o su contexto es grande. Pinchos altos que tiemblan: error, bucle, coincidencia en carpeta o límite de uso. Retícula roja: te espera. La mesa tiene un estanque por proyecto, hasta 36: crece, la sala crece con ella, la cámara se aleja hasta que cabe todo y cada proyecto conserva su sitio. Sobre cada estanque flotan hasta seis esferas; las listas lo tienen todo.
 
 Clic selecciona, arrastrar o WASD gira, la rueda acerca, `⌘K`/`Ctrl+K` o `/` busca, `N` salta a la siguiente alerta, espacio lanza un pulso, `R` recoloca y clic en el logo entra en modo cine. En la constelación se arrastra, se usa la rueda y las flechas. `?lang=en` pone la interfaz en inglés, `?demo=1` usa un simulador y `?gl=1` fuerza WebGL2.
+
+Donde hay WebGPU, la escena se calcula en vivo trazando rayos (`front/ferrofluid/engine/rt/`), sin modelos ni imágenes. La resolución solo baja si no se llega a 30 FPS. Sin WebGPU, o con `?gl=1`, se ve la sala anterior en WebGL2, con cuatro estanques.
 
 ## Agent Origami
 
