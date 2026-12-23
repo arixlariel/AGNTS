@@ -12,29 +12,30 @@ import { garden } from './garden.js';
 import { solar } from './solar.js';
 import { FLOWER_POOL } from './flora.js';
 import {
-  STAIN_HALF_FACTOR, assignClusterStyles, compactClusters, computeBounds, computeLabelAnchor, placeNewCluster, resolveLabelCollisions, resolveOverlaps,
+  RESTING, STAIN_HALF_FACTOR, assignClusterStyles, compactClusters, computeBounds, computeLabelAnchor, isResting, placeNewCluster, resolveLabelCollisions, resolveOverlaps,
 } from './cluster-layout.js';
 import { solveClusterItems } from './item-layout.js';
 import { TAU, clamp, hash01, hashStr, lerp, mkCanvas, rngf, sstep, wc } from './math-art.js';
-import { PAPER, PULSE, STATUS_COLOR, URGENT_COLORS } from './palette.js';
+import { ALERT_COLORS, PAPER, PULSE, STATUS_COLOR } from './palette.js';
 
-const KINDS = [ink, reef, garden, solar]; // en el orden en que rotan
+const KINDS = [ink, reef, garden, solar]; // los tres que se reparten, en orden, y el de los proyectos en reposo
 const LEVEL = { agent: 0, thread: 1, api: 2, local: 3 }, SIZE = [150, 96, 58, 58];
 const LONE_R = 440, MIN_R = 480;          // radio mínimo de una conversación suelta y de un proyecto
+const TURN_DUR = 1.6;                     // y lo que tarda un proyecto en dormirse o despertar
 const BOB_DUR = 2.6;                      // lo que tarda en aquietarse un agente que cambia de color
 const FONT = 'italic 600 100px "Iowan Old Style","Palatino Linotype",Georgia,serif';
 const byId = (a, b) => (a.id < b.id ? -1 : 1);
 
 /**
  * onLabels(rótulos, estado): los agentes que llevan nombre ahora mismo · onPick(id, x, y, proyecto): clic en un agente, en un nombre o en nada
- * onLook(clave): el proyecto que se está mirando de cerca, o null · onNotice(id): clic en un aviso del borde · phraseOf(sesión): qué le pasa · covers(): rectángulos de la pantalla que tapan botones y avisos
+ * onNotice(id): clic en un aviso del borde · phraseOf(sesión): qué le pasa · covers(): rectángulos de la pantalla que tapan botones y avisos
  */
-export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phraseOf, covers, maxDpr = 1.5 }) {
+export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, covers, maxDpr = 1.5 }) {
   const main = canvas.getContext('2d');
   const S = new Map(), C = new Map();     // agentes por id y proyectos por clave
-  const store = createStore(), sprites = createSprites(), forced = new Map(); // forced: colores puestos desde el taller
-  let W = 0, H = 0, DPR = 1, T = 0, pinned = null, sessions = [], selected = null, hover = null, hoverLabel = null, hoverNotice = null;
-  const kindOf = (c) => (c.loose ? c.style : pinned ?? c.style), styleOf = (c) => KINDS[kindOf(c)];
+  const store = createStore(), sprites = createSprites();
+  let W = 0, H = 0, DPR = 1, T = 0, sessions = [], selected = null, hover = null, hoverLabel = null, hoverNotice = null;
+  const kindOf = (c) => (c.resting ? RESTING : c.style), styleOf = (c) => KINDS[kindOf(c)];
 
   /* ───── de las sesiones a la escena ───── */
 
@@ -51,6 +52,9 @@ export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phrase
       c.name = name.length > 40 ? `${name.slice(0, 39)}…` : name;
       c.firstSeen = Math.min(c.firstSeen, ...mine.map((s) => s.firstActive || s.lastActive || Date.now()));
       c.items = mine.sort(byId).map((s) => update(s, c));
+      const resting = isResting(mine);
+      if (c.resting !== undefined && c.resting !== resting) turn(c);
+      c.resting = resting;
     }
     assignClusterStyles(C.values(), store.all);
     for (const e of S.values()) e.parent = e.s.parentId !== e.id && S.get(e.s.parentId) || null;
@@ -66,6 +70,22 @@ export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phrase
     c.breath = { speed: 0.38 + h * 0.28, depth: 0.009 + ((h * 7.3) % 1) * 0.008, phase: h * TAU };
     shape(c);
     return c;
+  }
+  // Al dormirse o despertar cambia de estilo: lo que se veía, con su borde entero, se queda encima y se disuelve cuando lo nuevo ya está pintado
+  function turn(c) {
+    const size = c.R * 3.16 * breathOf(c), left = (c.x - size / 2) * cam.z + cam.x, top = (c.y - size / 2) * cam.z + cam.y;
+    const x0 = Math.max(0, Math.floor(left * DPR)), y0 = Math.max(0, Math.floor(top * DPR));
+    const w = Math.min(canvas.width, Math.ceil((left + size * cam.z) * DPR)) - x0, h = Math.min(canvas.height, Math.ceil((top + size * cam.z) * DPR)) - y0;
+    if (w > 0 && h > 0 && painted && !document.hidden) {
+      const cv = mkCanvas(w, h), x = cv.getContext('2d'), sc = cam.z * DPR;
+      x.drawImage(canvas, -x0, -y0);
+      x.globalCompositeOperation = 'destination-in'; x.imageSmoothingQuality = 'high';
+      x.drawImage(mask(c, CLIP), left * DPR - x0, top * DPR - y0, size * sc, size * sc);
+      const at = (px, o) => px / DPR / cam.z - o / cam.z; // de píxel a lienzo
+      c.past = { cv, x: (at(x0, cam.x) - c.x) / c.R, y: (at(y0, cam.y) - c.y) / c.R, w: w / sc / c.R, h: h / sc / c.R, asked: T, t0: null };
+    } else c.past = null;
+    c.stainA = 0; c.stainReady = false;
+    for (const e of c.items) { e.x = undefined; e.hit = null; e.vis = 0; e.ready = false; }
   }
   // Uno o dos lóbulos según con cuántas herramientas nació el proyecto. Se guarda: la mancha no cambia de forma porque entre o salga una
   function lobesOf(key, mine) {
@@ -85,7 +105,7 @@ export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phrase
     e.g = clamp(0.3 + (s.steps || 0) / 260, 0.3, 1);                      // cuánto ha crecido
     e.bloom = clamp(0.15 + (s.events?.length || 0) / 14 * 0.85, 0.15, 1); // y cuánto se abre
     // el color dura lo que dura su causa: al resolverse vuelve a verde
-    const cn = forced.get(s.id) || STATUS_COLOR[s.status] || (e.working ? 'indigo' : 'salvia');
+    const cn = STATUS_COLOR[s.status] || (e.working ? 'indigo' : 'salvia');
     if (!e.cn) { e.cn = e.was = cn; e.mix = 1; }
     else if (cn !== e.cn) { e.was = e.cn; e.cn = cn; e.mix = 0; e.drop = 0; if (PULSE.has(cn)) addWave(c, cn, e); }
     return e;
@@ -314,7 +334,7 @@ export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phrase
   let covered = [], coveredAt = -1, quiet = false;
   // De cada proyecto que te espera, su agente más urgente; salvo que ya se vea alguno
   function stepNotices(dt) {
-    const { seen: [right, bottom] } = camera.free(), rank = (e) => URGENT_COLORS.indexOf(e.cn), wants = [];
+    const { seen: [right, bottom] } = camera.free(), rank = (e) => ALERT_COLORS.indexOf(e.cn), wants = [];
     const at = (e) => { const [x, y] = hit(e); return [x * cam.z + cam.x, y * cam.z + cam.y]; };
     if (!quiet) for (const c of C.values()) {
       const them = c.items.filter((e) => e.x !== undefined && rank(e) >= 0), rim = edges.has(c.key) ? 26 : 4; // el aviso no se quita hasta que se ve con holgura
@@ -324,7 +344,7 @@ export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phrase
     }
     if (wants.length && (coveredAt < 0 || T - coveredAt > 0.4)) { covered = covers(); coveredAt = T; }
     const names = labels.map((l) => [(l.lx - l.titleW / 2) * cam.z + cam.x, (l.ly - l.fs / 2) * cam.z + cam.y, (l.lx + l.titleW / 2) * cam.z + cam.x, (l.ly + l.fs / 2) * cam.z + cam.y]);
-    const order = (n) => URGENT_COLORS.indexOf(n.cn);
+    const order = (n) => ALERT_COLORS.indexOf(n.cn);
     edges.step(dt, wants.sort((a, b) => order(a) - order(b) || (a.key < b.key ? -1 : 1)), [EDGE, EDGE, right - EDGE, bottom - EDGE], [...covered, ...names]);
   }
   function drawNotices() {
@@ -375,30 +395,18 @@ export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phrase
     for (const c of seen) drawWaves(c);
     drawNotices();
     drawGrain(seen.length ? 0.67 + 0.33 * seen.filter((c) => styleOf(c).dark).length / seen.length : 0.67);
-    drawFade();
+    for (const c of seen) drawPast(c); // ya lleva su grano
   }
-  // Al elegir otro estilo, lo que había se disuelve sobre lo nuevo
-  let fade = null;
-  function drawFade() {
-    if (!fade) return;
-    const left = 1 - (T - fade.t0) / 0.45;
-    if (left <= 0) { fade = null; return; }
-    main.save();
-    if (fade.c) { const { x, y, R } = fade.c; main.beginPath(); main.rect(x - R * 1.5, y - R * 1.5, R * 3, R * 3); main.clip(); } // solo cambia ese proyecto
-    main.setTransform(1, 0, 0, 1, 0, 0); main.globalAlpha = sstep(left); main.drawImage(fade.cv, 0, 0); main.restore();
-  }
-  function restyle(list, change) {
-    const cv = mkCanvas(canvas.width, canvas.height);
-    cv.getContext('2d').drawImage(canvas, 0, 0);
-    change();
-    for (const c of list) {
-      c.stainA = 0; c.stainReady = false;
-      arrange(c);
-      for (const e of c.items) { e.x = undefined; e.hit = null; e.vis = 0; e.ready = false; }
-    }
-    settleClusters();
-    fade = { cv, t0: T, c: list.length === 1 ? list[0] : null };
-    wake();
+  // Lo que se veía antes de cambiar de estilo, sujeto a su proyecto aunque la cámara se mueva
+  function drawPast(c) {
+    const p = c.past;
+    if (!p) return;
+    if (p.t0 === null && ((c.stainA === 1 && c.items.every((e) => e.ready)) || T - p.asked > 4)) p.t0 = T;
+    const left = p.t0 === null ? 1 : 1 - (T - p.t0) / TURN_DUR;
+    if (left <= 0) { c.past = null; return; }
+    main.globalAlpha = sstep(left);
+    main.drawImage(p.cv, c.x + p.x * c.R, c.y + p.y * c.R, p.w * c.R, p.h * c.R);
+    main.globalAlpha = 1;
   }
   // Nombre y estado sobre los agentes que se ven de cerca
   function emitLabels() {
@@ -448,14 +456,6 @@ export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phrase
     },
   });
   const { cam } = camera;
-  // El proyecto que se mira: el que está en el centro y llena buena parte de la vista. Cuenta a dónde va la cámara, no por dónde pasa
-  let looked = null;
-  function look() {
-    const { cx, cy, vw, vh } = camera.free(), x = (cx - cam.tx) / cam.tz, y = (cy - cam.ty) / cam.tz;
-    const big = (c) => c.Rt * 2 * cam.tz > Math.min(vw, vh) * (c.key === looked ? 0.42 : 0.5), far = (c) => Math.hypot(c.tx - x, c.ty - y) / c.Rt;
-    const c = C.size === 1 ? [...C.values()][0] : [...C.values()].filter((q) => big(q) && far(q) < 1.1).sort((a, b) => far(a) - far(b))[0], key = c?.key ?? null;
-    if (key !== looked) { looked = key; onLook(key); }
-  }
   let pointerAt = -Infinity;
   function pick(sx, sy) {
     const [wx, wy] = camera.toWorld(sx, sy), pad = 6 / cam.z;
@@ -491,8 +491,8 @@ export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phrase
     lastBusy = performance.now();
     if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); }
   }
-  const busy = () => camera.busy() || fade || painting || edges.busy()
-    || [...C.values()].some((c) => c.waves.length || Math.abs(c.x - c.tx) > 0.5 || Math.abs(c.y - c.ty) > 0.5 || (c.stainReady && c.stainA < 1))
+  const busy = () => camera.busy() || painting || edges.busy()
+    || [...C.values()].some((c) => c.waves.length || c.past || Math.abs(c.x - c.tx) > 0.5 || Math.abs(c.y - c.ty) > 0.5 || (c.stainReady && c.stainA < 1))
     || [...S.values()].some((e) => e.burst < DROP_DUR || e.drop < BOB_DUR || (e.ready && (e.vis < 1 || e.mix < 1)));
   function frame(ms) {
     raf = 0;
@@ -504,7 +504,7 @@ export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phrase
     const dt = last ? clamp((ms - last) / 1000, 0.004, 0.06) : 1 / 60, start = performance.now();
     last = ms;
     T += dt;
-    if (C.size) { step(dt); camera.step(dt); look(); stepNotices(dt); }
+    if (C.size) { step(dt); camera.step(dt); stepNotices(dt); }
     draw(); painted++;
     emitLabels();
     store.flush(ms);
@@ -512,6 +512,8 @@ export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phrase
     if (moving || painting || ms - lastBusy < SETTLE || [...S.values()].some((e) => e.working)) raf = requestAnimationFrame(frame);
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) store.flush(); else wake(); });
+  // un proyecto se duerme aunque no llegue ningún dato nuevo
+  setInterval(() => { if (sessions.length) setSessions(sessions); }, 10 * 60_000);
   resize();
 
   return {
@@ -531,25 +533,11 @@ export function createScene(canvas, { onLabels, onPick, onLook, onNotice, phrase
     },
     focusCluster(key, snap = false) { camera.go(clusterView(key), { snap }); },
     reset() { camera.go(everything); },
-    /** Todos los proyectos en un mismo estilo, o cada uno en el suyo con null. */
-    setStyle(i) {
-      if (i === pinned && ![...C.values()].some((c) => c.loose)) return;
-      restyle([...C.values()], () => { pinned = i; for (const c of C.values()) c.loose = false; });
-    },
-    /** El estilo de un solo proyecto. Se guarda, y se respeta aunque los demás se estén viendo todos en otro. */
-    setClusterStyle(key, i) {
-      const c = C.get(key);
-      if (c && kindOf(c) !== i) restyle([c], () => { c.style = i; c.loose = pinned != null; });
-    },
-    styleOf: (key) => { const c = C.get(key); return c ? kindOf(c) : null; },
     /** Con el menú abierto los avisos del borde se retiran: ahí ya está la lista entera. */
     quiet(on) { quiet = on; wake(); },
     clusters: () => [...C.values()].map((c) => ({ key: c.key, name: c.name, n: c.items.length })).sort((a, b) => b.n - a.n),
     colorOf: (id) => S.get(id)?.cn || null,
     frames: () => painted,
-    /** Colores de prueba, por agente: [[id, nombre]…]; null devuelve a todos el suyo. */
-    setColors(entries) { if (!entries) forced.clear(); else for (const [id, cn] of entries) if (cn) forced.set(id, cn); else forced.delete(id); setSessions(sessions); },
-    pulse(id, names) { const e = S.get(id); for (const c of e ? [e.cluster] : C.values()) for (const cn of names) addWave(c, cn, e); wake(); },
     _S: S, _C: C, _cam: cam, _hit: hit, _sprites: sprites, _edges: edges, // para las comprobaciones con el navegador sin ventana
   };
 }

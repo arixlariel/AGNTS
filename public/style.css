@@ -11,8 +11,8 @@ html{touch-action:pan-x pan-y} /* en pantallas táctiles, pellizcar no amplía l
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--font);overflow:hidden;-webkit-font-smoothing:antialiased}
 
 /* Botones de los paneles. Sin especificidad: cualquier clase los ajusta sin pelearse con esta regla */
-:where(#detail,#dbg,.office) button{background:rgba(48,40,32,.06);border:1px solid rgba(48,40,32,.2);color:var(--ink);cursor:pointer}
-:where(#detail,#dbg,.office) button:where(:hover){background:rgba(48,40,32,.13)}
+:where(#detail,.office) button{background:rgba(48,40,32,.06);border:1px solid rgba(48,40,32,.2);color:var(--ink);cursor:pointer}
+:where(#detail,.office) button:where(:hover){background:rgba(48,40,32,.13)}
 
 /* ── lienzo, tinta de la interfaz y etiquetas ── */
 #stage{position:fixed;inset:0;width:100%;height:100%;cursor:grab;display:block;z-index:1;touch-action:none}
@@ -35,45 +35,17 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 .lab canvas{position:absolute;left:-16px;top:-12px}
 .lab .oname{position:relative}
 
-/* ── controles sueltos: menú, muestras de estilo y taller ── */
+/* ── botón del menú y aviso de arriba ── */
 .compass-dock{position:fixed;left:28px;bottom:24px;z-index:8}
 .office-btn{
   display:block;position:relative;width:54px;height:54px;padding:0;border:0;background:none;
   cursor:pointer;border-radius:50%;transition:transform .18s ease;
 }
 .office-btn:hover{transform:scale(1.06)}
-.office-btn:focus-visible,.cycle button:focus-visible,.viewtoggle:focus-visible{outline:1.5px dashed rgba(42,36,30,.55);outline-offset:3px}
+.office-btn:focus-visible{outline:1.5px dashed rgba(42,36,30,.55);outline-offset:3px}
 /* el número lo pinta el icono; esto es para lectores de pantalla */
 .obadge{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 
-.cycle{position:fixed;right:28px;bottom:34px;display:flex;align-items:center;gap:var(--gap);--gap:14px;z-index:8;user-select:none}
-.cycle [data-phase]{
-  display:inline-flex;border:0;background:none;align-items:center;justify-content:center;
-  min-width:62px;padding:4px 9px;cursor:pointer;white-space:nowrap;
-  font:italic 500 13px/1.15 var(--serif);color:rgba(42,36,30,.78);
-  transition:color .16s ease,transform .16s ease;
-}
-.cycle [data-phase]:hover{color:var(--ink);transform:translateY(-1px)}
-.cycle [data-phase].pin{font-weight:600;color:#1f1914}
-.cycle .auto{
-  font:500 9.5px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;
-  background:none;border:0;border-bottom:1px dashed transparent;
-  color:var(--dim);padding:4px 4px 3px;cursor:pointer;
-}
-.cycle .who{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:italic 600 13px/1.3 var(--serif);text-shadow:0 0 5px var(--bg),0 0 5px var(--bg)}
-.cycle .who:empty{display:none}
-.cycle .auto{max-width:60px;overflow:hidden;transition:max-width .28s ease,padding .28s ease,margin .28s ease,opacity .2s ease,visibility .28s}
-.cycle.one .auto{max-width:0;padding-inline:0;margin-left:calc(-1 * var(--gap));opacity:0;visibility:hidden}
-.cycle .auto:hover{color:var(--ink)}
-.cycle .auto.on{color:var(--ink);border-bottom-color:rgba(42,36,30,.48)}
-
-.viewtoggle{
-  position:fixed;right:24px;top:18px;padding:4px 8px;
-  border:0;background:none;cursor:pointer;z-index:8;
-  font:italic 500 12.5px/1.2 var(--serif);color:rgba(74,65,56,.72);
-  transition:color .16s ease;
-}
-.viewtoggle:hover{color:var(--ink)}
 .notice{position:fixed;left:28px;top:20px;z-index:8;font:italic 500 12.5px/1.2 var(--serif);color:rgba(74,65,56,.85);cursor:default}
 .notice:empty{display:none}
 
@@ -153,9 +125,7 @@ body.office-closing .office{pointer-events:none}
 .hhead b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .hico{width:15px;height:15px;flex:none;opacity:.82}
 .hico svg{width:100%;height:100%;display:block}
-.hcnt{display:flex;gap:6px;font:700 10px var(--mono)}
-.hcnt em,.hcnt i{font-style:normal;color:#b8201b}
-.hcnt i{color:#3b46c4}
+.hcnt{font:700 10px var(--mono);color:#b8201b}
 .qrow{display:flex;flex-direction:column;gap:3px}
 .qlab{display:flex;justify-content:space-between;font:9.5px var(--mono);color:var(--dim)}
 .qlab b{color:var(--ink);font-weight:600}
@@ -188,7 +158,7 @@ body.office-closing .office{pointer-events:none}
 .claimx{width:20px;height:20px;padding:0;border-radius:50%;display:grid;place-items:center;font:600 13px/1 var(--font);background:none;border-color:rgba(48,40,32,.18);color:var(--dim);flex:none}
 .claimx:hover{background:rgba(198,64,48,.14);color:#9e2a1c;border-color:rgba(198,64,48,.35)}
 
-/* ── columna derecha: panel de detalle y taller ── */
+/* ── columna derecha: panel de detalle ── */
 #dock{
   position:fixed;right:24px;top:48px;bottom:92px;width:344px;
   display:flex;flex-direction:column;gap:14px;pointer-events:none;z-index:6;
@@ -197,7 +167,6 @@ body.office-closing .office{pointer-events:none}
 #dock > .hidden{display:none}
 #detail{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:none;padding:16px 18px 18px 20px}
 #detail.leaving{pointer-events:none}
-#dbg{flex:0 0 auto;max-height:54%;overflow:auto;padding:14px 16px 16px 18px;font:11px var(--mono)}
 
 .dhead{display:flex;gap:10px;align-items:center;margin-bottom:6px;padding-right:4px;min-width:0;overflow:hidden}
 .tico{width:18px;height:18px;flex:none}
@@ -271,29 +240,14 @@ body.office-closing .office{pointer-events:none}
 .ev.err span{color:#a12824}
 .ev.quota span{color:#a80064}
 
-#dbg .dh{display:flex;align-items:center;gap:10px;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid rgba(48,40,32,.18)}
-#dbg .dh b{font:italic 600 15px var(--serif);flex:1}
-#dbg .dh span{color:#4f7a44;font-size:10px}
-#dbg h5{margin:10px 0 5px;font:600 9px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
-#dbg h5 i{font-style:normal;color:var(--ink)}
-#dbg .btns{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:4px}
-#dbg button{font:600 10px var(--mono);border-radius:2px;padding:4px 8px}
-#dbg button.on{background:var(--ink);color:#f7f3eb;border-color:var(--ink)}
-#dbg .dh button{background:none;border:0;color:var(--dim);font-size:18px}
-#dfsel{width:100%;margin:0 0 6px;padding:5px 8px;border-radius:2px;border:1px solid var(--line);background:rgba(255,250,242,.55);color:var(--ink);font:12px var(--serif)}
-#dfsel:disabled{opacity:.55}
-
 .fatal{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font-size:18px;color:var(--dim);z-index:20}
 
 /* ── móvil y paneles estrechos ── */
 @media (max-width:760px){.away{left:28px;bottom:96px}}
-@media (max-width:920px){.cycle{--gap:8px;right:18px}.cycle [data-phase]{min-width:50px;padding:4px 6px;font-size:12px}}
 @media (max-width:700px){
-  .cycle{display:none}
   .atlas-corners{inset:8px}
   .compass-dock{left:14px;bottom:14px}
   .office-btn{width:46px;height:46px}
-  .viewtoggle{right:14px;top:12px}
   .notice{left:18px;top:14px}
   .away{left:12px;right:12px;bottom:78px;max-width:none}
   body.dock-open .away{display:none}

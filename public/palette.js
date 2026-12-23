@@ -1,8 +1,6 @@
-// Colores de estado, nombres de estilos y de editores. Sin DOM.
+// Colores de estado y nombres de editores. Sin DOM.
 // El color de un agente depende solo de su estado: nunca de la herramienta con la que trabaja.
 export const PAPER = '#e9e8e3';
-// En su orden de rotación: cada proyecto nuevo toma el siguiente
-export const STYLES = ['Tinta', 'Arrecife', 'Jardín', 'Solar'];
 export const TOOL_NAME = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', local: 'Local' };
 
 export const COLORS = { indigo: '#00b8ff', bermellon: '#ff0800', siena: '#2e3033', salvia: '#86b27a', ocre: '#ffc800', violeta: '#0000ff', garanza: '#ff0f99', plomo: '#f4f6fa' };
@@ -24,12 +22,9 @@ export const INK_STYLE = {
 };
 
 export const STATUS_COLOR = { waiting: 'bermellon', quota: 'garanza', error: 'siena', loop: 'siena', collision: 'siena', context: 'violeta', debug: 'plomo', security: 'plomo', seo: 'plomo', shipped: 'ocre', build: 'ocre', deploy: 'ocre' };
-// Del más al menos urgente. Los cuatro primeros son alertas. Tres de ellos están parados esperándote; el azul solo avisa de que la
-// conversación va muy cargada, así que se cuenta aparte
+// Del más al menos urgente. Solo avisan los tres primeros: son los que están parados esperándote
 export const COLOR_PRIORITY = ['bermellon', 'garanza', 'siena', 'violeta', 'plomo', 'ocre', 'indigo', 'salvia'];
-export const ALERT_COLORS = COLOR_PRIORITY.slice(0, 4);
-export const URGENT_COLORS = ALERT_COLORS.slice(0, 3);
-export const FULL_COLOR = ALERT_COLORS[3];
+export const ALERT_COLORS = COLOR_PRIORITY.slice(0, 3);
 export const isAlertStatus = (status) => ALERT_COLORS.includes(STATUS_COLOR[status]);
 // Al pasar a uno de estos colores cae una gota sobre el agente
 export const PULSE = new Set(['bermellon', 'ocre', 'siena', 'violeta', 'garanza', 'plomo']);

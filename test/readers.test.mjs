@@ -22,6 +22,17 @@ const answers = (t, id, content = 'ok', is_error = false) => ({ type: 'user', ti
 const asks = (t, text, more) => ({ type: 'user', cwd: app, timestamp: iso(t), message: { content: text }, ...more });
 const usage = (input, read, write, out) => ({ input_tokens: input, cache_read_input_tokens: read, cache_creation_input_tokens: write, output_tokens: out });
 
+test('Claude: la app de escritorio dice cómo se llama cada conversación y si está archivada', () => {
+  const root = { win32: 'AppData/Roaming', darwin: 'Library/Application Support' }[process.platform] || '.config';
+  for (const [id, title, isArchived] of [['viva', 'Mi nombre', false], ['guardada', 'Local session 3', true]]) {
+    claude(id, [asks(now - 5 * MIN, `Tarea ${id}`), says(now - 2 * MIN, [{ type: 'text', text: 'Hecho.' }])]);
+    put(`${root}/Claude/claude-code-sessions/a/b/local_${id}.json`, JSON.stringify({ cliSessionId: id, title, isArchived }));
+  }
+  const by = Object.fromEntries(read().map((s) => [s.id, s]));
+  assert.deepEqual([by['claude:viva'].title, Boolean(by['claude:viva'].archived)], ['Mi nombre', false]);
+  assert.deepEqual([by['claude:guardada'].title, by['claude:guardada'].archived], ['Tarea guardada', true], 'un nombre genérico no tapa lo que se pidió');
+});
+
 test('Claude: lee contexto, caché, pasos, archivos y título', () => {
   const file = path.join(app, 'src', 'app.js');
   claude('s1', [asks(now - 5 * MIN, 'Arregla el menú'), uses(now - 4 * MIN, 't1', 'Edit', { file_path: file }, { usage: usage(1000, 8000, 1000, 300) }), answers(now - 3 * MIN, 't1'), says(now - 2 * MIN, [{ type: 'text', text: 'Hecho.' }])]);

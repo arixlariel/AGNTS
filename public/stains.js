@@ -12,14 +12,19 @@ export const CLIP = N / 44;          // y el de lo que se pinta encima
 
 /** Le da forma al proyecto: tantos lóbulos como herramientas tenía al nacer. No depende de su tamaño ni de su estilo. */
 export function shape(c) {
-  const x = mkCanvas(N, N).getContext('2d', { willReadFrequently: true }), r = rngf(hashStr(c.key) + 17);
-  x.scale(N / STAIN_SIZE, N / STAIN_SIZE); x.translate(STAIN_SIZE / 2, STAIN_SIZE / 2);
-  for (let i = 0; i < c.lobes; i++) {
-    const a = (i / c.lobes) * TAU + 0.6;
-    wc(x, r, Math.cos(a) * R0 * 0.22, Math.sin(a) * R0 * 0.2, R0 * 0.94, '#000000', { layers: 20, alpha: 0.055, ir: 0.26 });
+  const x = mkCanvas(N, N).getContext('2d', { willReadFrequently: true });
+  for (let fit = 1; ; fit -= 0.06) { // si se sale de su hoja quedaría cortada en recto: se dibuja igual, algo más pequeña
+    const r = rngf(hashStr(c.key) + 17), k = N / STAIN_SIZE * fit;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, N, N);
+    x.setTransform(k, 0, 0, k, N / 2, N / 2);
+    for (let i = 0; i < c.lobes; i++) {
+      const a = (i / c.lobes) * TAU + 0.6;
+      wc(x, r, Math.cos(a) * R0 * 0.22, Math.sin(a) * R0 * 0.2, R0 * 0.94, '#000000', { layers: 20, alpha: 0.055, ir: 0.26 });
+    }
+    const d = x.getImageData(0, 0, N, N).data;
+    c.alpha = Uint8ClampedArray.from({ length: N * N }, (_, i) => (d[i * 4 + 3] - 28) * 6);
+    if (fit < 0.7 || !c.alpha.some((a, i) => a > 40 && Math.min(i % N, N - 1 - i % N, i / N | 0, N - 1 - (i / N | 0)) < 3)) break;
   }
-  const d = x.getImageData(0, 0, N, N).data;
-  c.alpha = Uint8ClampedArray.from({ length: N * N }, (_, i) => (d[i * 4 + 3] - 28) * 6);
   c.edt = buildEDT(c.alpha, N, SIL_SIZE, SIL_ALPHA_THR);
   c.profile = buildSilhouetteProfile(c.alpha, N, SIL_SIZE, 44);
   c.masks = new Map();

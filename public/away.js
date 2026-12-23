@@ -1,5 +1,5 @@
 // Mientras no estabas: qué se ha parado y qué ha terminado desde la última vez que miraste el lienzo.
-import { URGENT_COLORS } from './palette.js';
+import { ALERT_COLORS } from './palette.js';
 
 export const AWAY = 15 * 60_000; // con una ausencia más corta no hay nada que resumir
 const SEEN = 'agentCanvas.seen', BEAT = 30_000;
@@ -9,9 +9,9 @@ const SEEN = 'agentCanvas.seen', BEAT = 30_000;
  * terminaron (sus subagentes no se cuentan). Dentro de cada grupo, lo más reciente. Quien ha vuelto a ponerse en marcha ya no sale.
  */
 export function awayNews(sessions, since, until, colorOf) {
-  const rank = (s) => { const k = URGENT_COLORS.indexOf(colorOf(s)); return k < 0 ? URGENT_COLORS.length : k; };
+  const rank = (s) => { const k = ALERT_COLORS.indexOf(colorOf(s)); return k < 0 ? ALERT_COLORS.length : k; };
   const ended = (s) => s.state !== 'working' && s.kind === 'agent' && !s.parentId;
-  return sessions.filter((s) => s.lastActive > since && s.lastActive <= until && (rank(s) < URGENT_COLORS.length || ended(s)))
+  return sessions.filter((s) => s.lastActive > since && s.lastActive <= until && (rank(s) < ALERT_COLORS.length || ended(s)))
     .sort((a, b) => rank(a) - rank(b) || b.lastActive - a.lastActive);
 }
 

@@ -146,7 +146,7 @@ function inkLine(ctx, x0, y0, x1, y1, color = '#2a241e', alpha = 0.36, lw = 0.85
 
 // Icono del menú: un proyecto en miniatura, tres agentes de tinta unidos por su hilo sobre una mancha de papel.
 // `turn` (0..1) lo hace girar al abrirse; los colores no cambian nunca.
-function paintMenuIcon(ctx, cx, cy, R, { urgent, full }, turn = 0) {
+function paintMenuIcon(ctx, cx, cy, R, { urgent }, turn = 0) {
   paintStain(ctx, cx, cy + 1, R * 1.12, R * 1.02, '#cfae86', { seed: 12, alpha: 0.075, layers: 10, edge: true, edgeCol: '#a8845a' });
   ctx.save();
   ctx.translate(cx, cy);
@@ -173,19 +173,15 @@ function paintMenuIcon(ctx, cx, cy, R, { urgent, full }, turn = 0) {
   ctx.stroke();
   ctx.restore();
 
-  // en rojo, quien te espera; en azul y más pequeño, quien va muy cargado de contexto
-  ctx.fillStyle = '#f8f4ec';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const count = (n, x, y, size, col, seed) => {
-    if (!n) return;
-    const label = String(n);
-    paintStain(ctx, x, y, size * (1.05 + (label.length - 1) * 0.26), size, col, { seed, alpha: 0.14, layers: 9 });
-    ctx.font = `700 ${size}px "Iowan Old Style", Georgia, serif`;
+  if (urgent) { // cuántos te esperan
+    const label = String(urgent), x = R * 0.64, y = -R * 0.64;
+    paintStain(ctx, x, y, 10 * (1.05 + (label.length - 1) * 0.26), 10, '#c2241c', { seed: 91, alpha: 0.14, layers: 9 });
+    ctx.fillStyle = '#f8f4ec';
+    ctx.font = '700 10px "Iowan Old Style", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.fillText(label, x, y + 0.5);
-  };
-  count(full, R * 1.02, R * 0.06, 8.5, '#4350d8', 95);
-  count(urgent, R * 0.64, -R * 0.64, 10, '#c2241c', 91);
+  }
   ctx.restore();
 }
 
@@ -413,13 +409,6 @@ function inkCalloutCurve(ctx, x0, y0, x1, y1, color, k = 1) {
   ctx.restore();
 }
 
-const SWATCH_PALETTE = [
-  { col: '#b89d7a', edge: '#8b6f4e' }, // Tinta
-  { col: '#4ca6c4', edge: '#1e6684' }, // Arrecife
-  { col: '#84b472', edge: '#4f7d44' }, // Jardín
-  { col: '#e2b254', edge: '#b88224' }, // Solar
-];
-
 export function createWatercolorUI() {
   const cv = document.createElement('canvas');
   cv.id = 'art-layer';
@@ -437,7 +426,7 @@ export function createWatercolorUI() {
   let H = 0;
   let DPR = 1;
   let rafPending = false;
-  const state = { urgent: 0, full: 0, pinnedStyle: null, selectedPt: null };
+  const state = { urgent: 0, selectedPt: null };
 
   // Reloj de cada panel: `v` recorre 0→1 una coreografía única (aguada, grabado, pinceladas, texto) y la desanda al cerrar.
   // Se puede invertir a mitad de camino.
@@ -919,39 +908,8 @@ export function createWatercolorUI() {
     // El icono va encima del origen del cuadrante
     if (icon) paintMenuIcon(ctx, ox, oy, icon, state, easeOut(menu.v));
 
-    // Muestras de estilo, abajo a la derecha
-    const cycle = document.querySelector('.cycle');
-    if (cycle && getComputedStyle(cycle).display !== 'none') {
-      const spans = cycle.querySelectorAll('[data-phase]');
-      spans.forEach((el, idx) => {
-        const r = el.getBoundingClientRect();
-        if (r.width <= 0 || r.height <= 0) return;
-        const pal = SWATCH_PALETTE[idx] || SWATCH_PALETTE[0];
-        const active = state.pinnedStyle === idx;
-        const y = r.top + r.height * 0.52;
-        paintBrushStroke(ctx, r.left - 5, y + (idx % 2 ? -1.5 : 1.5), r.right + 5, y + (idx % 2 ? 1.5 : -1.5), active ? 24 : 17, pal.col, {
-          seed: 30 + idx * 17,
-          alpha: active ? 0.088 : 0.056,
-          edgeCol: pal.edge,
-          layers: 11,
-          bristles: 6,
-          splats: 3,
-        });
-        if (active) {
-          inkLine(ctx, r.left + 4, r.bottom + 2, r.right - 4, r.bottom + 1, '#2a241e', 0.56, 1.0, 51 + idx);
-        }
-      });
-    }
-
     if (detail && !detail.classList.contains('hidden')) paintPanel(detail);
 
-    const dbg = document.getElementById('dbg');
-    if (dbg && !dbg.classList.contains('hidden')) {
-      const gr = dbg.getBoundingClientRect();
-      if (gr.width > 0 && gr.height > 0) {
-        paintPaperPlate(ctx, gr, 701);
-      }
-    }
     if (menu.p < 1 || panel.p < 1) schedule();
   }
 
@@ -985,14 +943,9 @@ export function createWatercolorUI() {
     setMenu,
     setPanel,
     insideMenu,
-    setBadge(urgent, full) {
-      if (state.urgent === urgent && state.full === full) return;
-      Object.assign(state, { urgent, full });
-      schedule();
-    },
-    setStyle(pinnedStyle) {
-      if (state.pinnedStyle === pinnedStyle) return;
-      state.pinnedStyle = pinnedStyle;
+    setBadge(urgent) {
+      if (state.urgent === urgent) return;
+      state.urgent = urgent;
       schedule();
     },
     setSelectedPoint(pt) {

@@ -33,13 +33,12 @@ test('lo guardado vuelve igual, y solo se escribe cuando algo cambia', async () 
   assert.deepEqual(posts, [{ 'pos2:dir:/a': [11, 0] }], 'solo viaja lo que ha cambiado');
 });
 
-test('las pruebas del taller no se guardan y los valores rotos se ignoran', async () => {
+test('los valores rotos se ignoran', async () => {
   const posts = serve({ 'pos2:dir:/a': [null, 3], 'pos2:dir:/c': 'x' });
   const store = createStore();
   await store.ready;
   assert.equal(store.get('pos', 'dir:/a'), null);
   assert.equal(store.get('pos', 'dir:/c'), null);
-  store.set('pos', 'dir:__debug__/x', [1, 2]); store.set('lt', 'fake:3', [0.1, 0.2]);
   store.flush();
   assert.equal(posts.length, 0);
 });

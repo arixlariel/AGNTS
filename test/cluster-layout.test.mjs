@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   CLUSTER_GAP, STAIN_HALF_FACTOR, LABEL_TOP_FACTOR, ABS_MIN_ZOOM, MAX_ZOOM, STYLE_PREFIX, CLUSTER_TONE_SHIFT_MAX,
   placeNewCluster, resolveOverlaps, compactClusters, computeBounds, computeCanvasBounds, computeFitZoom, clampCameraViewport, flightPath,
-  buildSilhouetteProfile, computeLabelAnchor, resolveLabelCollisions, assignClusterStyles, clusterToneShift,
+  buildSilhouetteProfile, computeLabelAnchor, resolveLabelCollisions, assignClusterStyles, clusterToneShift, isResting,
 } from '../public/cluster-layout.js';
 import { SIL_SIZE } from '../public/item-layout.js';
 import { rngf } from '../public/math-art.js';
@@ -208,13 +208,27 @@ test('los estilos se reparten por orden de creación y se conservan', () => {
   const list = [['d', 400], ['a', 100], ['c', 300], ['b', 200], ['e', 500]].map(([k, firstSeen]) => ({ key: `dir:/${k}`, firstSeen }));
   assert.equal(assignClusterStyles(list), true);
   const styles = (l) => Object.fromEntries(l.map((c) => [c.key.slice(5), [c.style, c.styleSeq]]));
-  assert.deepEqual(styles(list), { a: [0, 0], b: [1, 1], c: [2, 2], d: [3, 3], e: [0, 4] });
+  assert.deepEqual(styles(list), { a: [0, 0], b: [1, 1], c: [2, 2], d: [0, 3], e: [1, 4] });
   // Al recargar mandan los guardados, y los nuevos siguen el turno aunque falte alguno de los viejos
-  const saved = { [`${STYLE_PREFIX}dir:/b`]: [1, 1], [`${STYLE_PREFIX}dir:/d`]: [3, 3] };
+  const saved = { [`${STYLE_PREFIX}dir:/b`]: [1, 1], [`${STYLE_PREFIX}dir:/d`]: [3, 5] };
   const next = [{ key: 'dir:/b', firstSeen: 200 }, { key: 'dir:/f', firstSeen: 600 }, { key: 'dir:/d', firstSeen: 400 }];
   assert.equal(assignClusterStyles(next, saved), true);
-  assert.deepEqual(styles(next), { b: [1, 1], d: [3, 3], f: [0, 4] });
+  assert.deepEqual(styles(next), { b: [1, 1], d: [2, 5], f: [0, 6] }, 'quien nació en Solar pasa al estilo de su turno');
   assert.equal(assignClusterStyles(next, saved), false, 'nada nuevo que guardar');
+});
+
+test('un proyecto descansa si está archivado o si nadie trabaja en él desde hace más de siete días', () => {
+  const NOW = 1_800_000_000_000, D = 86_400_000, s = (days, more = {}) => ({ kind: 'agent', state: 'idle', lastActive: NOW - days * D, ...more });
+  const rests = (...list) => isResting(list, NOW);
+  assert.equal(rests(s(7)), false, 'a los siete días justos, todavía no');
+  assert.equal(rests(s(7.01), s(40)), true);
+  assert.equal(rests(s(40), s(6.9)), false, 'basta con que uno haya trabajado');
+  assert.equal(rests(s(40), s(6, { kind: 'thread', parentId: 'x' })), false, 'también cuentan los subagentes');
+  assert.equal(rests(s(40, { state: 'working' })), false, 'en cuanto alguien trabaja, despierta');
+  assert.equal(rests(s(1, { archived: true }), s(1, { kind: 'thread', parentId: 'x' })), true, 'archivado: el subagente va con su conversación');
+  assert.equal(rests(s(1, { archived: true }), s(1)), false);
+  assert.equal(rests({ kind: 'local', state: 'idle', lastActive: 0 }), false, 'los modelos locales y las API no descansan');
+  assert.equal(rests(), false);
 });
 
 test('clusterToneShift es fijo por proyecto, queda en ±5 % y va en los dos sentidos', () => {

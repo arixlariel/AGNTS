@@ -270,7 +270,18 @@ export function clusterToneShift(key) {
   return (((h ^ (h >>> 16)) >>> 0) / 4294967295 * 2 - 1) * CLUSTER_TONE_SHIFT_MAX;
 }
 
-// Tinta, Arrecife, Jardín y Solar por turnos según el orden en que nació cada proyecto; una vez asignado no cambia.
+const TURNS = 3;
+export const RESTING = 3; // Tinta, Arrecife y Jardín se reparten; el cuarto, Solar, es el de los proyectos en reposo
+const REST_AFTER = 7 * 86_400_000;
+
+/** ¿Descansa el proyecto? Si todas sus conversaciones están archivadas o nadie ha trabajado en él desde hace más de siete días. */
+export function isResting(sessions, now = Date.now()) {
+  const talks = sessions.filter((s) => s.kind === 'agent' || s.kind === 'thread'), own = talks.filter((s) => !s.parentId);
+  if (!talks.length || talks.some((s) => s.state === 'working')) return false;
+  return (own.length > 0 && own.every((s) => s.archived)) || talks.every((s) => now - s.lastActive > REST_AFTER);
+}
+
+// El estilo de cada proyecto, por turnos según el orden en que nacieron. Es para siempre: descansar no lo cambia, solo lo tapa.
 // Devuelve si hay estilos nuevos que guardar.
 export function assignClusterStyles(clusters, saved = {}) {
   const list = [...clusters], fresh = [];
@@ -279,12 +290,13 @@ export function assignClusterStyles(clusters, saved = {}) {
   const give = (c, style, seq) => { c.style = style; c.styleSeq = seq; seen(seq); };
   for (const [k, v] of Object.entries(saved)) if (k.startsWith(STYLE_PREFIX) && Array.isArray(v)) seen(v[1]);
   for (const c of list) {
-    if (Number.isInteger(c.style) && c.style >= 0 && c.style <= 3) { seen(c.styleSeq); continue; }
+    if (Number.isInteger(c.style)) { seen(c.styleSeq); continue; }
     const q = saved[STYLE_PREFIX + c.key];
-    if (Array.isArray(q) && Number.isFinite(q[0])) give(c, ((Math.round(q[0]) % 4) + 4) % 4, Number.isFinite(q[1]) && q[1] >= 0 ? Math.floor(q[1]) : next);
-    else fresh.push(c);
+    if (!Array.isArray(q) || !Number.isFinite(q[0])) { fresh.push(c); continue; }
+    const seq = Number.isFinite(q[1]) && q[1] >= 0 ? Math.floor(q[1]) : next, known = Number.isInteger(q[0]) && q[0] >= 0 && q[0] < TURNS;
+    give(c, known ? q[0] : seq % TURNS, seq); // a quien nació en Solar, cuando también se repartía, le toca el de su turno
   }
   fresh.sort((a, b) => (a.firstSeen || 0) - (b.firstSeen || 0) || byKey(a, b));
-  for (const c of fresh) give(c, next % 4, next);
+  for (const c of fresh) give(c, next % TURNS, next);
   return fresh.length > 0;
 }

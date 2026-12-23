@@ -12,7 +12,8 @@ Necesita Node 22.13 o superior y nada más: no hay dependencias que instalar. `P
 ## Qué se ve
 
 - **Proyectos.** Uno por carpeta, aunque trabajen en ella varias herramientas. Las conversaciones sin carpeta, o abiertas en la carpeta personal, no cuentan.
-- **Estilos.** Tinta, Arrecife, Jardín y Solar. Cada proyecto nuevo toma el siguiente y se lo queda. De lejos, los botones de abajo a la derecha los enseñan todos en uno; al acercarte a un proyecto, cambian solo ese.
+- **Estilos.** Cada proyecto nuevo toma uno por orden (Tinta, Arrecife, Jardín y vuelta a empezar) y se lo queda para siempre.
+- **Reposo.** Un proyecto con todas sus conversaciones archivadas, o en el que nadie trabaja desde hace más de siete días, pasa a ser un sistema solar. En cuanto alguien vuelve a trabajar en él recupera su estilo.
 - **Agentes.** Las conversaciones de los últimos 60 días y sus subagentes, unidos a quien los lanzó. También los modelos cargados en Ollama y LM Studio, y las API de modelos: las que tienen clave en el entorno y las que un agente acaba de llamar desde la terminal.
 - **Avisos en el borde.** Al acercarte, una gota señala hacia cada proyecto que te necesita y no se ve. Púlsala para ir.
 - **Mientras no estabas.** Al volver después de 15 minutos o más, un resumen de lo que ha terminado o se ha parado.
@@ -31,7 +32,7 @@ El color solo depende del estado, nunca de la herramienta, y dura hasta que se r
 | Celeste | Trabaja |
 | Verde | Ha terminado |
 
-Los tres primeros te necesitan: son los que cuentan en la pestaña y en el número grande del botón del menú. Los azules van aparte, en el número pequeño, y en el menú se juntan en una línea.
+Los tres primeros te necesitan y son los únicos que avisan: en la pestaña, en el botón del menú y en el borde.
 
 | Tecla o gesto | Qué hace |
 |---|---|
@@ -44,7 +45,6 @@ Los tres primeros te necesitan: son los que cuentan en la pestaña y en el núme
 | `/` o Ctrl+K | Buscar un proyecto, un agente o lo que hizo en las últimas 24 horas |
 | `F` | Verlo todo |
 | `Esc` | Cerrar el menú, luego el panel, luego el resumen y, sin nada abierto, verlo todo |
-| `T` | Taller: probar estilos, colores y ondas |
 
 ## Dentro del chat
 

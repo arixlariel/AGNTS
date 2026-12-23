@@ -4,15 +4,11 @@ import { doneText, statusPhrase } from './status.js';
 import { awayNews, watchReturn } from './away.js';
 import { detailHTML, permitHTML, TOOL_ICON } from './panel.js';
 import { createWatercolorUI, paintEntry } from './watercolor-ui.js';
-import { COLORS, COLOR_PRIORITY, ALERT_COLORS, FULL_COLOR, PULSE, STYLES, TOOL_NAME, URGENT_COLORS } from './palette.js';
+import { ALERT_COLORS, COLORS, COLOR_PRIORITY, TOOL_NAME } from './palette.js';
 import { esc, fmtTok, fmtReset, agoText, lasting } from './format.js';
 const wcUi = createWatercolorUI();
 
 let data = { sessions: [], harnesses: [], hitl: [], claims: [], demo: false };
-let realSessions = [];
-const fakeClusters = new Map();
-let activeFakeKey = null, fakeClusterSeq = 0, fakeItemSeq = 0;
-let updateFakeInfo = () => {};
 let selectedId = null;
 let expandedTimeline = false;
 const detailCache = new Map();
@@ -25,7 +21,6 @@ const plainText = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036
 const REL_ICON = '<svg viewBox="0 0 16 14.6" aria-hidden="true"><path d="M6.29 6.48 4.3 9.81M9.71 6.48l1.99 3.33"/><circle class="pa" cx="8" cy="3.6" r="2.8"/><circle class="hi" cx="3" cy="12" r="2"/><circle class="hi" cx="13" cy="12" r="2"/></svg>';
 let officeRel = 'all'; // 'all' | 'parents' | 'children'
 let officeProject = null; // clave del proyecto seleccionado en el menú; null = todos
-let showFull = false; // los que van muy cargados de contexto: en una sola línea o desplegados
 
 let pendingInlineFocus = Boolean(window.__canvasInline || document.documentElement.classList.contains('inline'));
 let focusTarget = window.__canvasFocus || null;
@@ -62,21 +57,20 @@ const phrase = (s) => statusPhrase(s, CFG, Date.now(), PHRASE_MAX);
 /* ── quién te espera: en la pestaña (título e icono) y sobre el botón del menú ── */
 const colorName = (s) => scene.colorOf(s.id) || 'salvia';
 const sessColor = (s) => COLORS[colorName(s)];
-const isUrgent = (s) => URGENT_COLORS.includes(colorName(s));
-const isFull = (s) => colorName(s) === FULL_COLOR;
-const countText = (n, full) => [n && `${n} te ${n === 1 ? 'espera' : 'esperan'}`, full && `${full} con mucho contexto`].filter(Boolean).join(', ');
+const isUrgent = (s) => ALERT_COLORS.includes(colorName(s));
+const countText = (n) => (n ? `${n} te ${n === 1 ? 'espera' : 'esperan'}` : '');
 const favicon = document.querySelector('link[rel="icon"]');
 const FAVICON = favicon?.href || '';
 const FAVICON_DOT = "%3Ccircle cx='25' cy='7' r='6.5' fill='%23e02a1c' stroke='%23e9e4d8' stroke-width='2'/%3E";
 function updateBadge() {
-  const n = data.sessions.filter(isUrgent).length, full = data.sessions.filter(isFull).length, title = n ? `(${n}) Agent Canvas` : 'Agent Canvas';
+  const n = data.sessions.filter(isUrgent).length, title = n ? `(${n}) Agent Canvas` : 'Agent Canvas';
   if (document.title !== title) {
     document.title = title;
     if (favicon) favicon.href = n ? FAVICON.replace(/(?=%3C\/svg%3E$)/i, FAVICON_DOT) : FAVICON;
   }
-  const b = css('officeBadge'), text = countText(n, full);
+  const b = css('officeBadge'), text = countText(n);
   if (b && b.textContent !== text) b.textContent = text;
-  wcUi.setBadge(n, full);
+  wcUi.setBadge(n);
 }
 
 /* ── etiquetas DOM proyectadas desde la escena (limpias: sin fase ni luz redundante) ── */
@@ -142,18 +136,18 @@ function onCanvasPick(id, x, y, clusterKey) {
 }
 
 // Lo que hay fijo en la pantalla: los avisos del borde buscan sitio donde no lo pisen
-const covers = () => [...document.querySelectorAll('.compass-dock,.cycle,.viewtoggle,.notice,.away')].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.left, r.top, r.right, r.bottom]);
+const covers = () => [...document.querySelectorAll('.compass-dock,.notice,.away')].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.left, r.top, r.right, r.bottom]);
 
 let scene;
 try {
-  scene = createScene(css('stage'), { onLabels, onPick: onCanvasPick, onLook: (key) => lookAt(key), onNotice: (id) => select(id, { focus: true }), phraseOf: (s) => phrase(s).text, covers });
+  scene = createScene(css('stage'), { onLabels, onPick: onCanvasPick, onNotice: (id) => select(id, { focus: true }), phraseOf: (s) => phrase(s).text, covers });
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', `<div class="fatal">No se pudo inicializar el lienzo.<br><small>${esc(e.message).slice(0, 200)}</small></div>`);
   throw e;
 }
 
 function fetchSessionDetail(id) {
-  if (!id || id.startsWith('fake:')) return;
+  if (!id) return;
   fetch(`/api/session?id=${encodeURIComponent(id)}`)
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => {
@@ -170,11 +164,6 @@ function select(id, { focus = false } = {}) {
   selectedId = next;
   if (changed) expandedTimeline = false;
   if (selectedId) {
-    const s = data.sessions.find((x) => x.id === selectedId);
-    if (s?.fake && fakeClusters.has(s.cwd)) {
-      activeFakeKey = s.cwd;
-      updateFakeInfo();
-    }
     fetchSessionDetail(selectedId);
   }
   renderDetail();
@@ -188,7 +177,7 @@ let away = null; // { since, until, visited, all }: la ausencia que se está con
 const awayBox = document.createElement('aside'); awayBox.className = 'away'; awayBox.setAttribute('aria-label', 'Mientras no estabas'); document.body.appendChild(awayBox);
 function renderAway() {
   const news = away && !data.demo ? awayNews(data.sessions, away.since, away.until, colorName) : [], rows = away?.all ? news : news.slice(0, awayRows()), more = news.length - rows.length;
-  const row = (s) => `<button class="lab${away.visited.has(s.id) ? ' seen' : ''}" data-away="${esc(s.id)}" data-cn="${colorName(s)}"><canvas aria-hidden="true"></canvas><span class="oname">${entryText(s, true, isUrgent(s) ? '' : `${s.project} · ${doneText(s.lastActive)}`)}</span></button>`;
+  const row = (s) => `<button class="lab${away.visited.has(s.id) ? ' seen' : ''}" data-away="${esc(s.id)}" data-cn="${isUrgent(s) ? colorName(s) : 'salvia'}"><canvas aria-hidden="true"></canvas><span class="oname">${entryText(s, true, isUrgent(s) ? '' : `${s.project} · ${doneText(s.lastActive)}`)}</span></button>`;
   const fresh = !awayBox.firstChild;
   if (!setHTML(awayBox, !news.length ? '' : `<div class="awayh">Mientras no estabas (${lasting(away.until - away.since)})<button data-away-close title="Cerrar (Esc)" aria-label="Cerrar">×</button></div>
     <div class="awayl">${rows.map(row).join('')}</div>${more ? `<button class="awaym" data-away-all>y ${more} más</button>` : ''}`)) return;
@@ -311,11 +300,6 @@ function initOfficeMenu() {
       renderOffice();
       return;
     }
-    if (e.target.closest('[data-full]')) {
-      showFull = !showFull;
-      renderOffice();
-      return;
-    }
     const itemBtn = e.target.closest('[data-item-id]');
     if (itemBtn) {
       const id = itemBtn.dataset.itemId;
@@ -364,17 +348,15 @@ const passes = (s) => !mutedTools.has(s.tool) && (officeRel === 'all' || isChild
 const rowHTML = (s, { cls = 'c-arc', project = true, info = '' } = {}) => `<button class="orow ${cls}" data-item-id="${esc(s.id)}" data-cn="${colorName(s)}"><span class="oname">${entryText(s, project, info)}</span></button>`;
 
 // Lo primero, quien está parado esperándote: los permisos, que se resuelven aquí mismo, y el resto de más a menos urgente.
-// Los azules no te esperan: van juntos en una línea que se despliega. Al buscar, todo sale ya en los resultados
+// Al buscar, todo sale ya en los resultados
 function renderNeeds() {
-  const host = css('officeNeeds'), quiet = Boolean(officeQuery.trim()), at = (s) => URGENT_COLORS.indexOf(colorName(s));
+  const host = css('officeNeeds'), quiet = Boolean(officeQuery.trim()), at = (s) => ALERT_COLORS.indexOf(colorName(s));
   if (!host) return;
   const asks = quiet ? [] : data.hitl.map((h) => ({ h, s: data.sessions.find((s) => s.id === h.sessionId || s.hitlPending?.id === h.id) })).filter(({ s }) => !s || passes(s));
   const rest = quiet ? [] : data.sessions.filter((s) => passes(s) && !s.hitlPending && isUrgent(s)).sort((a, b) => at(a) - at(b) || b.lastActive - a.lastActive);
-  const full = quiet ? [] : data.sessions.filter((s) => passes(s) && isFull(s)).sort((a, b) => b.lastActive - a.lastActive), n = asks.length + rest.length;
   const permits = asks.map(({ h, s }) => `<div class="hitlmini c-arc">${s ? rowHTML(s, { cls: '' }) : `<div class="hitlhead">${esc(h.toolName)}</div>`}${permitHTML(h)}</div>`);
-  const line = `<button class="orow c-arc" data-full data-cn="${FULL_COLOR}" aria-expanded="${showFull}"><span class="oname"><b>${full.length} con mucho contexto</b><small>${showFull ? 'Ocultar la lista' : 'Ver cuáles: conviene compactar o empezar otra'}</small></span></button>`;
-  const blue = full.length < 2 ? full.map((s) => rowHTML(s)) : [line, ...(showFull ? full.map((s) => rowHTML(s, { cls: 'c-arc kid' })) : [])];
-  setHTML(host, !(n + full.length) ? '' : `<div class="ogrp" data-wc-block="needs"><div class="ost c-arc">${n ? `Te esperan (${n})` : 'Avisos'}</div>${[...permits, ...rest.map((s) => rowHTML(s)), ...blue].join('')}</div>`);
+  const n = asks.length + rest.length;
+  setHTML(host, !n ? '' : `<div class="ogrp" data-wc-block="needs"><div class="ost c-arc">Te esperan (${n})</div>${[...permits, ...rest.map((s) => rowHTML(s))].join('')}</div>`);
 }
 
 function renderOfficeClaims() {
@@ -420,13 +402,13 @@ function renderOfficeHarnesses() {
     if (h.tokens5h) metrics.push(`${fmtTok(h.tokens5h)} tokens en 5h`);
     if (h.tokens7d != null) metrics.push(`${fmtTok(h.tokens7d)}${h.tokens5h ? '' : ' tokens'} en 7 días`);
     if (h.cacheHitPct != null) metrics.push(`Caché ${h.cacheHitPct}%`);
-    const mine = data.sessions.filter((s) => s.tool === h.id), urgent = mine.filter(isUrgent).length, full = mine.filter(isFull).length;
+    const urgent = data.sessions.filter((s) => s.tool === h.id && isUrgent(s)).length;
     const bars = `${quotaBarHTML('Límite de 5h', h.quota5h)}${quotaBarHTML('Límite semanal', h.quotaWeek)}`;
     return `<button class="hcard c-arc" data-tool="${esc(h.id)}" aria-pressed="${!mutedTools.has(h.id)}" title="${mutedTools.has(h.id) ? 'Mostrar' : 'Ocultar'} sus proyectos y agentes">
       <div class="hhead">
         <span class="hico">${TOOL_ICON[h.id] || TOOL_ICON.local}</span>
         <b>${esc(TOOL_NAME[h.id] || h.label)}</b>
-        <span class="hcnt" title="${countText(urgent, full)}">${urgent ? `<em>${urgent}!</em>` : ''}${full ? `<i>${full}</i>` : ''}</span>
+        <span class="hcnt" title="${countText(urgent)}">${urgent ? `${urgent}!` : ''}</span>
       </div>
       ${bars}
       ${metrics.length ? `<div class="hmeta">${metrics.map((m) => `<span>${esc(m)}</span>`).join('')}</div>` : ''}
@@ -586,32 +568,6 @@ async function openEditor(cwd, file = '') {
   else say(`Abierto en ${out.editor}`, 2200);
 }
 
-// De lejos, los botones de estilo valen para todos; al acercarse a un proyecto, solo para ese, y su nombre lo dice
-let syncStyleUi = () => {}, lookAt = () => {};
-const lg = document.createElement('div'); lg.className = 'cycle';
-lg.innerHTML = '<span class="who" aria-live="polite"></span>' + STYLES.map((name, i) => `<button data-phase="${i}">${name}</button>`).join('') + '<button class="auto on" title="Cada proyecto con su propio estilo">Auto</button>';
-document.body.appendChild(lg);
-{
-  let pinned = null, looked = null;
-  const follow = (end) => { wcUi.schedule(); if (performance.now() < end) requestAnimationFrame(() => follow(end)); }; // la tinta acompaña al texto mientras se desliza
-  const mark = () => {
-    const name = scene.clusters().find((c) => c.key === looked)?.name, on = name ? scene.styleOf(looked) : pinned;
-    lg.classList.toggle('one', Boolean(name));
-    lg.firstChild.textContent = name ? `${name}:` : '';
-    lg.querySelectorAll('[data-phase]').forEach((el, i) => { el.classList.toggle('pin', on === i); el.title = `Ver ${name || 'todos los proyectos'} en ${STYLES[i]}`; });
-    lg.querySelector('.auto').classList.toggle('on', pinned == null);
-    const phb = document.getElementById('phb');
-    if (phb) [...phb.children].forEach((b) => b.classList.toggle('on', (pinned == null && b.dataset.p === 'auto') || String(pinned) === b.dataset.p));
-    wcUi.setStyle(on);
-  };
-  syncStyleUi = (val) => { pinned = val; scene.setStyle(pinned); mark(); };
-  lookAt = (key) => { looked = key; mark(); follow(performance.now() + 340); };
-  lg.querySelectorAll('[data-phase]').forEach((el, i) => el.addEventListener('click', () => {
-    if (looked) { scene.setClusterStyle(looked, i); mark(); } else syncStyleUi(pinned === i ? null : i);
-  }));
-  lg.querySelector('.auto').addEventListener('click', () => syncStyleUi(null));
-}
-
 addEventListener('keydown', (e) => {
   const typing = /input|textarea|select/i.test(e.target.tagName);
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -644,9 +600,9 @@ addEventListener('keydown', (e) => {
 
 /* ──────────────────────────────── interfaz DOM ──────────────────────────── */
 
+const dock = document.createElement('div'); dock.id = 'dock'; document.body.appendChild(dock); dock.appendChild(css('detail'));
 function syncDockState() {
-  const dk = document.getElementById('dock');
-  document.body.classList.toggle('dock-open', !!(dk && dk.querySelector(':scope > :not(.hidden):not(.leaving)')));
+  document.body.classList.toggle('dock-open', Boolean(dock.querySelector(':scope > :not(.hidden):not(.leaving)')));
   wcUi.schedule();
 }
 function renderDetail() {
@@ -690,21 +646,15 @@ function renderDetail() {
 function applyData(d) {
   // el parentesco se ve por la sangría: fuera el prefijo que traen algunos títulos
   const bare = (x) => ({ ...x, title: String(x.title || '').replace(/^\s*sub-?agente?s?\s*:\s*(?=\S)/i, '') });
-  realSessions = d.sessions.map((s) => (s.collision?.peers
+  data = { ...d, sessions: d.sessions.map((s) => (s.collision?.peers
     ? { ...bare(s), collision: { ...s.collision, peers: s.collision.peers.map(bare) } }
-    : bare(s)));
-  const fakeList = [];
-  for (const fc of fakeClusters.values()) fakeList.push(...fc.items);
-  data = { ...d, sessions: realSessions.concat(fakeList) };
+    : bare(s))) };
   scene.setSessions(data.sessions);
   updateBadge();
   renderAway();
   renderOffice();
   applyPendingInlineFocus();
   renderDetail();
-}
-function syncFakeData() {
-  applyData({ ...data, sessions: realSessions });
 }
 // Aviso arriba a la izquierda: que los datos son de ejemplo, o que han dejado de llegar
 const notice = document.createElement('div'); notice.className = 'notice'; notice.setAttribute('role', 'status'); document.body.appendChild(notice);
@@ -731,145 +681,6 @@ setInterval(() => {
   }
 }, 5000);
 
-/* ───────── taller de pruebas (tecla T) ───────── */
-{
-  const P = document.createElement('div'); P.id = 'dbg'; P.className = 'hidden';
-  const CN = [['bermellon', 'Rojo', 'Espera tu permiso o tu respuesta'], ['garanza', 'Rosa', 'Límite de uso alcanzado'], ['siena', 'Gris', 'Error, bucle o coincide con otro agente'], ['violeta', 'Azul', 'Contexto por encima del aviso'], ['plomo', 'Blanco', 'Tests, seguridad o SEO'], ['ocre', 'Amarillo', 'Compila, despliega o publica'], ['indigo', 'Celeste', 'Trabajando'], ['salvia', 'Verde', 'Terminó']];
-  P.innerHTML = `<div class="dh"><b>Taller</b><span id="fps"></span><button id="dx" aria-label="Cerrar taller">×</button></div>
-  <h5>Estilo de todos los proyectos</h5>
-  <div class="btns" id="phb"><button data-p="auto" class="on">Auto</button>${STYLES.map((name, i) => `<button data-p="${i}">${name}</button>`).join('')}</div>
-  <h5>Color del agente elegido: <i id="dsel">ninguno</i></h5>
-  <div class="btns" id="dcol">${CN.map(([k, n, h]) => `<button data-c="${k}" style="border-left:5px solid ${COLORS[k]}" title="${h}">${n}</button>`).join('')}<button data-c="auto" title="Devolverle su color">El suyo</button><button data-c="rand-all" title="Un color cualquiera a cada agente">Todos al azar</button><button data-c="auto-all" title="Devolver a todos su color">Todos el suyo</button></div>
-  <h5>Ondas de cambio de color</h5>
-  <div class="btns" id="dpul"><button data-a="rep">Repetir la suya</button><button data-a="all">Las ${PULSE.size} a la vez</button><button data-a="rapid">Ráfaga de colores</button></div>
-  <h5>Proyectos de prueba: <i id="dfinfo">ninguno</i></h5>
-  <select id="dfsel" aria-label="Proyecto de prueba activo"></select>
-  <div class="btns" id="dfake"><button data-a="add">Nuevo proyecto</button><button data-a="item+">+ agente</button><button data-a="item-">− agente</button><button data-a="clear">Quitar todos</button></div>`;
-  const dock = document.createElement('div'); dock.id = 'dock'; document.body.appendChild(dock); dock.appendChild(document.getElementById('detail')); dock.appendChild(P);
-  wcUi.attachScroll(P);
-  const $ = (id) => document.getElementById(id);
-  let timer = 0, painted = 0;
-  function readout() { // fotogramas que pinta el lienzo, no el navegador: en reposo son 0
-    const n = scene.frames(), s = data.sessions.find((x) => x.id === selectedId);
-    $('fps').textContent = n - painted > 1 ? `${n - painted} fps` : 'en reposo'; painted = n;
-    $('dsel').textContent = s ? `${s.title.slice(0, 24)}, ${CN.find(([k]) => k === scene.colorOf(s.id))?.[1].toLowerCase() || ''}` : 'ninguno, haz clic en uno';
-  }
-  const toggle = () => {
-    const hidden = P.classList.toggle('hidden');
-    syncDockState();
-    clearInterval(timer);
-    if (!hidden) { painted = scene.frames(); readout(); timer = setInterval(readout, 1000); }
-  };
-  const dbtn = document.createElement('button'); dbtn.className = 'viewtoggle'; dbtn.textContent = '✦ Taller'; dbtn.title = 'Probar estilos, colores y ondas (T)'; dbtn.onclick = toggle; document.body.appendChild(dbtn);
-  addEventListener('keydown', (e) => { if (/^[t`]$/i.test(e.key) && !(e.metaKey || e.ctrlKey || e.altKey || e.repeat) && !/input|textarea|select/i.test(e.target.tagName)) toggle(); });
-  $('dx').onclick = toggle;
-  $('phb').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; syncStyleUi(b.dataset.p === 'auto' ? null : +b.dataset.p); };
-  const PULSES = [...PULSE];
-  $('dcol').onclick = (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    const c = b.dataset.c;
-    if (c === 'rand-all') {
-      const keys = CN.map(([k]) => k);
-      scene.setColors(data.sessions.map((s) => [s.id, keys[Math.floor(Math.random() * keys.length)]]));
-      renderDetail();
-      renderOffice();
-      return;
-    }
-    if (c === 'auto-all') {
-      scene.setColors(null);
-      renderDetail();
-      renderOffice();
-      return;
-    }
-    if (!selectedId) return;
-    scene.setColors([[selectedId, c === 'auto' ? null : c]]);
-    renderDetail();
-    renderOffice();
-  };
-  $('dpul').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
-    if (a === 'rep') scene.pulse(selectedId, [PULSES.includes(scene.colorOf(selectedId)) ? scene.colorOf(selectedId) : 'bermellon']);
-    else if (a === 'all') scene.pulse(selectedId, PULSES);
-    else if (selectedId) { let i = 0; const id = selectedId; const iv = setInterval(() => { scene.setColors([[id, ['indigo', ...PULSES][i % 7]]]); if (++i > 13) { clearInterval(iv); scene.setColors([[id, null]]); } }, 420); } };
-  const makeFakeItem = (fc) => {
-    const n = ++fakeItemSeq;
-    const tools = ['claude', 'codex', 'antigravity'];
-    const tool = tools[(n - 1) % tools.length];
-    const working = n % 3 !== 0;
-    const now = Date.now();
-    return {
-      id: `fake:${fc.seq}:${n}`,
-      tool,
-      kind: n === 1 || n % 4 === 0 ? 'agent' : 'thread',
-      state: working ? 'working' : 'idle',
-      title: `Agente de prueba ${n}`,
-      project: fc.name,
-      cwd: fc.cwd,
-      lastActive: now,
-      steps: 10 + (n % 8) * 15,
-      events: [{ t: now, kind: 'tool', text: working ? 'edit public/canvas.js' : 'read public/app.js' }],
-      fake: true,
-    };
-  };
-  const countOf = ({ items: { length: n } }) => `${n} ${n === 1 ? 'agente' : 'agentes'}`;
-  updateFakeInfo = () => {
-    const el = $('dfinfo');
-    const fc = activeFakeKey ? fakeClusters.get(activeFakeKey) : null;
-    if (el) el.textContent = fc ? `${fc.name}, ${countOf(fc)}` : 'ninguno';
-    const sel = $('dfsel');
-    if (!sel) return;
-    const entries = [...fakeClusters.values()];
-    if (!entries.length) {
-      sel.innerHTML = '<option value="">Sin proyectos de prueba</option>';
-      sel.disabled = true;
-      return;
-    }
-    sel.disabled = false;
-    sel.innerHTML = entries.map((c) => `<option value="${esc(c.key)}">${esc(c.name)}, ${countOf(c)}</option>`).join('');
-    if (activeFakeKey && fakeClusters.has(activeFakeKey)) sel.value = activeFakeKey;
-  };
-  $('dfsel').onchange = (e) => {
-    const k = e.target.value;
-    if (!k || !fakeClusters.has(k)) return;
-    activeFakeKey = k;
-    updateFakeInfo();
-    scene.focusCluster('dir:' + k);
-  };
-  $('dfake').onclick = (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    const a = b.dataset.a;
-    if (a === 'add') {
-      const seq = ++fakeClusterSeq, cwd = `__debug__/fake-${seq}`, name = `Prueba ${seq}`;
-      const fc = { key: cwd, seq, cwd, name, items: [] };
-      fc.items.push(makeFakeItem(fc));
-      fakeClusters.set(cwd, fc);
-      activeFakeKey = cwd;
-    } else if (a === 'item+') {
-      let fc = activeFakeKey ? fakeClusters.get(activeFakeKey) : null;
-      if (!fc) {
-        const seq = ++fakeClusterSeq, cwd = `__debug__/fake-${seq}`, name = `Prueba ${seq}`;
-        fc = { key: cwd, seq, cwd, name, items: [] };
-        fakeClusters.set(cwd, fc);
-        activeFakeKey = cwd;
-      }
-      fc.items.push(makeFakeItem(fc));
-    } else if (a === 'item-') {
-      const fc = activeFakeKey ? fakeClusters.get(activeFakeKey) : null;
-      if (!fc) return;
-      fc.items.pop();
-      if (!fc.items.length) {
-        fakeClusters.delete(fc.key);
-        const keys = [...fakeClusters.keys()];
-        activeFakeKey = keys.length ? keys[keys.length - 1] : null;
-      }
-    } else if (a === 'clear') {
-      fakeClusters.clear();
-      activeFakeKey = null;
-    }
-    updateFakeInfo();
-    syncFakeData();
-  };
-  updateFakeInfo();
-}
 initOfficeMenu();
 wcUi.schedule();
 loadCfg().then(() => { renderDetail(); wcUi.schedule(); });

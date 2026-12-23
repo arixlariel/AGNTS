@@ -95,7 +95,7 @@ function eventHTML(e, when, s, opens) {
 export function detailHTML(s, { cfg, color, detail = null, claims = [], expandedTimeline = false, demo = false, openText = '' }) {
   const { kind, text } = statusPhrase(s, cfg, Date.now(), PHRASE_MAX);
   const meta = [s.model, s.steps ? `${s.steps} pasos` : '', kind !== 'done' && capital(agoText(s.lastActive))].filter(Boolean).map(esc).join(' · '); // «Terminó hace…» ya lo dice
-  const hasDir = Boolean(s.cwd && !/^local:/.test(s.cwd) && !s.fake);
+  const hasDir = Boolean(s.cwd && !/^local:/.test(s.cwd));
   const canOpen = hasDir && !demo, opens = cfg.opens || 'editor'; // las carpetas de la demo no existen
   const allEvents = (detail?.events && detail.events.length >= (s.events?.length || 0)) ? detail.events : (s.events || []);
   const shown = expandedTimeline ? allEvents.slice().reverse() : allEvents.slice(-14).reverse();

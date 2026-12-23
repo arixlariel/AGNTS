@@ -8,7 +8,6 @@ const UNIT = { lt: 1000, lg: 1000 };  // los sitios de los agentes van en milés
 const MAX = 4000;                     // a partir de aquí se olvidan los de agentes que ya no están
 const WAIT = 1200;                    // ms entre guardados
 const PATIENCE = 4000;                // lo que se espera al servidor antes de seguir sin él
-const isTest = (id) => /^(dir:__debug__\/|fake:)/.test(id); // las pruebas del taller no se guardan
 
 const finite = (v) => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);
 const localCopy = () => { try { return JSON.parse(localStorage.getItem(COPY)) || {}; } catch { return {}; } };
@@ -30,7 +29,6 @@ export function createStore() {
       return finite(v) ? v.map((n) => n / (UNIT[kind] ?? 1)) : null;
     },
     set(kind, id, pair) {
-      if (isTest(id)) return;
       const key = PREFIX[kind] + id, v = pair.map((n) => Math.round(n * (UNIT[kind] ?? 1) * 10) / 10), old = all[key];
       used.add(key);
       if (finite(old) && old[0] === v[0] && old[1] === v[1]) return;

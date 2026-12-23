@@ -18,10 +18,10 @@ test('paletas: los cuatro estilos definen los mismos ocho colores', () => {
   assert.equal(P.SOLAR_COLOR.plomo, '#e6ecf3');
 });
 
-test('prioridad: cubre todos los colores y solo rojo, rosa, gris y azul cuentan como alerta', () => {
+test('prioridad: cubre todos los colores y solo rojo, rosa y gris avisan', () => {
   assert.deepEqual([...P.COLOR_PRIORITY].sort(), [...NAMES].sort());
-  assert.deepEqual(P.ALERT_COLORS, ['bermellon', 'garanza', 'siena', 'violeta']);
-  assert.deepEqual([...P.URGENT_COLORS, P.FULL_COLOR], P.ALERT_COLORS, 'los tres que te necesitan y, aparte, el del contexto');
+  assert.deepEqual(P.ALERT_COLORS, ['bermellon', 'garanza', 'siena']);
+  assert.ok(!P.isAlertStatus('context') && !P.isAlertStatus(undefined) && P.isAlertStatus('waiting'), 'ni el contexto ni trabajar avisan');
   for (const c of [...Object.values(P.STATUS_COLOR), ...P.PULSE]) assert.ok(NAMES.includes(c), c);
 });
 
