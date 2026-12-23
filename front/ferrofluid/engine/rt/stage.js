@@ -4,7 +4,7 @@ import * as store from '../../core/store.js';
 import { contextFill, KIND_COLOR } from '../../core/status.js';
 import { FerroSim } from '../sim.js';
 import { createRenderer, LIMITS } from './renderer.js';
-import { MAX_POOLS, POOL_R, SEATS_OF_TABLE, assignSeats, tableFor, roomFor, lightsFor, reachIn, homeScale } from './layout.js';
+import { MAX_POOLS, POOL_R, SEATS_OF_TABLE, assignSeats, tableFor, roomFor, lightsFor, reachIn } from './layout.js';
 
 const SURF = -0.07;
 // the camera goes all the way round and over the top, and stops where the table does: it never looks from below
@@ -166,20 +166,43 @@ export async function createStage(canvas) {
   });
 
   // ---- camera -----------------------------------------------------------------------------------
-  const home = () => {
-    const k = homeScale(goalTable);
-    return { az: 0, el: k > 1 ? 0.52 : 0.42, dist: 11.7 * k, target: [0, 0.5, (goalTable.minZ + goalTable.maxZ) / 2 + 0.1] };
-  };
+  // Where the camera rests. With four pools, the framing of the concept; as the table grows, back and up until
+  // every pool and what floats over it is in the picture.
+  let framed = null;
+  function home() {
+    const seats = [...pools.values()].map((p) => p.seat);
+    const key = `${seats.join()}|${Math.round((w / h) * 50)}`;
+    if (framed?.key === key) return framed;
+    const places = seats.length ? seats.map((n) => SEATS_OF_TABLE[n]) : [];
+    const grown = places.length > 4;
+    if (!grown) return (framed = { key, az: 0, el: 0.42, dist: 11.7, target: [0, 0.5, 0.35] });
+    const xs = places.map((p) => Math.abs(p.x)), zs = places.map((p) => p.z);
+    const target = [0, 0.3, (Math.min(...zs) + Math.max(...zs)) / 2 + 0.4];
+    const el = clamp(0.46 + places.length * 0.008, 0.46, 0.68);
+    const tan = Math.tan((lens * Math.PI) / 360), aspect = w / h;
+    const reachX = Math.max(...xs) + 1.25;
+    const points = [];
+    for (const p of places) for (const dx of [-1.2, 1.2]) points.push([Math.max(-reachX, Math.min(reachX, p.x + dx)), 0, p.z - 1.1], [p.x + dx, 0, p.z + 1.1], [p.x, 1.9, p.z]);
+    const fits = (dist) => points.every((q) => {
+      const rel = [q[0] - target[0], q[1] - target[1], q[2] - target[2]];
+      const depth = dist - (rel[1] * Math.sin(el) + rel[2] * Math.cos(el));
+      const up = rel[1] * Math.cos(el) - rel[2] * Math.sin(el);
+      return depth > 1 && Math.abs(rel[0]) < depth * tan * aspect * 0.97 && Math.abs(up) < depth * tan * 0.95;
+    });
+    let lo = 11.7, hi = 70;
+    for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+    return (framed = { key, az: 0, el, dist: fits(11.7) ? 11.7 : hi, target });
+  }
   const farthest = () => Math.max(14, home().dist * 1.25);
-  const cam = { az: -0.5, el: 0.6, dist: 14, target: home().target };
-  const goal = { ...home(), free: true };
+  const cam = { az: -0.5, el: 0.6, dist: 14, target: [0, 0.5, 0.35] };
+  const goal = { az: 0, el: 0.42, dist: 11.7, target: [0, 0.5, 0.35], free: true };
   let idleFor = 0;
   const nearest = (angle, to) => to + Math.round((angle - to) / TAU) * TAU;
   function focus(sel) {
     const agent = sel?.type === 'session' ? agents.get(sel.id) : null;
     const pool = sel?.type === 'project' ? [...pools.values()].find((p) => p.project.name === sel.id) : sel ? poolOf(store.findSession(sel.id)) : null;
     goal.free = !agent && !pool;
-    if (goal.free) { const h = home(); Object.assign(goal, { target: h.target, dist: h.dist, el: h.el, az: nearest(cam.az, h.az) }); return; }
+    if (goal.free) { const rest = home(); Object.assign(goal, { key: rest.key, target: [...rest.target], dist: rest.dist, el: rest.el, az: nearest(cam.az, rest.az) }); return; }
     goal.target = agent ? perchOf(agent) : [pool.x, 0.35, pool.z];
     goal.dist = agent ? 6.2 : 6.6;
     goal.el = agent ? 0.3 : 0.52;
@@ -411,7 +434,11 @@ export async function createStage(canvas) {
 
   function moveCamera(dt) {
     const sel = selected();
-    if (goal.free && !sel) goal.target = home().target;
+    if (goal.free && !sel) {
+      // the table grew or the window changed shape: move to the new resting framing, unless it was moved by hand
+      const rest = home();
+      if (rest.key !== goal.key) Object.assign(goal, { key: rest.key, target: [...rest.target], dist: rest.dist, el: rest.el, az: nearest(cam.az, rest.az) });
+    }
     const k = 1 - Math.exp(-3.2 * dt);
     const before = [...view.pos, ...view.right, ...view.up, ...view.map];
     cam.az += (goal.az - cam.az) * k;

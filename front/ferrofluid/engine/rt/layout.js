@@ -4,14 +4,16 @@
 export const POOL_R = 1.06;
 export const MAX_POOLS = 36;
 /** Half the distance between pools: across and in depth. Pools only sit where i + j is odd, so none touch. */
-const SX = 2.55, SZ = 1.8, Z0 = 0.15;
+export const SX = 2.55, SZ = 1.8, Z0 = 0.15;
+/** The cells of the lattice: columns -9..9 and rows -11..11. The shaders look pools up by cell. */
+export const GRID = { cols: 19, rows: 23 };
 export const SLAB_H = 1.5;
 
 /** The places of the lattice, nearest to the middle first: front, back, left, right, and then ring after ring. */
 export const SEATS_OF_TABLE = (() => {
   const all = [];
-  for (let i = -9; i <= 9; i++) {
-    for (let j = -11; j <= 11; j++) {
+  for (let i = -(GRID.cols >> 1); i <= GRID.cols >> 1; i++) {
+    for (let j = -(GRID.rows >> 1); j <= GRID.rows >> 1; j++) {
       if ((i + j) % 2 === 0) continue;
       const x = i * SX, z = j * SZ;
       // wider than deep, like the screen it is seen on
@@ -55,13 +57,14 @@ export function tableFor(places) {
   return { minX: -half, maxX: half, minZ, maxZ };
 }
 
-/** The room of the concept, pushed out as far as the table has grown. */
+/** The room of the concept, pushed out as far as the table has grown, with room for the camera to step back. */
 export function roomFor(table) {
   const dx = Math.max(0, table.maxX - 4.3), front = Math.max(0, table.maxZ - 3.75), back = Math.max(0, -3.1 - table.minZ);
-  const plan = [[0.1, -9.4 - back], [11.18 + dx, -2.6 - back], [11.18 + dx, 13.2 + front], [-10.98 - dx, 13.2 + front], [-10.98 - dx, -2.6 - back]];
+  const step = front + dx * 2.2;
+  const plan = [[0.1, -9.4 - back], [11.18 + dx, -2.6 - back], [11.18 + dx, 13.2 + step], [-10.98 - dx, 13.2 + step], [-10.98 - dx, -2.6 - back]];
   return {
     floor: -SLAB_H,
-    ceiling: 9.5 + 0.45 * Math.max(dx, front + back),
+    ceiling: 9.5 + 1.5 * Math.max(dx, (front + back) * 0.6),
     walls: plan.map(([ax, az], i) => {
       const [bx, bz] = plan[(i + 1) % plan.length], len = Math.hypot(bx - ax, bz - az);
       return { ax, az, bx, bz, len, nx: -(bz - az) / len, nz: (bx - ax) / len };
@@ -78,9 +81,6 @@ export function reachIn(room, from, dir, margin = 0.5) {
   stop(room.ceiling - from.y, -dir.y);
   return far;
 }
-
-/** How far the camera stands to see the whole table, compared with the table of four pools. */
-export const homeScale = (table) => Math.max(1, table.maxX / 4.3, (table.maxZ - table.minZ) / 6.85 * 0.92);
 
 /** The softboxes: three over the table and the strips on the walls, as rectangles of light. */
 export function lightsFor(table, room) {

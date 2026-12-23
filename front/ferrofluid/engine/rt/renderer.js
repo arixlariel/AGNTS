@@ -2,7 +2,7 @@
 // moved, traces one path per pixel, adds it to what was already seen there, cleans the scattered light and develops.
 import { SPLAT, COMBINE, TRACE, TEMPORAL, DENOISE, COMPOSE, BLUR, PRESENT, TILE } from './shaders.js';
 import { PEAK_R, WAVE_N } from '../sim.js';
-import { MAX_POOLS } from './layout.js';
+import { MAX_POOLS, SX, SZ, Z0, GRID } from './layout.js';
 
 export const LIMITS = { blobs: 64, links: 48, drops: 96, lights: 16 };
 const COLS = 6, ROWS = Math.ceil(MAX_POOLS / COLS);
@@ -13,8 +13,10 @@ AT.links = AT.blobs + LIMITS.blobs * 12;
 AT.clusters = AT.links + LIMITS.links * 4;
 AT.drops = AT.clusters + MAX_POOLS * 8;
 AT.lights = AT.drops + LIMITS.drops * 4;
-const SCENE_FLOATS = AT.lights + LIMITS.lights * 16;
-const FRAME_FLOATS = 25 * 4;
+AT.grid = AT.lights + LIMITS.lights * 16;
+// the struct is rounded up to 16 bytes
+const SCENE_FLOATS = AT.grid + Math.ceil((GRID.cols * GRID.rows) / 4) * 4;
+const FRAME_FLOATS = 26 * 4;
 const PEAKS_MAX = MAX_POOLS * 64;
 // cones a little lower than the raster room's: traced, their real flanks and reflections show
 const HEIGHT = 0.74;
@@ -166,6 +168,12 @@ export async function createRenderer(canvas) {
     });
     s.drops.forEach((d, i) => sceneData.set(d, AT.drops + i * 4));
     s.lights.forEach((l, i) => sceneData.set([...l.c, 0, ...l.e1, 0, ...l.e2, 0, ...l.r, 0], AT.lights + i * 16));
+    // which pool is in each cell of the lattice, so a ray only asks the ones it passes over
+    sceneInts.fill(0xffffffff, AT.grid, AT.grid + GRID.cols * GRID.rows);
+    s.pools.forEach((p, i) => {
+      const col = Math.round(p.x / SX) + (GRID.cols >> 1), row = Math.round((p.z - Z0) / SZ) + (GRID.rows >> 1);
+      sceneInts[AT.grid + row * GRID.cols + col] = i;
+    });
     device.queue.writeBuffer(sceneBuf, 0, sceneData);
   }
 
@@ -194,6 +202,8 @@ export async function createRenderer(canvas) {
       ...atlasSize, ...(handOver ? [retired.w, retired.h] : [set.w, set.h]),
       ...walls,
       ...s.tones.flatMap((t) => [...t, 0]),
+      // how high anything of any pool reaches
+      Math.max(0.05, ...s.pools.map((p) => -0.06 + p.hmax * p.r * 0.985)), 0, 0, 0,
     ]);
     device.queue.writeBuffer(frameBuf, 0, frameData);
     lookData.set([context.canvas.width, context.canvas.height, s.time, s.exposure, Math.max(0, s.dispersion - 1) * 0.008, 0, 0, 0]);

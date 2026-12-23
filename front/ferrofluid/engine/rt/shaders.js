@@ -1,6 +1,7 @@
 // The WGSL of the path tracer. Everything in the scene is analytic (planes, a slab with holes, tori, height fields
 // and distance fields), so there is no triangle and no acceleration structure: each ray is solved exactly.
 import { PEAK_R, WAVE_N } from '../sim.js';
+import { SX, SZ, Z0, GRID } from './layout.js';
 
 export const TILE = 256;
 
@@ -86,12 +87,13 @@ struct Frame {
   atlas: vec4f,    // atlas width, height, -, -
   walls: array<vec4f, 5>,  // normal x, z, a point x, z
   tones: array<vec4f, 5>,
+  reach: vec4f,    // height of the tallest thing standing in a pool
 }
 struct Light { c: vec4f, e1: vec4f, e2: vec4f, r: vec4f }
 struct Pool { at: vec4f, liquid: vec4f, glow: vec4f, tile: vec4f } // x, z, radius, hmax | rgb, metal | rgb, power | u, v, rough, ring
 struct Blob { p: vec4f, tint: vec4f, more: vec4f } // xyz, r | rgb, film | spike
 struct Cluster { s: vec4f, n: vec4u } // bounding sphere | first blob, blobs, first link, links
-struct Scene { pools: array<Pool, 36>, blobs: array<Blob, 64>, links: array<vec4u, 48>, clusters: array<Cluster, 36>, drops: array<vec4f, 96>, lights: array<Light, 16> }
+struct Scene { pools: array<Pool, 36>, blobs: array<Blob, 64>, links: array<vec4u, 48>, clusters: array<Cluster, 36>, drops: array<vec4f, 96>, lights: array<Light, 16>, grid: array<i32, 437> }
 
 @group(0) @binding(0) var<uniform> F: Frame;
 @group(0) @binding(1) var<storage, read> S: Scene;
@@ -204,14 +206,24 @@ fn roomHit(ro: vec3f, rd: vec3f, h: ptr<function, Hit>) {
   }
 }
 
+/** The pool of a cell of the lattice, or -1. */
+fn poolIn(col: i32, row: i32) -> i32 {
+  if (abs(col) > ${GRID.cols >> 1} || abs(row) > ${GRID.rows >> 1}) { return -1; }
+  return S.grid[(row + ${GRID.rows >> 1}) * ${GRID.cols} + col + ${GRID.cols >> 1}];
+}
+
 /** The pool a point of the table top is over, or -1. */
 fn holeAt(p: vec2f) -> i32 {
-  for (var i = 0; i < i32(F.cnt.x); i++) {
-    let a = S.pools[i].at;
-    let d = p - a.xy;
-    if (dot(d, d) < a.z * a.z * 1.0816) { return i; }
-  }
-  return -1;
+  // pools only sit on cells where column + row is odd, so only one can be this near
+  let col = i32(round(p.x / ${SX}));
+  let v = (p.y - ${Z0}) / ${SZ};
+  var row = i32(floor(v));
+  if (((col + row) & 1) == 0) { row += 1; }
+  let i = poolIn(col, row);
+  if (i < 0) { return -1; }
+  let a = S.pools[i].at;
+  let d = p - a.xy;
+  return select(-1, i, dot(d, d) < a.z * a.z * 1.0816);
 }
 
 fn stone(p: vec3f) -> vec3f {
@@ -531,24 +543,47 @@ fn traceRoom(ro: vec3f, rd: vec3f) -> Hit {
   return h;
 }
 
+/** Asks only the pools under the stretch of the ray that runs at their height. */
+fn poolsHit(ro: vec3f, rd: vec3f, h: ptr<function, Hit>) {
+  var t0 = 0.0;
+  var t1 = (*h).t;
+  let top = F.reach.x;
+  if (abs(rd.y) > 1e-6) {
+    let ya = (top - ro.y) / rd.y;
+    let yb = (-0.33 - ro.y) / rd.y;
+    t0 = max(t0, min(ya, yb));
+    t1 = min(t1, max(ya, yb));
+  } else if (ro.y > top || ro.y < -0.33) { return; }
+  if (t1 <= t0) { return; }
+  let pa = ro.xz + rd.xz * t0;
+  let pb = ro.xz + rd.xz * t1;
+  // a pool reaches 1.14 radii out: 0.48 of a column and 0.68 of a row
+  let lo = (min(pa, pb) - vec2f(0.0, ${Z0})) / vec2f(${SX}, ${SZ}) - vec2f(0.48, 0.68);
+  let hi = (max(pa, pb) - vec2f(0.0, ${Z0})) / vec2f(${SX}, ${SZ}) + vec2f(0.48, 0.68);
+  let first = max(vec2i(ceil(lo)), vec2i(-${GRID.cols >> 1}, -${GRID.rows >> 1}));
+  let last = min(vec2i(floor(hi)), vec2i(${GRID.cols >> 1}, ${GRID.rows >> 1}));
+  for (var row = first.y; row <= last.y; row++) {
+    for (var col = first.x + (1 - ((first.x + row) & 1)); col <= last.x; col += 2) {
+      let i = poolIn(col, row);
+      if (i < 0) { continue; }
+      let pool = S.pools[i];
+      let o = ro.xz - pool.at.xy;
+      let a = dot(rd.xz, rd.xz);
+      let b = dot(o, rd.xz);
+      if (a > 1e-9 && dot(o, o) - b * b / a > pool.at.z * pool.at.z * 1.32) { continue; }
+      vesselHit(i, ro, rd, h);
+      liquidHit(i, ro, rd, h);
+    }
+  }
+}
+
 fn trace(ro: vec3f, rd: vec3f) -> Hit {
   var h: Hit;
   h.t = FAR; h.id = 0.0; h.emit = vec3f(0); h.albedo = vec3f(0); h.f0 = vec3f(0); h.n = -rd; h.rough = 1.0;
   roomHit(ro, rd, &h);
   lightHit(ro, rd, &h);
   tableHit(ro, rd, &h);
-  // only rays that come near the slab of the table top can meet a pool
-  if (!(ro.y > 1.2 && rd.y >= 0.0)) {
-    for (var i = 0; i < i32(F.cnt.x); i++) {
-      let pool = S.pools[i];
-      let o = ro.xz - pool.at.xy;
-      let a = dot(rd.xz, rd.xz);
-      let b = dot(o, rd.xz);
-      if (a > 1e-9 && dot(o, o) - b * b / a > pool.at.z * pool.at.z * 1.32) { continue; }
-      vesselHit(i, ro, rd, &h);
-      liquidHit(i, ro, rd, &h);
-    }
-  }
+  poolsHit(ro, rd, &h);
   spheresHit(ro, rd, &h);
   return h;
 }
@@ -610,17 +645,25 @@ fn rectLight(p: vec3f, n: vec3f, l: Light) -> vec3f {
 /** The glow of the ring of light inside the pools, as it falls on what is near. */
 fn poolGlow(p: vec3f, n: vec3f) -> vec3f {
   var sum = vec3f(0);
-  for (var i = 0; i < i32(F.cnt.x); i++) {
-    let pool = S.pools[i];
-    let d = p.xz - pool.at.xy;
-    let r = length(d);
-    if (r > pool.at.z * 2.0) { continue; }
-    // nearest point of the ring
-    let q = vec3f(pool.at.x, -0.036, pool.at.y) + vec3f(d.x, 0.0, d.y) * (pool.at.z * 1.0 / max(r, 1e-3));
-    let v = q - p;
-    let dist2 = dot(v, v);
-    let facing = max(0.0, dot(n, v) / sqrt(dist2 + 1e-5));
-    sum += pool.glow.rgb * pool.glow.a * facing * 0.016 / (dist2 + 0.016);
+  // the rings within two radii: two columns and at most three rows of the lattice
+  let at = (p.xz - vec2f(0.0, ${Z0})) / vec2f(${SX}, ${SZ});
+  let col0 = i32(floor(at.x));
+  for (var col = col0; col <= col0 + 1; col++) {
+    for (var row = i32(ceil(at.y - 1.18)); row <= i32(floor(at.y + 1.18)); row++) {
+      if (((col + row) & 1) == 0) { continue; }
+      let i = poolIn(col, row);
+      if (i < 0) { continue; }
+      let pool = S.pools[i];
+      let d = p.xz - pool.at.xy;
+      let r = length(d);
+      if (r > pool.at.z * 2.0) { continue; }
+      // nearest point of the ring
+      let q = vec3f(pool.at.x, -0.036, pool.at.y) + vec3f(d.x, 0.0, d.y) * (pool.at.z * 1.0 / max(r, 1e-3));
+      let v = q - p;
+      let dist2 = dot(v, v);
+      let facing = max(0.0, dot(n, v) / sqrt(dist2 + 1e-5));
+      sum += pool.glow.rgb * pool.glow.a * facing * 0.016 / (dist2 + 0.016);
+    }
   }
   return sum;
 }
