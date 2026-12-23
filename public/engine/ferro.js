@@ -6,12 +6,17 @@ const PEAK_R = 0.245; // support radius of a single peak
 const WAVE_N = 72;
 
 // Per status: field strength, spike height, swirl, jitter, ripple rings, and what the liquid is made of.
+const shape = (field, height, swirl, jitter, rings, tint, rough = 0.08) => ({ field, height, swirl, jitter, rings, tint, rough });
+const busy = (tint) => shape(0.9, 0.76, 0.2, 0.04, 0, tint, 0.045); // ferrofluid
 const PRESET = {
-  idle: { field: 0.0, height: 0.1, swirl: 0.04, jitter: 0.0, rings: 1, tint: '#c9ccd1', rough: 0.07 }, // mercury mirror
-  working: { field: 0.9, height: 0.76, swirl: 0.2, jitter: 0.04, rings: 0, tint: '#3a3d45', rough: 0.045 }, // ferrofluid
-  context: { field: 0.55, height: 0.74, swirl: 0.08, jitter: 0.0, rings: 0, tint: '#8c6f33', rough: 0.1 },
-  waiting: { field: 0.5, height: 0.34, swirl: 0.0, jitter: 0.0, rings: 0.4, tint: '#6a6468', rough: 0.08 },
-  fault: { field: 0.55, height: 0.3, swirl: -0.5, jitter: 0.6, rings: 0, tint: '#3d0a10', rough: 0.1 },
+  done: shape(0.0, 0.1, 0.04, 0.0, 1, '#c3d6c8', 0.07), // still mercury
+  working: busy('#2c4652'),
+  check: busy('#8d929c'),
+  ship: busy('#7a672a'),
+  context: shape(0.55, 0.74, 0.08, 0.0, 0, '#3b478f', 0.1),
+  waiting: shape(0.5, 0.34, 0.0, 0.0, 0.4, '#8a332e'),
+  quota: shape(0.55, 0.3, -0.5, 0.6, 0, '#7a2257', 0.1),
+  fault: shape(0.55, 0.3, -0.5, 0.6, 0, '#2a2c31', 0.1),
 };
 const NUMBERS = ['field', 'height', 'swirl', 'jitter', 'rings', 'rough'];
 
@@ -31,8 +36,8 @@ export class Ferro {
     this.u = new Float32Array(WAVE_N * WAVE_N);
     this.uPrev = new Float32Array(WAVE_N * WAVE_N);
     this.magnet = { x: 0, z: 0, k: 0, target: 0 };
-    this.kind = 'idle';
-    this.p = { ...PRESET.idle };
+    this.kind = 'done';
+    this.p = { ...PRESET.done };
     this.tint = new THREE.Color();
     this.boost = 0;
     this.gain = 1;
@@ -72,7 +77,7 @@ export class Ferro {
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), this.radius * 1.5);
 
-    const m = new THREE.MeshPhysicalNodeMaterial({ color: new THREE.Color(PRESET.idle.tint), roughness: PRESET.idle.rough, metalness: 1, envMapIntensity: 1.9 });
+    const m = new THREE.MeshPhysicalNodeMaterial({ color: new THREE.Color(PRESET.done.tint), roughness: PRESET.done.rough, metalness: 1, envMapIntensity: 1.9 });
     this.material = m;
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.castShadow = true;
@@ -80,7 +85,7 @@ export class Ferro {
   }
 
   still = 0;
-  setKind(kind) { this.kind = PRESET[kind] ? kind : 'idle'; }
+  setKind(kind) { this.kind = PRESET[kind] ? kind : 'done'; }
   kick(amount = 1) { this.boost = Math.min(1.4, this.boost + amount); }
 
   // Impulse on the wave field at unit-disk coordinates.
@@ -155,7 +160,7 @@ export class Ferro {
   #bake() {
     const n = this.n, h = this.h, cell = 2 / (n - 1);
     h.fill(0);
-    const R = PEAK_R, eps = 0.045, e1 = Math.sqrt(1 + eps * eps) - eps;
+    const R = PEAK_R, eps = 0.045 * this.tension ** 3, e1 = Math.sqrt(1 + eps * eps) - eps;
     for (const p of this.peaks) {
       if (p.a < 0.004) continue;
       const i0 = Math.max(0, Math.ceil((p.x - R + 1) / cell)), i1 = Math.min(n - 1, Math.floor((p.x + R + 1) / cell));
@@ -221,7 +226,7 @@ export class Ferro {
     }
     // a calm mirror barely changes: redraw it 15 times a second instead of every frame
     this.still += dt;
-    if (this.kind === 'idle' && this.boost < 0.05 && this.magnet.k < 0.02 && this.still < 1 / 15) return;
+    if (this.kind === 'done' && this.boost < 0.05 && this.magnet.k < 0.02 && this.still < 1 / 15) return;
     this.still = 0;
     this.#bake();
     this.#upload();

@@ -31,11 +31,25 @@ try {
   // --- live data, awkward on purpose
   const { page, errors, store } = await open('/');
   const text = await page.locator('body').innerText();
-  check('live stream connected', /\bEN VIVO\b/.test(text));
+  check('live stream connected', /ÚLTIMAS 24 H/.test(text) && !/SIN CONEXIÓN/.test(text));
   check('nothing injected', !(await page.evaluate(() => window.pwned)) && !(await page.locator('.q-list img, .req script').count()));
   check('long approval shown verbatim with what is missing', text.includes('rm -rf build') && text.includes('Faltan 321 caracteres'));
   check('approval names its project from the folder', text.includes('asks pide usar Bash'));
-  check('unreported quota is not drawn as unlimited', (await page.locator('.reservoirs canvas').getAttribute('aria-label')).includes('Claude sin informar'));
+  check('unreported quota is not drawn as unlimited', /Claude[^]*?Sin límite informado/.test(await page.locator('.reservoirs').innerText()) && (await page.locator('.reservoirs .harness').first().locator('.limit').count()) === 0);
+  check('no demo switch, no UTC', !/\bDEMO\b|UTC/.test(await page.locator('.top').innerText()));
+  check('the log has the last 24 hours and scrolls', canvas.calls.some((c) => c.url.startsWith('/api/session')) && await page.locator('.stream ol').evaluate((e) => getComputedStyle(e).overflowY === 'auto'));
+  // every counter opens exactly what it counts
+  for (const [label, only] of [['ESPERAN', 'waiting'], ['CONTEXTO', 'context'], ['FALLOS', 'fault']]) {
+    const counter = page.locator('.top .stat', { hasText: label });
+    const n = Number(await counter.locator('strong').innerText());
+    await counter.click();
+    check(`counter ${only} lists its own`, (await page.locator('.q-list .q').count()) === Math.min(80, n) && (await page.locator('.queue .only').isVisible()), String(n));
+  }
+  await page.locator('.top .stat', { hasText: 'AGENTES' }).click();
+  check('the agents counter lists all again', !(await page.locator('.queue .only').isVisible()));
+  const map = await page.locator('.constel canvas').boundingBox();
+  await page.mouse.move(map.x + 20, map.y + 20); await page.mouse.down(); await page.mouse.move(map.x + 90, map.y + 70, { steps: 5 }); await page.mouse.up();
+  check('dragging the constellation selects nothing', !(await store('s.state.selection')));
   check('agent list says how many are left out', /\+\d+ MÁS/.test(text));
   check('four pools at most', (await page.evaluate(() => window.__stage.anchors().length)) <= 4);
   check('a waiting agent wears the reticle', (await page.locator('.labels .sight').count()) >= 1);

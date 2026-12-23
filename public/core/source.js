@@ -73,6 +73,12 @@ export async function openEditor(cwd) {
   catch (e) { toast(t(`EDITOR ERROR: ${e.message}`, `ERROR DEL EDITOR: ${e.message}`)); }
 }
 
+/** The last 24 hours of every agent's activity, or null if it cannot be read now. */
+export async function fetchHistory() {
+  try { const r = await fetch('/api/history', { cache: 'no-store' }); return r.ok ? (await r.json()).events : null; }
+  catch { return null; }
+}
+
 export async function sessionDetail(id) {
   if (state.mode !== 'live') return null;
   try { const r = await fetch(`/api/session?id=${encodeURIComponent(id)}`, { cache: 'no-store' }); return r.ok ? await r.json() : null; } // { events, files }

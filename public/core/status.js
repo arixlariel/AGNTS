@@ -1,17 +1,18 @@
 // What an agent's status means, in words. The backend decides every status (thresholds included);
 // nothing here re-derives one, so the office and Agent Canvas can never disagree.
 import { t } from './i18n.js';
-const FAULTS = new Set(['error', 'loop', 'collision', 'quota']);
-
-// A large context, or a question guessed from the last message, stops being news after a day.
-const old = (s) => s.state !== 'working' && s.lastActive > 0 && Date.now() - s.lastActive > 86_400_000;
+// The same kinds, order and colour code as Agent Canvas (its public/palette.js): the colour depends only on
+// the status the backend decided, and lasts until whatever caused it is resolved.
+export const KINDS = ['waiting', 'quota', 'fault', 'context', 'check', 'ship', 'working', 'done'];
+/** The only ones that alert: the agent is stopped, waiting for you. */
+export const ALERT_KINDS = KINDS.slice(0, 3);
+// Agent Canvas's variants for dark backgrounds
+export const KIND_COLOR = { waiting: '#ff4236', quota: '#ff4eb8', fault: '#6c717a', context: '#6478ff', check: '#eef4ff', ship: '#ffd43b', working: '#38ccff', done: '#74d68c' };
+const KIND_OF = { waiting: 'waiting', quota: 'quota', error: 'fault', loop: 'fault', collision: 'fault', context: 'context', debug: 'check', security: 'check', seo: 'check', shipped: 'ship', build: 'ship', deploy: 'ship' };
 
 export function sessionKind(s) {
-  if (s.hitlPending || (s.status === 'waiting' && !(s.waitingFor === 'answer' && old(s)))) return 'waiting';
-  if (FAULTS.has(s.status)) return 'fault';
-  if (s.status === 'context' && !old(s)) return 'context';
-  if (s.state === 'working') return 'working';
-  return 'idle';
+  if (s.hitlPending) return 'waiting';
+  return KIND_OF[s.status] || (s.state === 'working' ? 'working' : 'done');
 }
 
 const TASK = { debug: t('Running tests', 'Ejecutando tests'), security: t('Security check', 'Revisión de seguridad'), seo: t('SEO check', 'Revisión de SEO'), shipped: t('Publishing changes', 'Publicando cambios'), build: t('Building', 'Compilando'), deploy: t('Deploying', 'Desplegando') };
@@ -36,7 +37,7 @@ export function statusText(s, now = Date.now()) {
   if (s.status === 'error') return t('Stopped on an error', 'Parado por un error');
   if (s.status === 'context') return t('Large context', 'Contexto grande');
   if (TASK[s.status]) return TASK[s.status];
-  return s.state === 'working' ? t('Working', 'Trabajando') : t('Idle', 'En reposo');
+  return s.state === 'working' ? t('Working', 'Trabajando') : t('Finished', 'Terminado');
 }
 
 /** Tokens in context against the point where the harness compacts, or its window. Null when neither is known. */

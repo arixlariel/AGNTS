@@ -10,8 +10,11 @@ const FORCE = { spawn: 1.3, status: 1.1, compact: 1.2, activity: 0.5, exit: 0.8 
 
 export function createSeismograph(anim) {
   const canvas = h('canvas', { role: 'img', 'aria-label': t('Activity timeline per project', 'Actividad de cada proyecto en el tiempo') });
-  const meta = h('b', {}, `${t('LAST', 'ÚLTIMOS')} ${SPAN}s`);
-  const el = panel('seismo', t('SEISMOGRAPH', 'SISMÓGRAFO'), meta, canvas);
+  const meta = h('b', {}, t('LAST 90 SECONDS', 'ÚLTIMOS 90 SEGUNDOS'));
+  canvas.title = t('One line per project: it jumps each time one of its agents does something. A diamond marks a new agent or a change of state', 'Una línea por proyecto: salta cada vez que uno de sus agentes hace algo. Un rombo marca un agente nuevo o un cambio de estado');
+  const scroller = h('div', { class: 'lanes' }, canvas);
+  const axis = h('p', { class: 'note axis' }, h('span', {}, t('90 s ago', 'hace 90 s')), h('span', {}, t('now', 'ahora')));
+  const el = panel('seismo', t('SEISMOGRAPH', 'SISMÓGRAFO'), meta, scroller, axis);
   const lanes = new Map();
   let marks = [], acc = 0, shown = [];
 
@@ -24,7 +27,7 @@ export function createSeismograph(anim) {
     const names = new Set(state.projects.map((p) => p.name));
     for (const k of lanes.keys()) if (!names.has(k)) lanes.delete(k);
     for (const p of state.projects) Object.assign(lane(p.name), { kind: p.kind, working: p.working, last: p.lastActive });
-    meta.textContent = lanes.size > shown.length && shown.length ? `${t('LAST', 'ÚLTIMOS')} ${SPAN}s · ${shown.length} ${t('OF', 'DE')} ${lanes.size}` : `${t('LAST', 'ÚLTIMOS')} ${SPAN}s`;
+    canvas.style.height = `${Math.max(1, lanes.size) * 22}px`;
   });
   on('event', (e) => {
     const name = e.session?.project;
@@ -56,9 +59,9 @@ export function createSeismograph(anim) {
     }
     const f = fit(canvas);
     if (!f) return;
-    // as many lanes as stay readable, the busiest and most recently heard first
+    // every project has a lane, the busiest and most recently heard first
     const { ctx, w, h: ht } = f;
-    const names = [...lanes.keys()].sort((a, b) => lanes.get(b).working - lanes.get(a).working || lanes.get(b).last - lanes.get(a).last).slice(0, Math.max(1, Math.floor(ht / 22))).sort();
+    const names = [...lanes.keys()].sort((a, b) => lanes.get(b).working - lanes.get(a).working || lanes.get(b).last - lanes.get(a).last);
     hits = [];
     shown = names;
     if (!names.length) return;

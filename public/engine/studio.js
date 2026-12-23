@@ -61,7 +61,7 @@ export function buildSlab(scene) {
   const geo = new THREE.ExtrudeGeometry(shape, { depth: SLAB.h, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 2, curveSegments: 96 });
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, -SLAB.h - 0.015, 0);
-  const slab = new THREE.Mesh(geo, paint('#2b2d31', { rough: 0.78, speckle: 0.09, scale: 60 }));
+  const slab = new THREE.Mesh(geo, paint('#2b2d31', { rough: 0.78, speckle: 0 }));
   slab.receiveShadow = true;
   slab.castShadow = true;
   scene.add(slab);

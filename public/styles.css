@@ -1,6 +1,6 @@
 :root{
   --bg:#141517; --panel:#1d1e21; --line:#37393d; --line2:#5a5d63;
-  --ink:#e8e9eb; --ink2:#a9acb2; --ink3:#74777e; --working:#a8c8e0; --waiting:#ff4a42;
+  --ink:#e8e9eb; --ink2:#a9acb2; --ink3:#74777e; --working:#38ccff; --waiting:#ff4236;
   --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
   --top:46px; --left:238px; --right:264px; --gap:6px;
 }
@@ -19,10 +19,6 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 .stage{grid-area:stage;position:relative;min-width:0;min-height:0;overflow:hidden;background:#2a2b2e}
 #gl-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .stage::after{content:"";position:absolute;inset:0;pointer-events:none;border:1px solid var(--line2);z-index:6}
-/* thin plotting grid and crosses over the room */
-.gridlines{position:absolute;inset:0;pointer-events:none;z-index:5;opacity:.5;
-  background:linear-gradient(rgba(255,255,255,.09) 1px,transparent 1px) 0 50%/100% 132px,linear-gradient(90deg,rgba(255,255,255,.09) 1px,transparent 1px) 50% 0/132px 100%;
-  mix-blend-mode:overlay}
 .corner{position:absolute;width:14px;height:14px;border:solid var(--ink);border-width:1px 0 0 1px;opacity:.6;z-index:7;pointer-events:none}
 .corner.tl{top:10px;left:10px}.corner.tr{top:10px;right:10px;rotate:90deg}.corner.br{bottom:10px;right:10px;rotate:180deg}.corner.bl{bottom:10px;left:10px;rotate:270deg}
 .compass{position:absolute;left:26px;bottom:34px;width:52px;height:52px;border:1px solid rgba(255,255,255,.55);border-radius:50%;pointer-events:none;z-index:7}
@@ -45,6 +41,8 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 .brand p{color:var(--ink3);letter-spacing:.1em;font-size:9px;white-space:nowrap}
 .stats{display:flex;gap:2px}
 .stat{display:flex;align-items:baseline;gap:6px;padding:4px 10px;border-left:1px solid var(--line)}
+.stat:hover{background:rgba(255,255,255,.06)}
+.stat i{align-self:center;width:7px;height:7px;border-radius:50%;background:var(--c)}
 .stat strong{font:600 15px/1 var(--mono);color:var(--c,var(--ink));font-variant-numeric:tabular-nums}
 .stat span{font-size:9px;letter-spacing:.1em;color:var(--ink3)}
 .stat.bump strong{animation:bump .6s cubic-bezier(.2,2.4,.4,1)}
@@ -53,6 +51,8 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 .clock{font:600 12px/1.2 var(--mono);letter-spacing:.06em;margin-right:6px;font-variant-numeric:tabular-nums;text-align:right}
 .clock small{display:block;font:9px/1.2 var(--mono);color:var(--ink3);letter-spacing:.1em}
 .chip{border:1px solid var(--line2);border-radius:2px;padding:6px 9px;letter-spacing:.12em;font-size:10px;color:var(--ink2);white-space:nowrap;transition:.2s}
+.chip[hidden]{display:none}
+span.chip{cursor:default}
 .chip:hover{color:var(--ink);background:rgba(255,255,255,.05)}
 .chip[aria-pressed="true"]{color:#05060a;background:var(--ink);border-color:var(--ink)}
 .pip{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--c,var(--ink3));margin-right:6px;vertical-align:1px}
@@ -70,9 +70,12 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 
 /* queue */
 .queue{flex:1}
-.filters{display:flex;gap:3px}
-.filters button{font:10px var(--mono);letter-spacing:.08em;padding:2px 6px;border-radius:3px;color:var(--ink3);border:1px solid transparent}
+.queue .head{gap:4px;padding-right:4px}
+.filters{display:flex;gap:1px;flex:none}
+.filters button{font:10px var(--mono);letter-spacing:.04em;padding:2px 4px;border-radius:3px;color:var(--ink3);border:1px solid transparent}
 .filters button[aria-pressed="true"]{color:var(--ink);border-color:var(--line2)}
+.only{margin:5px 5px 0;padding:3px 8px;border:1px solid var(--c);color:var(--c);letter-spacing:.1em;font-size:9.5px;text-align:left}
+.only[hidden]{display:none}
 .q-list{list-style:none;overflow:auto;padding:5px;flex:1}
 .q{display:grid;grid-template-columns:3px 1fr auto;gap:8px;width:100%;text-align:left;padding:4px 7px 4px 0;margin-bottom:3px;border:1px solid var(--line);border-radius:1px;align-items:center;transition:background .2s}
 .q i{align-self:stretch;background:var(--c);margin:-4px 0}
@@ -89,6 +92,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 
 /* field dials */
 .field{flex:none}
+.note{padding:0 9px 6px;color:var(--ink3);font-size:9px;letter-spacing:.06em;text-align:center}
 .dials{display:grid;grid-template-columns:repeat(3,1fr);padding:6px 4px 8px}
 .dial{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:ns-resize;touch-action:none;user-select:none}
 .dial svg{width:54px;height:54px}
@@ -109,19 +113,33 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 .hold span{position:relative}
 .hint{margin-top:6px;color:var(--ink3);font-size:9px;letter-spacing:.14em;text-align:center}
 
-.reservoirs{flex:none}
-.reservoirs canvas{width:100%;height:132px;display:block}
+.reservoirs{flex:none;max-height:36%}
+.reservoirs .body{overflow:auto;padding:2px 9px 6px}
+.reservoirs.flash{animation:ring 1.4s ease-out}
+@keyframes ring{0%,40%{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink)}}
+.harness{padding:5px 0;border-bottom:1px solid var(--line)}
+.harness:last-child{border-bottom:0}
+.harness .line{display:flex;justify-content:space-between;gap:8px;font-size:10px}
+.harness .line strong{font-weight:600}
+.harness .line span{color:var(--ink2)}
+.harness p{color:var(--ink3);font-size:9px}
+.limit{display:grid;grid-template-columns:42px 1fr auto;gap:6px;align-items:center;font-size:9px;color:var(--ink3);margin-top:2px}
+.limit i{height:4px;background:rgba(255,255,255,.08)}
+.limit u{display:block;height:100%}
+.limit b{font-weight:400;color:var(--ink2)}
 .constel{flex:1.2}
-.constel canvas{flex:1;width:100%;min-height:0;display:block;cursor:crosshair}
+.constel canvas{flex:1;width:100%;min-height:0;display:block;cursor:grab;touch-action:none}
 
-.seismo{flex:none;height:124px}
-.seismo canvas{flex:1;width:100%;min-height:0;display:block;cursor:crosshair}
+.seismo{flex:none;height:136px}
+.seismo .lanes{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden}
+.seismo canvas{width:100%;display:block;cursor:pointer}
+.axis{display:flex;justify-content:space-between;padding:1px 8px 2px 92px}
 .stream{flex:1}
-.stream ol{list-style:none;overflow:hidden;flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:4px 10px 6px;mask-image:linear-gradient(transparent,#000 38%)}
-.stream li{flex:none;line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;color:var(--ink2);animation:slide .35s ease-out}
+.stream ol{list-style:none;overflow-y:auto;overflow-x:hidden;flex:1;min-height:0;padding:4px 8px 6px 10px}
+.stream li{line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;color:var(--ink2);cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 15.5px}
+.stream li:hover{background:rgba(255,255,255,.05)}
 .stream li time{color:var(--ink3);margin-right:6px}
 .stream li em{font-style:normal;color:var(--c);margin-right:6px}
-@keyframes slide{from{opacity:0;translate:-10px 0}}
 
 /* callouts */
 .labels{position:absolute;inset:0;pointer-events:none;z-index:8}
@@ -178,7 +196,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
   .rail.right{right:8px;translate:120% 0}.rail.left{left:8px}
   .shell.drawers .rail{translate:0 0;bottom:auto;height:calc((100% - var(--top) - 32px) / 2)}
   .shell.drawers .rail.right{top:auto;bottom:8px;right:auto;left:8px}
-  .clock,.brand h1,.tools .opt,.keys,.tag span,.compass,.gridlines{display:none}
+  .clock,.brand h1,.tools .opt,.keys,.tag span,.compass{display:none}
   .tag strong{font-size:10px}
 }
 .only-narrow{display:none}@media (max-width:860px){.only-narrow{display:inline-block}}
@@ -191,3 +209,14 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 .req .where{color:var(--ink3);overflow-wrap:anywhere;font-size:10px}
 .req .hold:disabled{opacity:.35;cursor:not-allowed}
 .req .chip{margin-top:7px}
+/* short screens: the lists keep the room */
+@media (max-height:820px) and (min-width:861px){
+  .basins{max-height:22%}
+  .basin{height:44px}
+  .seismo{height:104px}
+  .dial svg{width:40px;height:40px}
+  .field .note,.harness p{display:none}
+  .harness{padding:3px 0}
+  .chamber .body{padding:6px 11px 8px}
+  .seal canvas{width:36px;height:36px}
+}

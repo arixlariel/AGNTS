@@ -3,7 +3,7 @@ import { t } from '../core/i18n.js';
 import { state, on, setKnob } from '../core/store.js';
 import { h, s, panel } from './dom.js';
 
-const DEFS = [['flux', t('FLUX', 'FLUJO'), 0, 1.6, t('How tall the ferrofluid peaks grow', 'Altura de las púas del ferrofluido')], ['tension', t('TENSION', 'TENSIÓN'), 0.4, 1.6, t('How stiff the ferrofluid surface is', 'Rigidez de la superficie del ferrofluido')], ['dispersion', t('PRISM', 'PRISMA'), 0, 1.8, t('Iridescence and colour fringe', 'Irisación y franja de color')]];
+const DEFS = [['flux', t('SPIKES', 'PÚAS'), 0, 1.6, t('Height of the ferrofluid spikes · double click resets', 'Altura de las púas del ferrofluido · doble clic para volver a 1')], ['tension', t('ROUNDNESS', 'REDONDEZ'), 0.4, 1.6, t('From needle spikes to rounded mounds · double click resets', 'De púas afiladas a montículos redondos · doble clic para volver a 1')], ['dispersion', t('RAINBOW', 'IRISADO'), 0, 1.8, t('Rainbow sheen on the floating spheres · double click resets', 'Brillo de arcoíris en las esferas flotantes · doble clic para volver a 1')]];
 const arc = (from, to, r = 27) => {
   const p = (a) => `${33 + r * Math.sin(a)} ${33 - r * Math.cos(a)}`;
   return `M ${p(from)} A ${r} ${r} 0 ${to - from > Math.PI ? 1 : 0} 1 ${p(to)}`;
@@ -52,5 +52,5 @@ export function createDials() {
     paint();
     grid.append(el);
   }
-  return panel('field', t('MAGNETIC FIELD', 'CAMPO MAGNÉTICO'), h('b', {}, t('DRAG · 2× RESET', 'ARRASTRA · 2× REINICIA')), grid);
+  return panel('field', t('MAGNETIC FIELD', 'CAMPO MAGNÉTICO'), null, grid, h('p', { class: 'note' }, t('Looks only: the data does not change', 'Solo cambian el aspecto, no los datos')));
 }

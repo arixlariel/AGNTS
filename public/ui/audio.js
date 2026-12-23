@@ -19,7 +19,7 @@ export function createAudio() {
     } else if (e.type === 'exit') tone(600, 180, 0.35, 0.06);
     else if (e.type === 'compact') tone(900, 300, 0.25, 0.06);
     else if (e.kind === 'waiting') { tone(392, 392, 1.1, 0.12); tone(587, 587, 1.3, 0.08, 'sine', 0.16); }
-    else if (e.kind === 'fault') tone(160, 62, 0.6, 0.16, 'triangle');
+    else if (e.kind === 'fault' || e.kind === 'quota') tone(160, 62, 0.6, 0.16, 'triangle');
     else if (e.type === 'spawn') { tone(300, 900, 0.3, 0.07); }
   });
   return function toggle() {

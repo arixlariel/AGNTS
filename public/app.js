@@ -5,7 +5,7 @@ import { state } from './core/store.js';
 
 const canvas = document.getElementById('gl-canvas');
 document.documentElement.lang = LANG;
-canvas.setAttribute('aria-label', t('Interactive 3D ferrofluid agent monolith', 'Monolito 3D interactivo de agentes en ferrofluido'));
+canvas.setAttribute('aria-label', t('Interactive 3D ferrofluid agent office', 'Oficina 3D interactiva de agentes en ferrofluido'));
 try {
   const stage = await createStage(canvas);
   window.__stage = stage;

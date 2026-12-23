@@ -71,6 +71,28 @@ async function forward(req, res, upstreamPath) {
   }
 }
 
+// The page's log covers 24 hours; Agent Canvas hands that out one conversation at a time (its last 100 actions each).
+async function history(res) {
+  const get = async (p) => {
+    const r = await fetch(new URL(p, UPSTREAM), { headers: { 'x-agent-canvas': '1' }, signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  };
+  try {
+    const { sessions = [] } = await get('/api/state'), since = Date.now() - 86_400_000, events = [];
+    const recent = sessions.filter((s) => s.lastActive >= since).slice(0, 150);
+    for (let i = 0; i < recent.length; i += 8) {
+      await Promise.all(recent.slice(i, i + 8).map(async ({ id }) => {
+        const detail = await get(`/api/session?id=${encodeURIComponent(id)}`).catch(() => null);
+        for (const e of detail?.events || []) if (e.t >= since && e.text) events.push({ id, t: e.t, kind: e.kind, text: e.text });
+      }));
+    }
+    sendJson(res, 200, { events: events.sort((a, b) => a.t - b.t).slice(-3000) });
+  } catch (e) {
+    sendJson(res, 502, { offline: true, error: 'Agent Canvas is not answering', reason: e.name });
+  }
+}
+
 function stream(req, res) {
   const up = http.get(new URL('/events', UPSTREAM), { headers: { accept: 'text/event-stream' } }, (from) => {
     if (from.statusCode !== 200) { from.resume(); return sendJson(res, 502, { offline: true, status: from.statusCode }); }
@@ -104,6 +126,7 @@ async function handle(req, res) {
   if (req.method !== 'GET') return sendJson(res, 405, { error: 'method not allowed' });
   if (pathname === '/events') return stream(req, res);
   if (pathname === '/api/state') return forward(req, res, pathname);
+  if (pathname === '/api/history') return history(res);
   if (pathname === '/api/session') return forward(req, res, `/api/session?id=${encodeURIComponent(url.searchParams.get('id') || '')}`);
   if (pathname === '/favicon.ico') { res.writeHead(204, HEADERS); return res.end(); }
   if (pathname.includes('\0')) return sendText(res, 400, 'bad request');

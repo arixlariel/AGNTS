@@ -27,7 +27,7 @@ export function createBasins(anim) {
       c.btn.style.setProperty('--c', color(p.kind));
       c.btn.classList.toggle('sel', state.selection?.type === 'project' && state.selection.id === p.name);
       // the card is narrow: with an alert on it, the bare ratio is enough
-      c.m.textContent = p.counts.waiting || p.counts.fault ? needs(p).replace(/ (WORKING|ACTIVOS)$/, '') : needs(p);
+      c.m.textContent = p.counts.waiting || p.counts.quota || p.counts.fault ? needs(p).split(' · ')[0] : needs(p);
       c.btn.title = `${p.name} · ${needs(p)}`;
     }
     meta.textContent = `${state.projects.length}`;

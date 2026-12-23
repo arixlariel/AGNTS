@@ -25,9 +25,11 @@ const CALLOUTS = [
 
 const DAY = 86_400_000;
 // A sphere is someone in the room: busy, waiting on you, broken, or seen in the last day. The rest are in the lists.
-const inRoom = (s) => ['waiting', 'fault'].includes(store.sessionKind(s)) || s.state === 'working' || Date.now() - (s.lastActive || 0) < DAY;
-const PLACE = { working: 0, idle: 1, context: 1, fault: 2, waiting: 3 };
-const URGENCY = { waiting: 5, fault: 4, working: 3, context: 2, idle: 1 };
+const inRoom = (s) => store.ALERT_KINDS.includes(store.sessionKind(s)) || s.state === 'working' || Date.now() - (s.lastActive || 0) < DAY;
+const PLACE = { working: 0, check: 0, ship: 0, done: 1, context: 1, fault: 2, quota: 2, waiting: 3 };
+// which projects get a pool: alerts, then whoever is busy
+const URGENCY = { waiting: 8, quota: 7, fault: 6, check: 5, ship: 4, working: 3, context: 2, done: 1 };
+const TINT = { waiting: '#ff9a90', quota: '#e79ac8', fault: '#565b66', context: '#aab6ff', check: '#f4f7ff', ship: '#f3dc9a', working: '#bfe6fa', done: '#c3d3c8' };
 
 export async function createStage(canvas) {
   // with reduced motion nothing drifts, bobs or ripples on its own; only real events move
@@ -88,7 +90,7 @@ export async function createStage(canvas) {
       const slot = [PLACE[p.kind], 0, 1, 2, 3].map((i) => slots[i]).find((s) => s && !s.project);
       slot.project = p;
     }
-    for (const s of slots) s.vessel.setKind(s.project ? s.project.kind : 'idle');
+    for (const s of slots) s.vessel.setKind(s.project ? s.project.kind : 'done');
     seat();
   }
   // One molecule for the whole office: the most urgent agents in the room, plus the selected one.
@@ -322,7 +324,7 @@ export async function createStage(canvas) {
     for (const [id, a] of agents) {
       const i = a.seat;
       tmp.copy(SEATS[i]);
-      const busy = calm ? 0 : a.kind === 'working' ? 0.09 : a.kind === 'waiting' ? 0 : 0.035;
+      const busy = calm ? 0 : a.session.state === 'working' ? 0.09 : a.kind === 'waiting' ? 0 : 0.035;
       tmp.x += Math.sin(t * 0.7 + a.seed) * busy;
       tmp.y += Math.sin(t * 1.1 + a.seed * 2) * busy;
       if (a.kind === 'fault' && !calm) { tmp.x += Math.sin(t * 17 + a.seed) * 0.03; tmp.y += Math.cos(t * 21 + a.seed) * 0.03; }
@@ -338,17 +340,17 @@ export async function createStage(canvas) {
       const resting = a.session.state !== 'working' && a.kind !== 'waiting' && Date.now() - (a.session.lastActive || 0) > DAY / 24;
       a.radius = (0.23 + used * 0.13) * (resting ? 0.72 : 1) * a.grow * (picked ? 1.2 + Math.sin(t * 5) * 0.03 : 1);
       // something just happened: the sphere swells for a moment
-      const beat = a.kind === 'working' ? 1 + 0.07 * Math.max(0, 1 - (Date.now() - (a.session.lastActive || 0)) / 1500) : 1;
+      const beat = a.session.state === 'working' ? 1 + 0.07 * Math.max(0, 1 - (Date.now() - (a.session.lastActive || 0)) / 1500) : 1;
       molecule.blobs[i].set(a.pos.x, a.pos.y, a.pos.z, a.radius * beat);
       // spheres stay clean; only a broken one grows thorns
       const bristle = a.kind === 'fault' ? 0.3 : 0;
       a.bristle = (a.bristle || 0) + (bristle - (a.bristle || 0)) * (1 - Math.exp(-4 * dt));
       molecule.spikes[i] = a.bristle * a.radius;
       molecule.film[i] = a === fullest ? 1 : 0;
-      molecule.tints[i].set(a.kind === 'fault' ? '#8d1222' : a.kind === 'waiting' ? '#e2b4b4' : a.kind === 'working' ? '#dcecf7' : '#c9cbd0');
+      molecule.tints[i].set(TINT[a.kind]);
       at[i] = a;
       a.drip -= dt;
-      if (a.kind === 'working' && a.drip <= 0) { a.drip = 1.4 + Math.random() * 2.6; dripFrom(a); }
+      if (a.session.state === 'working' && a.drip <= 0) { a.drip = 1.4 + Math.random() * 2.6; dripFrom(a); }
     }
     let n = 0;
     for (const [p, q] of LINKS) {

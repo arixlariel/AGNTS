@@ -1,22 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contextFill, sessionKind, statusText } from '../public/core/status.js';
+import { ALERT_KINDS, contextFill, sessionKind, statusText } from '../public/core/status.js';
 import { fixture } from './fake-canvas.mjs';
 
-test('the kind follows the backend status, with no thresholds of its own', () => {
-  assert.equal(sessionKind({ ctx: { used: 900_000, max: 1_000_000 }, state: 'idle' }), 'idle');
-  assert.equal(sessionKind({ status: 'context' }), 'context');
-  for (const status of ['error', 'loop', 'collision', 'quota']) assert.equal(sessionKind({ status }), 'fault');
-  assert.equal(sessionKind({ status: 'build', state: 'working' }), 'working');
+test('the kind and its colour follow the backend status, as in Agent Canvas', () => {
+  assert.equal(sessionKind({ ctx: { used: 900_000, max: 1_000_000 }, state: 'idle' }), 'done');
+  assert.equal(sessionKind({ state: 'working' }), 'working');
+  const expected = { waiting: 'waiting', quota: 'quota', error: 'fault', loop: 'fault', collision: 'fault', context: 'context', debug: 'check', security: 'check', seo: 'check', shipped: 'ship', build: 'ship', deploy: 'ship' };
+  for (const [status, kind] of Object.entries(expected)) assert.equal(sessionKind({ status, state: 'working', lastActive: 1 }), kind, status);
   assert.equal(sessionKind({ status: 'error', hitlPending: { toolName: 'Bash' } }), 'waiting');
-});
-
-test('an old large context or guessed question is no longer an alert', () => {
-  const lastActive = Date.now() - 2 * 86_400_000;
-  assert.equal(sessionKind({ status: 'context', lastActive }), 'idle');
-  assert.equal(sessionKind({ status: 'waiting', waitingFor: 'answer', lastActive }), 'idle');
-  assert.equal(sessionKind({ status: 'waiting', waitingFor: 'approval', lastActive }), 'waiting');
-  assert.equal(sessionKind({ status: 'context', lastActive: Date.now() }), 'context');
+  assert.deepEqual(ALERT_KINDS, ['waiting', 'quota', 'fault']);
 });
 
 test('context fill is only given when the harness says where it ends', () => {

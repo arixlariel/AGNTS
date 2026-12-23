@@ -19,20 +19,33 @@ El interruptor de arriba dice de dónde salen los datos: `EN VIVO` (Agent Canvas
 
 Un estudio con dos paredes y una losa con cuatro estanques. Encima flota la molécula: una esfera por agente.
 
+Los colores son los mismos que en Agent Canvas y dependen solo del estado. Si coinciden varios, gana el de más arriba:
+
+| Color | Qué pasa |
+|---|---|
+| Rojo | Espera tu permiso o tu respuesta |
+| Rosa | Ha llegado al límite de uso |
+| Gris oscuro | Se paró por un error, repite lo mismo sin avanzar o coincide con otro agente en la carpeta |
+| Azul | El contexto pasa del umbral (125.000 tokens) |
+| Blanco | Pasa tests o revisa la seguridad o el SEO |
+| Amarillo | Hace commit, push, compila o despliega |
+| Celeste | Trabaja |
+| Verde | Ha terminado |
+
+Los tres primeros te necesitan y son los únicos que avisan.
+
 | En la escena | Qué significa |
 |---|---|
-| Estanque de mercurio con ondas | Proyecto sin nadie activo |
-| Púas negras de ferrofluido | Alguien trabaja |
-| Líquido dorado | Contexto grande |
-| Cristales de obsidiana carmesí | Error, bucle, coincidencia en carpeta o límite de uso |
+| Estanque liso | Nadie trabaja en el proyecto |
+| Púas de ferrofluido | Alguien trabaja (o su contexto es grande) |
+| Cristales de obsidiana | Error, bucle, coincidencia en carpeta o límite de uso |
 | Esfera con retícula roja | Ese agente espera tu permiso o tu respuesta |
-| Esfera irisada | El contexto más grande de los que pasan de 125.000 tokens y se han movido en las últimas 24 h |
-| Esfera carmesí | Su trabajo ha fallado |
+| Esfera irisada | El contexto más grande de los que pasan del umbral |
 | Una esfera se vacía sobre su estanque y vuelve más pequeña | El contexto se ha compactado |
 
 Hay cuatro estanques, para los proyectos más urgentes y recientes; el que selecciones entra aunque no estuviera. Delante va uno que trabaja, a la izquierda uno en calma y a la derecha uno con fallo, cuando los hay. La molécula tiene como mucho nueve esferas: los agentes que te esperan, fallan, trabajan o se han movido en las últimas 24 horas, por urgencia. Las listas los tienen a todos.
 
-Clic selecciona, arrastrar gira, la rueda acerca, pasar por encima del líquido mueve el imán. `⌘K`/`Ctrl+K` busca, `N` salta a la siguiente alerta, `R` recoloca la cámara, `M` modo cine, `S` sonido, espacio lanza un pulso.
+Los contadores de arriba abren en la lista lo que cuentan. El registro guarda las últimas 24 horas (hasta 100 acciones por agente). La constelación se arrastra y se acerca con la rueda; doble clic para verla entera. Los tres diales solo cambian el aspecto. En la escena, clic selecciona, arrastrar gira, la rueda acerca, pasar por encima del líquido mueve el imán. `⌘K`/`Ctrl+K` busca, `N` salta a la siguiente alerta, `R` recoloca la cámara, `M` modo cine, `S` sonido, espacio lanza un pulso.
 
 Las aprobaciones se deciden manteniendo pulsado, y solo aparecen si Agent Canvas tiene conectado su aviso de permisos de Claude Code.
 
@@ -47,7 +60,7 @@ Del `/api/state` y `/api/session` de Agent Canvas, sin recalcular estados ni umb
 
 ## Privacidad y seguridad
 
-Solo escucha en `127.0.0.1`, rechaza otros orígenes y peticiones de otras webs, y lleva una política de contenido estricta. Reenvía tres lecturas y dos acciones (decidir un permiso y abrir el editor). No guarda nada.
+Solo escucha en `127.0.0.1`, rechaza otros orígenes y peticiones de otras webs, y lleva una política de contenido estricta. Reenvía cuatro lecturas y dos acciones (decidir un permiso y abrir el editor). No guarda nada.
 
 ## Desarrollo
 

@@ -1,9 +1,7 @@
 // Data layer: one normalized state for engine (3D) and UI (DOM). No rendering here.
-import { sessionKind } from './status.js';
-export { sessionKind };
-export const KIND_COLOR = { idle: '#8f939a', working: '#a8c8e0', context: '#e2b54c', waiting: '#ff4a42', fault: '#c32a40' };
-const PRIORITY = { waiting: 100, fault: 90, working: 80, context: 65, idle: 10 };
-export const bySalience = (a, b) => (PRIORITY[sessionKind(b)] - PRIORITY[sessionKind(a)]) || ((b.lastActive || 0) - (a.lastActive || 0));
+import { ALERT_KINDS, KINDS, KIND_COLOR, sessionKind } from './status.js';
+export { ALERT_KINDS, KINDS, KIND_COLOR, sessionKind };
+export const bySalience = (a, b) => (KINDS.indexOf(sessionKind(a)) - KINDS.indexOf(sessionKind(b))) || ((b.lastActive || 0) - (a.lastActive || 0));
 
 const listeners = new Map();
 export const state = {
@@ -49,10 +47,12 @@ function buildProjects(sessions) {
     for (const s of p.sessions) s.project = p.name;
   }
   return [...map.values()].map((p) => {
-    const counts = { idle: 0, working: 0, context: 0, waiting: 0, fault: 0 };
+    const counts = Object.fromEntries(KINDS.map((k) => [k, 0]));
     p.sessions.forEach((s) => { counts[sessionKind(s)]++; });
     const working = p.sessions.filter((s) => s.state === 'working').length;
-    const kind = counts.waiting ? 'waiting' : counts.fault ? 'fault' : working ? 'working' : counts.context ? 'context' : 'idle';
+    // an alert first; then what its busy agents are doing; only then the colour of the ones at rest
+    const top = (list) => KINDS.find((k) => list.some((s) => sessionKind(s) === k));
+    const kind = ALERT_KINDS.find((k) => counts[k]) || top(p.sessions.filter((s) => s.state === 'working')) || top(p.sessions) || 'done';
     const lastActive = Math.max(0, ...p.sessions.map((s) => s.lastActive || 0));
     return { ...p, counts, working, kind, lastActive };
   }).sort((a, b) => a.name.localeCompare(b.name)); // stable order: a card never jumps between frames
