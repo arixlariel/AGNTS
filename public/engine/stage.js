@@ -4,7 +4,7 @@ import {
   interleavedGradientNoise, convertToTexture, pass, renderOutput, screenCoordinate, screenUV, smoothstep, time, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
-import { buildEnvironment, buildLights, buildRoom, buildSlab, POOLS } from './studio.js';
+import { buildEnvironment, buildLights, buildRoom, buildSlab, reach, POOLS } from './studio.js';
 import { Vessel } from './vessel.js';
 import { createCluster, MAX_BLOBS, MAX_LINKS } from './mercury.js';
 import { createParticles } from './particles.js';
@@ -12,6 +12,8 @@ import * as store from '../core/store.js';
 import { contextFill } from '../core/status.js';
 
 const HOME = { az: 0, el: 0.4, dist: 11.7, target: new THREE.Vector3(0, 0.42, 0.25) };
+// the camera goes all the way round and over the top, and stops where the table does: it never looks from below
+const LOW = 0.07, HIGH = Math.PI - LOW, NEAR = 3.6, FAR = 14;
 // where each agent floats in the molecule, and which of them a filament joins
 const SEATS = [[-0.85, 2.25, 0.2], [-2.35, 1.4, 0.55], [0.15, 1.6, -0.9], [0.2, 0.95, 0.65], [1.75, 2.05, 0.15], [-1.35, 0.95, -0.75], [1.35, 1.05, -0.8], [0.75, 2.6, -0.45], [-2.15, 2.4, -0.55]].map((p) => new THREE.Vector3(...p));
 const LINKS = [[0, 1], [0, 3], [0, 2], [3, 4], [2, 4], [5, 1], [6, 4], [7, 0], [8, 0]];
@@ -44,7 +46,6 @@ export async function createStage(canvas) {
   renderer.shadowMap.enabled = true;
   
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#2a2b2e'); // seen once the camera goes round behind the walls
   const envTex = buildEnvironment(renderer);
   scene.environment = envTex;
   scene.environmentIntensity = 0.8;
@@ -160,7 +161,7 @@ export async function createStage(canvas) {
   });
 
   // ---- camera -----------------------------------------------------------------------------------
-  const cam = { az: HOME.az - 0.5, el: 0.7, dist: 19, target: HOME.target.clone() };
+  const cam = { az: HOME.az - 0.5, el: 0.6, dist: FAR, target: HOME.target.clone() };
   const goal = { az: HOME.az, el: HOME.el, dist: HOME.dist, target: HOME.target.clone() };
   let idleFor = 0;
   const TURN = Math.PI * 2;
@@ -169,15 +170,15 @@ export async function createStage(canvas) {
   function focus(sel) {
     const agent = sel?.type === 'session' ? agents.get(sel.id) : null;
     const slot = sel?.type === 'project' ? slots.find((s) => s.project?.name === sel.id) : sel ? poolOf(store.findSession(sel.id)) : null;
-    if (!agent && !slot) { goal.target.copy(HOME.target); goal.dist = HOME.dist; goal.el = nearest(cam.el, HOME.el); goal.az = nearest(cam.az, HOME.az); return; }
+    if (!agent && !slot) { goal.target.copy(HOME.target); goal.dist = HOME.dist; goal.el = HOME.el; goal.az = nearest(cam.az, HOME.az); return; }
     if (agent) goal.target.copy(SEATS[agent.seat]);
     else goal.target.set(slot.x, 0.25, slot.z);
     goal.dist = agent ? 8.4 : 7.4;
-    goal.el = nearest(cam.el, agent ? 0.3 : 0.55);
+    goal.el = agent ? 0.3 : 0.55;
     goal.az = nearest(cam.az, THREE.MathUtils.clamp(goal.target.x * 0.12, -0.45, 0.45));
   }
-  const turn = (az, el) => { idleFor = 0; goal.az += Math.cos(cam.el) < 0 ? -az : az; goal.el += el; };
-  const zoomBy = (factor) => { idleFor = 0; goal.dist = THREE.MathUtils.clamp(goal.dist * factor, 3.6, 19); };
+  const turn = (az, el) => { idleFor = 0; goal.az += az; goal.el = THREE.MathUtils.clamp(goal.el + el, LOW, HIGH); };
+  const zoomBy = (factor) => { idleFor = 0; goal.dist = THREE.MathUtils.clamp(goal.dist * factor, NEAR, FAR); };
   // an agent that has left is not a subject to frame
   const selected = () => {
     const s = store.state.selection;
@@ -270,7 +271,7 @@ export async function createStage(canvas) {
   // ---- resize + loop ----------------------------------------------------------------------------
   // (w, h) is the visible stage, (cw, ch) what is rendered. In cinema mode the canvas is the whole window and
   // the stage is a window onto it, so the stage can change size every frame without reallocating anything.
-  let w = 1, h = 1, cw = 1, ch = 1, ox = 0, oy = 0, shift = 0, wide = false;
+  let lens = 30, w = 1, h = 1, cw = 1, ch = 1, ox = 0, oy = 0, shift = 0, wide = false;
   const host = canvas.parentElement;
   function measure() {
     const r = host.getBoundingClientRect();
@@ -279,7 +280,7 @@ export async function createStage(canvas) {
     canvas.style.cssText = wide ? `left:${-ox}px;top:${-oy}px;width:${cw}px;height:${ch}px` : '';
     camera.aspect = w / h;
     // keep the whole slab in frame on narrow screens
-    camera.fov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan((30 * Math.PI) / 360) * Math.max(1, 1.45 / camera.aspect)) * (180 / Math.PI), 30, 72);
+    lens = camera.fov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan((30 * Math.PI) / 360) * Math.max(1, 1.45 / camera.aspect)) * (180 / Math.PI), 30, 72);
   }
   function resize(force = false) {
     const r = host.getBoundingClientRect();
@@ -313,12 +314,14 @@ export async function createStage(canvas) {
     azimuth: 0,
     resetCamera,
     turn,
+    /** Where the camera is, for the tests. */
+    eye: () => camera.position.toArray(),
+    up: () => new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).toArray(),
     /** Render the whole window (for cinema mode) or just the stage. */
     setWide: (on) => { wide = on; resize(true); },
     onFrame: (fn) => { frameFns.add(fn); return () => frameFns.delete(fn); },
     /** One callout per occupied pool: the point it names (x, y) and where its text goes (lx, ly). */
     anchors() {
-      if (Math.sin(cam.el) < 0) return []; // from underneath there are no pools to name
       return slots.filter((s) => s.project).map((s) => {
         const c = CALLOUTS[s.i];
         const p = toScreen(s.x + c.rim[0] * s.r, 0.03, s.z + c.rim[1] * s.r);
@@ -337,6 +340,8 @@ export async function createStage(canvas) {
   };
 
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const spin = new THREE.Quaternion(), AXIS = new THREE.Vector3(0, 0, 1);
+  let roll = 0;
   const tmp = new THREE.Vector3();
   function updateMolecule(dt) {
     const sel = selected();
@@ -411,14 +416,24 @@ export async function createStage(canvas) {
     cam.target.lerp(goal.target, k);
     const drift = calm ? 0 : Math.min(1, Math.max(0, idleFor - 3) / 4);
     const az = cam.az + Math.sin(t * 0.09) * 0.07 * drift;
-    const el = cam.el + Math.sin(t * 0.063) * 0.03 * drift + Math.max(0, 1 - camera.aspect) * 0.9;
+    const el = THREE.MathUtils.clamp(cam.el + Math.sin(t * 0.063) * 0.03 * drift + Math.max(0, 1 - camera.aspect) * 0.9, LOW, HIGH);
     // an orientation rather than a "look at", so going over the top is continuous
     camera.quaternion.setFromEuler(euler.set(-el, az, 0));
-    camera.position.set(0, 0, cam.dist).applyQuaternion(camera.quaternion).add(cam.target);
-    api.azimuth = az;
+    // past the top the picture turns half round, so the floor stays at the bottom
+    const over = el > Math.PI / 2;
+    roll += ((over ? Math.PI : 0) - roll) * k;
+    camera.quaternion.multiply(spin.setFromAxisAngle(AXIS, roll));
+    camera.position.set(0, 0, 1).applyQuaternion(camera.quaternion);
+    // never through a wall or the ceiling: the camera comes closer instead
+    const near = Math.min(cam.dist, reach(cam.target, camera.position));
+    camera.position.multiplyScalar(near).add(cam.target);
+    api.azimuth = az + roll;
     // the inspector sheet covers the right side of the stage: slide the framing so the subject stays clear of it
     shift += ((sel && w > 820 ? 180 : 0) - shift) * k;
-    if (wide) { measure(); camera.setViewOffset(w, h, shift - ox, -oy, cw, ch); }
+    if (wide) measure();
+    // where a wall holds the camera closer than asked, a wider lens keeps the same things in frame
+    camera.fov = Math.min(Math.max(lens, 60), (360 / Math.PI) * Math.atan(Math.tan((lens * Math.PI) / 360) * (cam.dist / near)));
+    if (wide) { camera.setViewOffset(w, h, shift - ox, -oy, cw, ch); }
     else if (shift > 0.5) camera.setViewOffset(w, h, shift, 0, w, h);
     else { camera.clearViewOffset(); camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();

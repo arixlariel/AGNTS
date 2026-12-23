@@ -168,6 +168,22 @@ try {
   await room.page.keyboard.down('w'); await room.page.waitForTimeout(1900); await room.page.keyboard.up('w');
   await room.page.waitForTimeout(900);
   await shot(room.page, 'over-the-top');
+  // wherever it is taken, at the farthest zoom, the camera stays in the room and never under the table top
+  const outside = await room.page.evaluate(async () => {
+    const { reach, ROOM } = await import('/engine/studio.js');
+    const stage = window.__stage, canvas = document.querySelector('#gl-canvas'), bad = [];
+    const upright = () => stage.up()[1] > -0.05;
+    const inside = ([x, y, z]) => y > 0.2 && y < ROOM.ceiling - 0.4 && ROOM.walls.every((w) => (x - w.ax) * w.nx + (z - w.az) * w.nz > 0.4);
+    for (let i = 0; i < 40; i++) canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 500, cancelable: true }));
+    for (const el of [-9, 0.5, 0.7, 0.7, 0.9, -9]) {
+      stage.turn(0, el);
+      for (let k = 0; k < 8; k++) { stage.turn(Math.PI / 4, 0); await new Promise((r) => setTimeout(r, 650)); if (!inside(stage.eye())) bad.push(stage.eye().map((n) => n.toFixed(1)).join()); }
+      await new Promise((r) => setTimeout(r, 1200));
+      if (!upright()) bad.push(`upside down at ${stage.eye().map((n) => n.toFixed(1)).join()}`);
+    }
+    return bad;
+  });
+  check('the camera never leaves the room or goes under the table', !outside.length, outside.slice(0, 5).join(' | '));
   await room.page.keyboard.press('r'); await room.page.waitForTimeout(2500);
   await shot(room.page, 'recentred');
   check('no console errors (cinema and orbit)', !room.errors.length, room.errors.join(' | '));
