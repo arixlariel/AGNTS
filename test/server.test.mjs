@@ -90,6 +90,10 @@ test('acciones: piden la cabecera propia y rechazan lo que no entienden', async 
 test('permiso de Claude Code: aparece en su agente, se aprueba y la respuesta llega al hook', async () => {
   const ask = (more) => post('/api/hooks/claude', { session_id: 's1', tool_name: 'Bash', tool_input: { command: 'npm run build' }, cwd: app, ...more }, {});
   const pending = async () => { for (let i = 0; i < 40; i++) { const s = (await call('/api/state')).json(); if (s.hitl.length) return s; await new Promise((r) => setTimeout(r, 25)); } throw new Error('no llegó'); };
+  assert.deepEqual((await ask()).json(), {}, 'sin ninguna página abierta no se hace esperar a Claude');
+  const page = http.get({ host: '127.0.0.1', port: PORT, path: '/events', agent: false });
+  page.on('error', () => {});
+  await new Promise((r) => page.on('response', (res) => res.once('data', r)));
   const hook = ask(), state = await pending(), [s] = state.sessions;
   assert.deepEqual([s.status, s.hitlPending.toolName, s.hitlPending.summary], ['waiting', 'Bash', 'npm run build']);
   assert.equal((await post('/api/hitl/resolve', { id: s.hitlPending.id, decision: 'quizá' })).status, 400);
@@ -104,6 +108,7 @@ test('permiso de Claude Code: aparece en su agente, se aprueba y la respuesta ll
   gone.destroy();
   for (let i = 0; i < 40 && (await call('/api/state')).json().hitl.length; i++) await new Promise((r) => setTimeout(r, 25));
   assert.deepEqual((await call('/api/state')).json().hitl, []);
+  page.destroy();
 });
 
 test('avisa al momento de lo que cambia, y solo si cambia', async () => {

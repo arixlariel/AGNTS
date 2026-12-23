@@ -3,7 +3,7 @@ import { createScene } from './canvas.js';
 import { doneText, statusPhrase } from './status.js';
 import { awayNews, watchReturn } from './away.js';
 import { detailHTML, permitHTML, TOOL_ICON } from './panel.js';
-import { createWatercolorUI, paintEntry } from './watercolor-ui.js';
+import { createWatercolorUI, paintEntry, tabIcon } from './watercolor-ui.js';
 import { ALERT_COLORS, COLORS, COLOR_PRIORITY, TOOL_NAME } from './palette.js';
 import { esc, fmtTok, fmtReset, agoText, lasting } from './format.js';
 const wcUi = createWatercolorUI();
@@ -60,13 +60,13 @@ const sessColor = (s) => COLORS[colorName(s)];
 const isUrgent = (s) => ALERT_COLORS.includes(colorName(s));
 const countText = (n) => (n ? `${n} te ${n === 1 ? 'espera' : 'esperan'}` : '');
 const favicon = document.querySelector('link[rel="icon"]');
-const FAVICON = favicon?.href || '';
-const FAVICON_DOT = "%3Ccircle cx='25' cy='7' r='6.5' fill='%23e02a1c' stroke='%23e9e4d8' stroke-width='2'/%3E";
+let shown = -1;
 function updateBadge() {
   const n = data.sessions.filter(isUrgent).length, title = n ? `(${n}) Agent Canvas` : 'Agent Canvas';
-  if (document.title !== title) {
+  if (n !== shown) {
+    shown = n;
     document.title = title;
-    if (favicon) favicon.href = n ? FAVICON.replace(/(?=%3C\/svg%3E$)/i, FAVICON_DOT) : FAVICON;
+    if (favicon) { favicon.type = 'image/png'; favicon.href = tabIcon(n); }
   }
   const b = css('officeBadge'), text = countText(n);
   if (b && b.textContent !== text) b.textContent = text;
@@ -228,8 +228,8 @@ function initOfficeMenu() {
   const btn = document.createElement('button');
   btn.id = 'officeBtn';
   btn.className = 'office-btn';
-  btn.title = 'Abrir o cerrar el menú (I)';
-  btn.setAttribute('aria-label', 'Abrir o cerrar proyectos, cuotas y buscador');
+  btn.title = 'Menú radial (I)';
+  btn.setAttribute('aria-label', 'Menú radial');
   btn.setAttribute('aria-expanded', 'false');
   btn.innerHTML = '<b id="officeBadge" class="obadge"></b>';
   btn.onclick = () => setOfficeOpen(!document.body.classList.contains('office-open'));

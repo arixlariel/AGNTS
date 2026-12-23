@@ -185,6 +185,17 @@ function paintMenuIcon(ctx, cx, cy, R, { urgent }, turn = 0) {
   ctx.restore();
 }
 
+/** El mismo dibujo para la pestaña del navegador, con su número. */
+export function tabIcon(urgent) {
+  const cv = document.createElement('canvas'), x = cv.getContext('2d'), R = 24;
+  cv.width = cv.height = 128;
+  x.scale(128 / 62, 128 / 62);
+  x.fillStyle = '#dfceb4'; // con cuerpo debajo, para que se vea igual en una pestaña oscura
+  x.beginPath(); x.ellipse(31, 33, R * 1.12, R * 1.02, 0, 0, TAU); x.fill();
+  paintMenuIcon(x, 31, 32, R, { urgent });
+  return cv.toDataURL();
+}
+
 // Velo de papel del cuadrante: el lienzo se intuye por detrás de las pinceladas
 function paintQuadrantVeil(ctx, ox, oy, R) {
   ctx.save();

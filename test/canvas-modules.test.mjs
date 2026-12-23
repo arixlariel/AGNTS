@@ -34,11 +34,12 @@ test('lo guardado vuelve igual, y solo se escribe cuando algo cambia', async () 
 });
 
 test('los valores rotos se ignoran', async () => {
-  const posts = serve({ 'pos2:dir:/a': [null, 3], 'pos2:dir:/c': 'x' });
+  const posts = serve({ 'pos2:dir:/a': [null, 3], 'pos2:dir:/c': 'x', 'rt5:dir:/a': [513089, 0] });
   const store = createStore();
   await store.ready;
   assert.equal(store.get('pos', 'dir:/a'), null);
   assert.equal(store.get('pos', 'dir:/c'), null);
+  assert.equal(store.get('radius', 'dir:/a'), null, 'un tamaño sin silueta dejaba el proyecto sin pintar');
   store.flush();
   assert.equal(posts.length, 0);
 });

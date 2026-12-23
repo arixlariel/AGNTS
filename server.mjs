@@ -76,7 +76,9 @@ function openStream(req, res) {
 
 /** El hook PermissionRequest de Claude Code se queda esperando hasta que alguien decide. */
 async function claudeHook(req, res) {
-  const { id, answer } = hitl.ask(await readJsonBody(req, 256_000));
+  const asked = await readJsonBody(req, 256_000);
+  if (!clients.size) return sendJson(req, res, { status: 200, data: {} }); // sin ninguna página abierta no hay quien conteste: que pregunte ya en su ventana
+  const { id, answer } = hitl.ask(asked);
   res.on('close', () => hitl.cancel(id));
   const data = await answer;
   if (!res.destroyed) sendJson(req, res, { status: 200, data });

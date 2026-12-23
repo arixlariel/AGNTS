@@ -41,7 +41,7 @@ Los tres primeros te necesitan y son los únicos que avisan: en la pestaña, en 
 | Clic en un agente | Centrarlo y abrir su panel |
 | Clic en el nombre de un proyecto | Encuadrarlo |
 | Clic en un aviso del borde | Ir hasta ese agente |
-| `I` | Menú: límites, proyectos y agentes |
+| `I` | Menú radial: límites, proyectos y agentes |
 | `/` o Ctrl+K | Buscar un proyecto, un agente o lo que hizo en las últimas 24 horas |
 | `F` | Verlo todo |
 | `Esc` | Cerrar el menú, luego el panel, luego el resumen y, sin nada abierto, verlo todo |

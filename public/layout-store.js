@@ -9,6 +9,8 @@ const MAX = 4000;                     // a partir de aquí se olvidan los de age
 const WAIT = 1200;                    // ms entre guardados
 const PATIENCE = 4000;                // lo que se espera al servidor antes de seguir sin él
 
+// un tamaño sin lóbulos no tiene silueta: lo dejaba así una versión antigua, y no vale
+const usable = (kind, v) => finite(v) && !(kind === 'radius' && v[1] < 1);
 const finite = (v) => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);
 const localCopy = () => { try { return JSON.parse(localStorage.getItem(COPY)) || {}; } catch { return {}; } };
 
@@ -26,7 +28,7 @@ export function createStore() {
     get(kind, id) {
       const key = PREFIX[kind] + id, v = all[key];
       used.add(key);
-      return finite(v) ? v.map((n) => n / (UNIT[kind] ?? 1)) : null;
+      return usable(kind, v) ? v.map((n) => n / (UNIT[kind] ?? 1)) : null;
     },
     set(kind, id, pair) {
       const key = PREFIX[kind] + id, v = pair.map((n) => Math.round(n * (UNIT[kind] ?? 1) * 10) / 10), old = all[key];
