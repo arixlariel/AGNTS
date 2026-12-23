@@ -1,9 +1,8 @@
 // The 3D observatory: four pools in a studio, the floating molecule of agents, camera and reactions to store events.
 import * as THREE from 'three/webgpu';
 import {
-  float, interleavedGradientNoise, convertToTexture, pass, renderOutput, screenCoordinate, screenUV, smoothstep, time, uniform, vec2, vec3, vec4,
+  interleavedGradientNoise, convertToTexture, pass, renderOutput, screenCoordinate, screenUV, smoothstep, time, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
-import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { buildEnvironment, buildLights, buildRoom, buildSlab, POOLS } from './studio.js';
 import { Vessel } from './vessel.js';
@@ -33,7 +32,9 @@ const URGENCY = { waiting: 5, fault: 4, working: 3, context: 2, idle: 1 };
 export async function createStage(canvas) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('gl') });
   await renderer.init();
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  // full retina resolution, and some supersampling on ordinary screens; lowered in the loop if the machine cannot keep up
+  let ratio = Math.min(2, Math.max(1.5, devicePixelRatio || 1));
+  renderer.setPixelRatio(ratio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
@@ -92,8 +93,12 @@ export async function createStage(canvas) {
     const sel = store.state.selection;
     const only = sel?.type === 'project' ? sel.id : null;
     const picked = sel?.type === 'session' ? sel.id : null;
-    const list = store.state.sessions.filter((x) => x.id === picked || (only ? x.project === only && inRoom(x) : inRoom(x)))
-      .sort((a, b) => (b.id === picked) - (a.id === picked) || store.bySalience(a, b)).slice(0, MAX_BLOBS);
+    const room = store.state.sessions.filter((x) => x.id === picked || (only ? x.project === only && inRoom(x) : inRoom(x)))
+      .sort((a, b) => (b.id === picked) - (a.id === picked) || store.bySalience(a, b));
+    const list = room.slice(0, MAX_BLOBS);
+    // one filling context always gets a sphere: it is the only one that turns iridescent
+    const filling = room.find((x) => store.sessionKind(x) === 'context');
+    if (filling && !list.includes(filling)) list[list.length - 1] = filling;
     const ids = new Set(list.map((x) => x.id));
     for (const [id, a] of agents) if (!ids.has(id)) a.leaving = true;
     for (const session of list) {
@@ -237,16 +242,14 @@ export async function createStage(canvas) {
   // ---- post -------------------------------------------------------------------------------------
   const post = new THREE.RenderPipeline(renderer);
   post.outputColorTransform = false;
-  const scenePass = pass(scene, camera);
-  const uFocus = uniform(HOME.dist);
-  const uBokeh = uniform(0);
-  const soft = dof(scenePass.getTextureNode(), scenePass.getViewZNode(), uFocus, float(3.5), uBokeh);
-  const graded = convertToTexture(smaa(renderOutput(soft)));
+  const scenePass = pass(scene, camera, { samples: 4 });
+  const graded = convertToTexture(smaa(renderOutput(scenePass.getTextureNode())));
   const fromCentre = screenUV.sub(0.5);
-  const spread = fromCentre.mul(fromCentre.dot(fromCentre)).mul(uPrism.mul(0.0028));
+  // colour fringes only when the prism knob asks for them: at rest every edge stays crisp
+  const spread = fromCentre.mul(fromCentre.dot(fromCentre)).mul(uPrism.sub(1).max(0).mul(0.006));
   const rgb = vec3(graded.sample(screenUV.sub(spread)).r, graded.sample(screenUV).g, graded.sample(screenUV.add(spread)).b);
   const vignette = smoothstep(1.15, 0.35, fromCentre.mul(vec2(1.0, 1.1)).length()).mul(0.2).add(0.8);
-  const grain = interleavedGradientNoise(screenCoordinate.add(time.fract().mul(1000))).sub(0.5).mul(0.03);
+  const grain = interleavedGradientNoise(screenCoordinate.add(time.fract().mul(1000))).sub(0.5).mul(0.014);
   // the concept is nearly monochrome: keep the colour for what matters
   const mono = rgb.dot(vec3(0.2126, 0.7152, 0.0722));
   post.outputNode = vec4(vec3(mono).mix(rgb, 0.88).mul(vignette).add(grain), 1);
@@ -266,7 +269,7 @@ export async function createStage(canvas) {
   resize();
 
   const frameFns = new Set();
-  let last = performance.now(), t = 0, frames = 0, acc = 0;
+  let last = performance.now(), t = 0, frames = 0, acc = 0, slow = 0;
   const v = new THREE.Vector3();
   const toScreen = (x, y, z) => {
     v.set(x, y, z).project(camera);
@@ -319,8 +322,11 @@ export async function createStage(canvas) {
       // finished more than an hour ago: smaller, so the ones at work stand out
       const resting = a.session.state !== 'working' && a.kind !== 'waiting' && Date.now() - (a.session.lastActive || 0) > DAY / 24;
       a.radius = (0.23 + used * 0.13) * (resting ? 0.72 : 1) * a.grow * (picked ? 1.2 + Math.sin(t * 5) * 0.03 : 1);
-      molecule.blobs[i].set(a.pos.x, a.pos.y, a.pos.z, a.radius);
-      const bristle = a.kind === 'fault' ? 0.14 : a.kind === 'working' ? 0.16 * Math.max(0, 1 - (Date.now() - (a.session.lastActive || 0)) / 2500) : 0;
+      // something just happened: the sphere swells for a moment
+      const beat = a.kind === 'working' ? 1 + 0.07 * Math.max(0, 1 - (Date.now() - (a.session.lastActive || 0)) / 1500) : 1;
+      molecule.blobs[i].set(a.pos.x, a.pos.y, a.pos.z, a.radius * beat);
+      // spheres stay clean; only a broken one grows thorns
+      const bristle = a.kind === 'fault' ? 0.3 : 0;
       a.bristle = (a.bristle || 0) + (bristle - (a.bristle || 0)) * (1 - Math.exp(-4 * dt));
       molecule.spikes[i] = a.bristle * a.radius;
       molecule.film[i] = a.kind === 'context' ? 1 : 0;
@@ -338,13 +344,18 @@ export async function createStage(canvas) {
       n++;
     }
     molecule.links.value = n;
+    molecule.fit();
     molecule.mesh.visible = agents.size > 0;
   }
 
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
     last = now; t += dt; acc += dt; frames++; idleFor += dt;
-    if (acc > 0.5) { api.fps = Math.round(frames / acc); acc = 0; frames = 0; }
+    if (acc > 0.5) {
+      api.fps = Math.round(frames / acc); acc = 0; frames = 0;
+      slow = api.fps < 50 && !document.hidden && t > 6 ? slow + 1 : 0;
+      if (slow >= 8 && ratio > 1) { slow = 0; ratio = Math.max(1, ratio - 0.25); renderer.setPixelRatio(ratio); resize(); }
+    }
 
     const sel = selected();
     uPrism.value = store.state.knobs.dispersion;
@@ -367,8 +378,6 @@ export async function createStage(canvas) {
     shift += ((sel && w > 820 ? 180 : 0) - shift) * k;
     if (shift > 0.5) camera.setViewOffset(w, h, shift, 0, w, h); else camera.clearViewOffset();
     camera.updateMatrixWorld();
-    uFocus.value = camera.position.distanceTo(cam.target);
-    uBokeh.value += ((sel ? 1.1 : 0) - uBokeh.value) * k; // shallow depth of field only in close-ups
 
     for (const s of slots) {
       const f = s.vessel.ferro;

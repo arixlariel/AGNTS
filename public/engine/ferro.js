@@ -8,7 +8,7 @@ const WAVE_N = 72;
 // Per status: field strength, spike height, swirl, jitter, ripple rings, and what the liquid is made of.
 const PRESET = {
   idle: { field: 0.0, height: 0.1, swirl: 0.04, jitter: 0.0, rings: 1, tint: '#c9ccd1', rough: 0.07 }, // mercury mirror
-  working: { field: 0.9, height: 0.76, swirl: 0.2, jitter: 0.04, rings: 0, tint: '#26282e', rough: 0.07 }, // ferrofluid
+  working: { field: 0.9, height: 0.76, swirl: 0.2, jitter: 0.04, rings: 0, tint: '#3a3d45', rough: 0.045 }, // ferrofluid
   context: { field: 0.55, height: 0.74, swirl: 0.08, jitter: 0.0, rings: 0, tint: '#8c6f33', rough: 0.1 },
   waiting: { field: 0.5, height: 0.34, swirl: 0.0, jitter: 0.0, rings: 0.4, tint: '#6a6468', rough: 0.08 },
   fault: { field: 0.55, height: 0.3, swirl: -0.5, jitter: 0.6, rings: 0, tint: '#3d0a10', rough: 0.1 },
@@ -72,7 +72,7 @@ export class Ferro {
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), this.radius * 1.5);
 
-    const m = new THREE.MeshPhysicalNodeMaterial({ color: new THREE.Color(PRESET.idle.tint), roughness: PRESET.idle.rough, metalness: 1, envMapIntensity: 1.15 });
+    const m = new THREE.MeshPhysicalNodeMaterial({ color: new THREE.Color(PRESET.idle.tint), roughness: PRESET.idle.rough, metalness: 1, envMapIntensity: 1.9 });
     this.material = m;
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.castShadow = true;
@@ -155,7 +155,7 @@ export class Ferro {
   #bake() {
     const n = this.n, h = this.h, cell = 2 / (n - 1);
     h.fill(0);
-    const R = PEAK_R, eps = 0.1, e1 = Math.sqrt(1 + eps * eps) - eps;
+    const R = PEAK_R, eps = 0.045, e1 = Math.sqrt(1 + eps * eps) - eps;
     for (const p of this.peaks) {
       if (p.a < 0.004) continue;
       const i0 = Math.max(0, Math.ceil((p.x - R + 1) / cell)), i1 = Math.min(n - 1, Math.floor((p.x + R + 1) / cell));

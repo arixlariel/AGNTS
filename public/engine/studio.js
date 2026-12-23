@@ -73,7 +73,7 @@ export function buildLights(scene) {
   key.position.set(-2.5, 7.5, 3.5);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 9;
+  key.shadow.radius = 3;
   key.shadow.bias = -0.0002;
   key.shadow.normalBias = 0.02;
   key.shadow.camera.near = 3;
@@ -101,8 +101,41 @@ export function buildEnvironment(renderer) {
   const top = new THREE.Mesh(new THREE.PlaneGeometry(9, 3.5), softbox(3.2));
   top.position.set(-1, 7, 0); top.rotation.x = Math.PI / 2;
   env.add(top);
+  // the pools themselves, or the spheres would mirror four dark holes in the slab
+  for (const p of POOLS) {
+    const liquid = new THREE.Mesh(new THREE.CircleGeometry(POOL_R, 48), new THREE.MeshStandardMaterial({ color: '#8b8e94', metalness: 0.9, roughness: 0.12 }));
+    liquid.rotation.x = -Math.PI / 2;
+    liquid.position.set(p.x, -0.06, p.z);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(POOL_R * 1.07, 0.05, 8, 64), softbox(1.6));
+    lip.rotation.x = Math.PI / 2;
+    lip.position.set(p.x, 0.02, p.z);
+    env.add(liquid, lip);
+  }
+  // thin bright tubes and black flags all round: reflections need hard edges to describe a shape
+  const tube = new THREE.CylinderGeometry(0.07, 0.07, 9, 8);
+  const flag = new THREE.PlaneGeometry(1.3, 9);
+  const black = new THREE.MeshBasicNodeMaterial({ color: '#050506', side: THREE.DoubleSide });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + 0.2;
+    if (i % 2) {
+      const lamp = new THREE.Mesh(tube, softbox(i % 4 === 1 ? 5 : 2.4));
+      lamp.position.set(Math.sin(a) * 7.5, 2, Math.cos(a) * 7.5);
+      env.add(lamp);
+    } else {
+      const f = new THREE.Mesh(flag, black);
+      f.position.set(Math.sin(a) * 8.5, 1.5, Math.cos(a) * 8.5);
+      f.lookAt(0, 1.5, 0);
+      env.add(f);
+    }
+  }
+  for (const [r, y, i] of [[7.8, 0.35, 2.2], [6, 5.2, 4]]) { // a horizon line and a ring overhead
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.06, 6, 128), softbox(i));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = y;
+    env.add(ring);
+  }
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const rt = pmrem.fromScene(env, 0, 0.1, 100, { position: new THREE.Vector3(0, 1.3, 0.2) });
+  const rt = pmrem.fromScene(env, 0, 0.1, 100, { size: 1024, position: new THREE.Vector3(0, 1.3, 0.2) });
   pmrem.dispose();
   return rt.texture;
 }

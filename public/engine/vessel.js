@@ -13,19 +13,23 @@ export class Vessel {
     this.group = new THREE.Group();
     this.kind = 'idle';
 
-    const chrome = new THREE.MeshPhysicalNodeMaterial({ color: '#eceef1', emissive: '#232427', metalness: 0.85, roughness: 0.34 });
-    const steel = new THREE.MeshPhysicalNodeMaterial({ color: '#55585d', metalness: 1, roughness: 0.34, side: THREE.DoubleSide });
-    const rim = lathe([[R * 0.985, -0.08], [R * 0.995, 0.0], [R * 1.02, 0.028], [R * 1.14, 0.03], [R * 1.165, 0.012], [R * 1.17, -0.02]], chrome);
+    const chrome = new THREE.MeshPhysicalNodeMaterial({ color: '#ffffff', metalness: 1, roughness: 0.07, envMapIntensity: 1.45 });
+    const steel = new THREE.MeshPhysicalNodeMaterial({ color: '#55585d', metalness: 1, roughness: 0.2, side: THREE.DoubleSide });
+    // round in section, so it always carries one hard highlight
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(R * 1.072, R * 0.062, 24, 200), chrome);
+    rim.rotation.x = Math.PI / 2;
+    rim.scale.z = 0.62; // flattened: the torus lies flat, so its own z is our height
+    rim.position.y = 0.004;
     const dish = lathe([[0, -0.32], [R * 0.9, -0.3], [R * 0.985, -0.08]], steel);
     rim.receiveShadow = rim.castShadow = true;
     this.group.add(rim, dish);
 
-    this.ferro = new Ferro({ radius: R * 0.985, segments: 230 });
+    this.ferro = new Ferro({ radius: R * 0.985, segments: 280 });
     this.ferro.mesh.position.y = this.surfaceY;
     this.group.add(this.ferro.mesh);
 
     // fault: crimson obsidian breaks up through the liquid
-    const glass = new THREE.MeshPhysicalNodeMaterial({ color: '#6d0d18', emissive: '#1d0105', metalness: 0.7, roughness: 0.07, clearcoat: 1, flatShading: true });
+    const glass = new THREE.MeshPhysicalNodeMaterial({ color: '#6d0d18', emissive: '#1d0105', metalness: 0.7, roughness: 0.04, clearcoat: 1, envMapIntensity: 2, flatShading: true });
     const count = 46;
     this.shards = new THREE.InstancedMesh(new THREE.ConeGeometry(0.11, 0.5, 5), glass, count);
     this.shards.castShadow = true;
