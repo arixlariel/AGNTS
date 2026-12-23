@@ -131,6 +131,7 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
     wake();
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (!e.buttons) lift(e); // se soltó sin avisar, como al abrirse el menú contextual con Ctrl+clic: no sigue arrastrando
     const p = at(e), from = down.get(e.pointerId);
     if (!from) { onHover(p.x, p.y); return; }
     if (down.size > 1) { // dos dedos: pellizco y desplazamiento a la vez
@@ -163,7 +164,7 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
     if (down.size) { press = { ...[...down.values()][0], moved: true }; return; } // queda un dedo: sigue arrastrando
     press = null;
     canvas.style.cursor = '';
-    if (was?.moved) { if (performance.now() - lastMove > 90) vx = vy = 0; }
+    if (was?.moved) { if (e.type !== 'pointerup' || performance.now() - lastMove > 90) vx = vy = 0; } // solo sale lanzado si se suelta en marcha
     else if (was?.click && e.type === 'pointerup') tap(p.x, p.y, e.shiftKey);
     if (e.pointerType === 'mouse') onHover(p.x, p.y);
     wake();
@@ -198,7 +199,8 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
   const keys = new Set();
   addEventListener('keydown', (e) => {
     const on = e.target.closest?.('input, textarea, select, [contenteditable], button, a'), key = e.key.toLowerCase();
-    if (e.ctrlKey || e.metaKey || e.altKey || (on && !/^(button|a)$/i.test(on.tagName))) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) { keys.clear(); return; } // con un modificador pulsado puede no llegar el aviso de que se soltó la tecla
+    if (on && !/^(button|a)$/i.test(on.tagName)) return;
     if (PAN[key]) { keys.add(key); take(); }
     else if (key === 'backspace' || (key === 'enter' && !on)) { const { cx, cy } = free(); zoomAt(cx, cy, cam.tz * (key === 'enter' ? STEP : 1 / STEP)); } // Intro sobre un botón lo pulsa
     else return;

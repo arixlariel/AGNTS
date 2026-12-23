@@ -354,8 +354,8 @@ function renderOfficeClaims() {
 
 // Repintar solo lo que cambia: los datos llegan cada 2 s y no deben tragarse un clic a medias ni el foco del teclado
 let pressing = false;
-addEventListener('pointerdown', () => { pressing = true; }, true);
-for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { pressing = false; }, true);
+addEventListener('pointerdown', (e) => { pressing = e.button === 0; }, true);
+for (const ev of ['pointerup', 'pointercancel', 'contextmenu']) addEventListener(ev, () => { pressing = false; }, true); // al salir el menú contextual, el botón nunca se da por soltado
 function setHTML(host, html) {
   if (host._html === html || (pressing && host._html)) return;
   host._html = html;
@@ -409,8 +409,8 @@ function searchActivity(delay = 180) {
     if (document.body.classList.contains('office-open')) renderOfficeResults();
   }, delay);
 }
-// con una búsqueda abierta, lo que vayan haciendo los agentes entra solo
-setInterval(() => { if (document.body.classList.contains('office-open')) searchActivity(0); }, 10_000);
+// con el menú abierto, lo que vayan haciendo los agentes entra solo en la búsqueda y los «hace 5m» avanzan
+setInterval(() => { if (document.body.classList.contains('office-open') && !document.hidden) { searchActivity(0); renderOffice(); } }, 10_000);
 
 function renderOfficeResults() {
   const host = document.getElementById('officeResults');

@@ -272,19 +272,19 @@ export function clusterToneShift(key) {
 
 // Tinta, Arrecife, Jardín y Solar por turnos según el orden en que nació cada proyecto; una vez asignado no cambia.
 // Devuelve si hay estilos nuevos que guardar.
-export function assignClusterStyles(clusters, saved = {}, isTemp = () => false) {
+export function assignClusterStyles(clusters, saved = {}) {
   const list = [...clusters], fresh = [];
-  let next = 0, changed = false;
+  let next = 0;
   const seen = (seq) => { if (Number.isFinite(seq) && seq >= 0) next = Math.max(next, Math.floor(seq) + 1); };
   const give = (c, style, seq) => { c.style = style; c.styleSeq = seq; seen(seq); };
   for (const [k, v] of Object.entries(saved)) if (k.startsWith(STYLE_PREFIX) && Array.isArray(v)) seen(v[1]);
   for (const c of list) {
     if (Number.isInteger(c.style) && c.style >= 0 && c.style <= 3) { seen(c.styleSeq); continue; }
-    const q = !isTemp(c.key) && saved[STYLE_PREFIX + c.key];
+    const q = saved[STYLE_PREFIX + c.key];
     if (Array.isArray(q) && Number.isFinite(q[0])) give(c, ((Math.round(q[0]) % 4) + 4) % 4, Number.isFinite(q[1]) && q[1] >= 0 ? Math.floor(q[1]) : next);
     else fresh.push(c);
   }
   fresh.sort((a, b) => (a.firstSeen || 0) - (b.firstSeen || 0) || byKey(a, b));
-  for (const c of fresh) { give(c, next % 4, next); if (!isTemp(c.key)) changed = true; }
-  return changed;
+  for (const c of fresh) give(c, next % 4, next);
+  return fresh.length > 0;
 }

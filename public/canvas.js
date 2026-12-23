@@ -380,7 +380,12 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
   }
   const camera = createCamera(canvas, {
     bounds: () => everything().rect, wake,
-    held() { const e = S.get(selected); return e?.x === undefined ? null : hit(e).slice(0, 2); },
+    held() { // el elegido, mientras esté a la vista
+      const e = S.get(selected);
+      if (e?.x === undefined) return null;
+      const [x, y] = hit(e), sx = x * cam.z + cam.x, sy = y * cam.z + cam.y;
+      return sx > 0 && sx < W && sy > 0 && sy < H ? [x, y] : null;
+    },
     onHover(x, y) {
       const e = x === undefined ? null : pick(x, y), l = x === undefined || e ? null : pickLabel(x, y);
       pointerAt = performance.now();
