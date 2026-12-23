@@ -69,6 +69,8 @@ void main(){
   vec3 lit = base * (vec3(1.42, 1.54, 1.6) * max(dot(n, L), 0.0) * sun
     + mix(vec3(0.015, 0.05, 0.07), vec3(0.3, 0.46, 0.52), n.y * 0.5 + 0.5) * ao * ao * 1.15
     + vec3(0.16, 0.13, 0.1) * max(dot(n, vec3(-0.2, -0.75, 0.6)), 0.0) * ao);
+  // light bounced off the deep, so the hollows under each reef read
+  lit += base * vec3(0.55, 0.68, 0.72) * max(dot(n, normalize(vec3(-0.5, -0.15, 0.85))), 0.0) * ao * ao * smoothstep(6.0, 34.0, -vLocal.y);
   lit += vec3(0.07, 0.26, 0.32) * pow(1.0 - clamp(abs(n.z), 0.0, 1.0), 2.5) * ao * 0.42;
   lit += vec3(0.5, 0.65, 0.7) * pow(max(dot(reflect(-L, n), V), 0.0), mix(18.0, 40.0, uMetal)) * sun * mix(0.07, 1.3, uMetal) * mix(vec3(1.0), base * 3.0, uMetal);
   // the capsules around a reef light its stone with their own colour
@@ -80,7 +82,7 @@ void main(){
   lit *= 1.0 + uGlow;
   vec3 c = pow(lit / (lit * 0.24 + 0.86), vec3(1.0 / 2.0));
   float depth = smoothstep(-40.0, 190.0, -vLocal.y);
-  c = mix(c, sea(vWorld.xy) * 1.05, clamp(uHaze + depth * 0.17, 0.0, 0.85));
+  c = mix(c, sea(vWorld.xy) * 1.05, clamp(uHaze + depth * 0.1, 0.0, 0.85));
   color = vec4(c, 1.0);
 }`];
 
@@ -112,31 +114,39 @@ void main(){
   vec3 life = vec3(0.0); vec3 hot = mix(uColor, vec3(1.0), 0.55);
   float len = L + r;
   if (uKind == 0) {
-    // a jellyfish: pulsing bell towards one end, ribbed, trailing tentacles towards the other
-    float beat = sin(t * 2.1); float bx = len * 0.3 + beat * r * 0.05;
-    vec2 b = vec2((x - bx) / (r * (0.64 - beat * 0.04)), y / (r * (0.72 + beat * 0.07)));
-    // its margin curls back towards the tail
-    float e = length(b), lip = b.x - 0.14 + 0.5 * b.y * b.y - 0.035 * sin(b.y * 17.0), dome = smoothstep(1.04, 0.9, e) * smoothstep(-0.08, 0.08, lip);
-    float rim = smoothstep(0.7, 0.98, e) * dome, ribs = 0.6 + 0.4 * sin(atan(b.y, b.x + 0.2) * 17.0);
-    vec2 core = b - vec2(0.25, 0.0);
-    life += uColor * dome * (0.16 + 0.34 * ribs) + hot * rim * 0.8 + hot * exp(-dot(core, core) * 9.0) * 0.45;
-    // the lip of the bell
-    life += hot * exp(-abs(lip) * 15.0) * smoothstep(1.0, 0.75, abs(b.y)) * smoothstep(1.1, 0.9, e) * 0.75;
-    life += hot * smoothstep(0.1, 0.0, abs(b.x)) * smoothstep(1.05, 0.7, abs(b.y)) * 0.6;
-    float back = bx + r * 0.08 - x, reach = len * 1.22;
+    // a jellyfish: a clear pulsing dome with its canals and four-lobed heart, frilled arms and fine tentacles
+    float beat = sin(t * 2.1); float bx = len * 0.26 + beat * r * 0.05;
+    vec2 b = vec2((x - bx) / (r * (0.7 - beat * 0.05)), y / (r * (0.76 + beat * 0.08)));
+    float e = length(b), lip = b.x - 0.1 + 0.52 * b.y * b.y - 0.04 * sin(b.y * 19.0), dome = smoothstep(1.03, 0.93, e) * smoothstep(-0.05, 0.07, lip);
+    float meridian = b.y / sqrt(max(0.06, 1.0 - b.x * b.x));
+    float canals = pow(abs(cos(meridian * 8.5)), 14.0) * smoothstep(-0.1, 0.5, b.x);
+    // thin in the middle, bright where the wall is seen edge on
+    life += uColor * dome * (0.1 + 0.4 * pow(e, 3.0)) + mix(uColor, hot, 0.5) * dome * canals * 0.4;
+    life += hot * dome * smoothstep(0.82, 0.98, e) * 0.75;
+    life += hot * exp(-abs(lip) * 18.0) * smoothstep(1.0, 0.8, abs(b.y)) * smoothstep(1.08, 0.9, e) * 0.85;
+    for (int i = 0; i < 4; i++) {
+      vec2 o = b - vec2(0.42 + 0.15 * cos(float(i) * 1.5708), 0.2 * sin(float(i) * 1.5708));
+      life += hot * exp(-abs(length(o * vec2(1.4, 1.0)) - 0.11) * 26.0) * 0.34;
+    }
+    float back = bx + r * 0.04 - x, reach = len * 1.3;
     if (back > 0.0 && back < reach) {
       float k = back / reach;
-      for (int i = 0; i < 11; i++) {
-        float f = float(i), s = (f - 5.0) / 5.0;
-        float yy = s * r * 0.55 * (1.0 - k * 0.5) + sin(back * 0.11 - t * 2.4 + f * 2.3) * r * 0.17 * smoothstep(0.0, 0.4, k) + sin(back * 0.27 - t * 3.7 + f) * r * 0.05;
-        float w = max(0.45, r * 0.014) * (1.6 - k);
-        life += mix(hot, uColor, k) * exp(-abs(y - yy) / w) * (1.0 - k) * (i % 3 == 0 ? 0.75 : 0.34);
+      for (int i = 0; i < 15; i++) {
+        float f = float(i), s = (f - 7.0) / 7.0;
+        float wave = sin(back * (0.085 + 0.02 * hash(vec3(f))) - t * 2.3 + f * 2.3) * 0.2 + sin(back * 0.23 - t * 3.6 + f * 4.1) * 0.06;
+        float yy = s * r * (0.64 - 0.42 * sin(k * 2.6)) + wave * r * smoothstep(0.02, 0.5, k);
+        float end = 0.55 + 0.45 * hash(vec3(f, 2.0, 1.0));
+        life += mix(hot, uColor, k) * exp(-abs(y - yy) / max(0.4, r * 0.011)) * smoothstep(end, end - 0.3, k) * (1.0 - 0.6 * k) * (i % 4 == 0 ? 0.7 : 0.34);
       }
-      // frilled mouth arms down the middle
-      float arm = sin(back * 0.19 - t * 2.0) * r * 0.08 * k * 3.0;
-      life += hot * exp(-abs(y - arm) / (r * 0.09 * (1.0 - k) + 0.5)) * smoothstep(0.55, 0.0, k) * (0.35 + 0.5 * noise(vec3(back * 0.28 - t, y * 0.3, 1.0)));
+      // two ruffled arms under the middle of the bell
+      for (int i = 0; i < 2; i++) {
+        float s = float(i) * 2.0 - 1.0;
+        float arm = s * r * 0.11 * (1.0 - k) + sin(back * 0.14 - t * 1.9 + s) * r * 0.16 * smoothstep(0.0, 0.5, k);
+        float frill = r * (0.07 + 0.045 * sin(back * 0.55 - t * 3.0 + s * 2.0)) * (1.0 - k * 1.5);
+        life += hot * smoothstep(max(frill, 0.5), 0.0, abs(y - arm)) * smoothstep(0.62, 0.0, k) * (0.3 + 0.45 * noise(vec3(back * 0.3 - t, y * 0.35, s)));
+      }
     }
-    life += uColor * exp(-length(vec2((x - bx * 0.6) / len, y / r)) * 3.0) * 0.22;
+    life += uColor * exp(-length(vec2((x - bx * 0.6) / len, y / r)) * 3.0) * 0.18;
   } else if (uKind == 1) {
     // a storm: branching discharges out of a white core
     vec2 q = vec2(x, y); float d = length(q / vec2(1.5, 1.0));

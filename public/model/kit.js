@@ -8,17 +8,20 @@ const around = (mat, c, hx, hy, hz, f) => part(mat, [c[0] - hx, c[1] - hy, c[2] 
 export function rock({ rx, rz, depth, seed, mat = 'rock', top = 'ground' }) {
   const profile = [1, 1.01, 0.95, 0.88, 0.76, 0.63, 0.48, 0.31, 0.12];
   const radius = (t) => { const k = max(0, min(0.999, t)) * (profile.length - 1), i = k | 0; return profile[i] + (profile[i + 1] - profile[i]) * (k - i); };
+  // the coastline, different at every height
+  const coast = (a, t) => 1 + noise(Math.cos(a) * 3.1 + seed, Math.sin(a) * 3.1, t * 1.4) * 0.17 + noise(Math.cos(a) * 8 + seed, Math.sin(a) * 8, t * 3) * 0.07;
+  // tunnels bored into the flanks, most on the side that faces the eye, kept apart so each mouth reads
   const holes = [];
-  // caves, most of them on the side that faces the eye
-  for (let i = 0; i < 30; i++) {
-    const a = Math.PI / 2 + (rand(seed + i) - 0.5) * Math.PI * (i < 22 ? 1.25 : 2), t = 0.16 + rand(seed + i * 3.1) * 0.55, r = radius(t) * 0.97;
-    holes.push([Math.cos(a) * rx * r, -t * depth, Math.sin(a) * rz * r, 8 + rand(seed + i * 7.7) * rx * 0.085]);
+  for (let i = 0; i < 90 && holes.length < 17; i++) {
+    const front = holes.length < 13, a = Math.PI / 2 + (rand(seed + i) - 0.5) * Math.PI * (front ? 1.15 : 2), t = 0.19 + rand(seed + i * 3.1) * 0.5;
+    const R = 9 + rand(seed + i * 7.7) ** 1.4 * rx * 0.1, r = radius(t) * coast(a, t), at = (k, dy = 0) => [Math.cos(a) * rx * r * k, -t * depth + dy, Math.sin(a) * rz * r * k];
+    const mouth = at(1.25);
+    if (holes.every((h) => hypot3(mouth[0] - h[0][0], mouth[1] - h[0][1], mouth[2] - h[0][2]) > (R + h[2]) * 1.1)) holes.push([mouth, at(0.74, 6), R]);
   }
+  const cave = (x, y, z, [a, b, R]) => limb(x, y, z, a, b, R * 1.15, R * 0.6);
   const f = (x, y, z) => {
     const t = -y / depth, a = Math.atan2(z / rz, x / rx);
-    // ragged coastline, different at every height
-    const edge = 1 + noise(Math.cos(a) * 3.1 + seed, Math.sin(a) * 3.1, t * 1.4) * 0.17 + noise(Math.cos(a) * 8 + seed, Math.sin(a) * 8, t * 3) * 0.07;
-    const flat = (hypot2(x / rx, z / rz) - radius(t) * edge) * min(rx, rz);
+    const flat = (hypot2(x / rx, z / rz) - radius(t) * coast(a, t)) * min(rx, rz);
     const ground = y - noise(x * 0.045 + seed, 0, z * 0.045) * 3.5;
     let d = max(flat * 0.85, ground, -y - depth);
     // boulder-like bulges below, then roughness
@@ -28,14 +31,11 @@ export function rock({ rx, rz, depth, seed, mat = 'rock', top = 'ground' }) {
     if (y > -46) d -= max(0, Math.sin(y * 0.42 + noise(x * 0.03, 0, z * 0.03) * 2)) * 2.6 * min(1, -y / 6);
     // a lip of flat slab around the rim
     d = min(d, max((flat - 5) * 0.85, ground, -y - 11 - noise(x * 0.07, 0, z * 0.07) * 5));
-    for (const h of holes) {
-      const q = hypot3(x - h[0], (y - h[1]) * 0.85, z - h[2]) - h[3];
-      if (q < -d) d = -q;
-    }
+    for (const h of holes) d = max(d, -cave(x, y, z, h) - noise(x * 0.12, y * 0.12, z * 0.12) * 3);
     return d;
   };
   const p = part(mat, [-rx * 1.25, -depth - 12, -rz * 1.25], [rx * 1.25, 8, rz * 1.25], f);
-  p.matAt = (x, y) => (y > -4 ? top : mat);
+  p.matAt = (x, y, z) => (y > -4 ? top : holes.some((h) => cave(x, y, z, h) < 3) ? 'cave' : mat);
   return p;
 }
 
@@ -81,9 +81,11 @@ export function arcade({ at, rx, rz, from, to, h, thick = 7, bays, mat, open = 0
     const beyond = max(abs(da) - (to - from) / 2, 0) * rx;
     let out = max(abs(radial) - thick, y - h, -y - 3, beyond);
     const cell = ((along % step) + step) % step - step / 2, len = hypot2(rx * Math.sin(a), rz * Math.cos(a));
-    out = max(out, -arch(cell * len, y - 3, (step * len * open) / 2, h * 0.72));
+    const half = (step * len * open) / 2;
+    out = max(out, -arch(cell * len, y - 3, half, h * 0.72));
+    out = min(out, max(abs(arch(cell * len, y - 3, half + 2.4, h * 0.72 + 2.4)) - 1.9, abs(radial) - thick - 1.8, 3 - y, beyond));
     if (rail) out = min(out, max(abs(radial) - thick - 2.6, abs(y - h) - 2.6, beyond));
-    return out + noise(px * 0.11, py * 0.11, pz * 0.11) * 0.9;
+    return out + noise(px * 0.11, py * 0.11, pz * 0.11) * 0.35;
   });
 }
 
@@ -123,9 +125,18 @@ export function coral({ at, size, seed, mat = 'coralPale', branches = 3, depth =
       grow(at_, [d[0] / n, d[1] / n, d[2] / n], len * 0.66, r * 0.7, level - 1, k);
     }
   };
-  grow(at, [0, 1, 0], size * 0.5, size * 0.085, depth - 1, seed);
+  grow(at, [0, 1, 0], size * 0.5, max(2.3, size * 0.09), depth - 1, seed);
   const lo = [0, 1, 2].map((k) => min(...segs.map((s) => min(s[0][k], s[1][k]) - s[2]))), hi = [0, 1, 2].map((k) => max(...segs.map((s) => max(s[0][k], s[1][k]) + s[2])));
   return part(mat, lo, hi, (x, y, z) => { let d = 1e9; for (const [a, b, ra, rb] of segs) d = min(d, limb(x, y, z, a, b, ra, rb)); return d + noise(x * 0.5, y * 0.5, z * 0.5) * 0.7; });
+}
+
+/** Small growths scattered at the given spots: branching tufts and pocked heads. */
+export function garden({ spots, seed, mats, size = 28 }) {
+  return spots.flatMap(([x, z, y = -2], i) => {
+    const k = seed + i * 13, s = size * (0.7 + rand(k) * 0.7), mat = mats[i % mats.length];
+    const tuft = coral({ at: [x, y, z], size: s, seed: k, mat, branches: 5, depth: 3, spread: 1.25 });
+    return i % 3 ? [tuft] : [tuft, dome({ at: [x + s * 0.6, y + 3, z + 4], r: s * 0.36, mat: mats[(i + 1) % mats.length] })];
+  });
 }
 
 /** A cluster of open tube sponges. */

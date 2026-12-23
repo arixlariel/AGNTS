@@ -1,14 +1,15 @@
 // The four reefs of the concept, modelled. Local space: x right, y up, z towards the viewer; plateau at y = 0, concept pixels.
-import { arcade, bone, coral, deck, dome, drips, part, rock, rubble, stairs, tower, tubes } from './kit.js';
+import { arcade, bone, coral, deck, dome, drips, garden, part, rock, rubble, stairs, tower, tubes } from './kit.js';
 import { abs, arch, box, fbm, hypot2, hypot3, max, min, noise, rand } from './sdf.js';
 
 /** Base colour of each material (linear-ish RGB). */
 export const MATERIALS = {
+  cave: [0.045, 0.065, 0.08],
   rock: [0.33, 0.3, 0.25], ground: [0.52, 0.48, 0.4], porcelain: [0.64, 0.64, 0.61], porcelainRock: [0.42, 0.41, 0.37], porcelainGround: [0.46, 0.45, 0.41],
   chitinRock: [0.3, 0.31, 0.3], chitinGround: [0.5, 0.49, 0.43], chitin: [0.6, 0.6, 0.54],
   stoneRock: [0.17, 0.19, 0.2], stoneGround: [0.32, 0.33, 0.31], stone: [0.3, 0.32, 0.32],
   vaultRock: [0.14, 0.13, 0.13], vaultGround: [0.27, 0.27, 0.27], basalt: [0.25, 0.255, 0.265], ember: [0.52, 0.17, 0.09],
-  coralPale: [0.6, 0.63, 0.61], coralIce: [0.4, 0.58, 0.62], coralTeal: [0.2, 0.46, 0.5], coralRust: [0.5, 0.2, 0.12], coralSand: [0.66, 0.45, 0.24], coralRose: [0.45, 0.22, 0.24], sponge: [0.16, 0.14, 0.13], brain: [0.6, 0.47, 0.4],
+  coralPale: [0.72, 0.75, 0.73], coralIce: [0.48, 0.7, 0.76], coralTeal: [0.24, 0.56, 0.6], coralRust: [0.5, 0.2, 0.12], coralSand: [0.66, 0.45, 0.24], coralRose: [0.45, 0.22, 0.24], sponge: [0.16, 0.14, 0.13], brain: [0.6, 0.47, 0.4],
 };
 
 function bonePorcelain() {
@@ -27,9 +28,9 @@ function bonePorcelain() {
     // terraces: an upper gallery, the ring court and the front arcade
     arcade({ at: [-46, 0, -6], rx: 74, rz: 46, from: 0.35, to: 2.9, h: 46, bays: 6, mat: m }),
     arcade({ at: [52, 0, 2], rx: 56, rz: 40, from: -3.6, to: 1.2, h: 26, bays: 9, mat: m, thick: 6 }),
-    arcade({ at: [-8, 0, 30], rx: 108, rz: 52, from: 0.3, to: 2.84, h: 45, bays: 9, open: 0.66, thick: 8, mat: m }),
+    arcade({ at: [-8, 0, 30], rx: 108, rz: 52, from: 0.3, to: 2.84, h: 45, bays: 9, open: 0.62, thick: 8, mat: m }),
     // a dark wall behind the arches, so their openings read
-    arcade({ at: [-8, 0, 30], rx: 80, rz: 38, from: 0.2, to: 2.94, h: 42, bays: 9, open: 0.3, rail: false, mat: 'porcelainRock' }),
+    arcade({ at: [-8, 0, 30], rx: 80, rz: 38, from: 0.2, to: 2.94, h: 42, bays: 9, open: 0.3, rail: false, mat: 'cave' }),
     arcade({ at: [70, 0, 6], rx: 72, rz: 42, from: -0.35, to: 0.95, h: 24, bays: 5, mat: m, thick: 5 }),
     // the terrace over the front arcade, and the two flights that climb it
     deck({ at: [-8, 0, 30], rx: 108, rz: 52, y: 45, inner: 0.7, mat: m }),
@@ -38,6 +39,7 @@ function bonePorcelain() {
     coral({ at: [-160, -2, 4], size: 62, seed: 2, mat: 'coralIce', branches: 4 }), coral({ at: [132, -2, -26], size: 92, seed: 5, mat: 'coralIce', branches: 4 }),
     coral({ at: [150, -2, 24], size: 42, seed: 8, mat: 'coralRust' }), coral({ at: [134, -2, 42], size: 30, seed: 9, mat: 'coralTeal', branches: 4 }),
     coral({ at: [-118, -2, 62], size: 22, seed: 4, mat: 'coralTeal' }),
+    ...garden({ spots: [[-168, 26], [-146, 52], [-96, 80], [122, 58], [146, 8], [108, 74], [-176, -18], [160, -28]], seed: 201, mats: ['coralIce', 'coralPale', 'coralTeal', 'coralRust'] }),
     ...rubble({ rx: 180, rz: 110, n: 30, seed: 11, mat: 'ground' }),
   ];
 }
@@ -64,6 +66,7 @@ function chitinCore() {
     stairs({ a: [20, 0, 58], b: [-14, 22, 14], w: 19, n: 6, mat: 'chitinGround' }),
     coral({ at: [-78, -2, 14], size: 46, seed: 31 }), coral({ at: [74, -2, 6], size: 52, seed: 33 }),
     coral({ at: [72, -2, 36], size: 22, seed: 35, mat: 'coralRust' }), coral({ at: [88, -2, 24], size: 18, seed: 36, mat: 'coralTeal' }),
+    ...garden({ spots: [[-92, 26], [-70, 46], [-40, 62], [62, 48], [92, 4], [80, -24], [-86, -22]], seed: 231, mats: ['coralIce', 'coralPale', 'coralTeal', 'coralSand'], size: 25 }),
     ...rubble({ rx: 104, rz: 66, n: 22, seed: 41, mat: 'chitinGround', size: 4.5 }),
   );
   return parts;
@@ -81,6 +84,7 @@ function stoneReliquary() {
     block([-62, 0, 0], 8, 9, 66, { turnY: 0.3 }), block([68, 0, -6], 9, 8, 58, { turnY: -0.4 }), block([30, 0, 22], 8, 7, 26, {}), block([-28, 0, 24], 7, 8, 30, {}),
     stairs({ a: [-24, 0, 66], b: [0, 30, 14], w: 22, n: 9, mat: 'stoneGround' }),
     coral({ at: [-80, -2, 18], size: 52, seed: 61, mat: 'coralPale', branches: 4 }), coral({ at: [82, -2, 30], size: 24, seed: 62, mat: 'coralIce', branches: 4 }),
+    ...garden({ spots: [[-96, 4], [-70, 42], [-48, 58], [56, 52], [90, 20], [-80, -26]], seed: 261, mats: ['coralPale', 'coralIce', 'coralSand'], size: 25 }),
     ...rubble({ rx: 104, rz: 66, n: 34, seed: 63, mat: 'stone', size: 7 }),
   ];
 }
@@ -89,7 +93,8 @@ function abyssalVault() {
   const m = 'basalt', base = { rx: 196, rz: 116, depth: 180, seed: 71 };
   const shard = (at, w, h, extra = {}) => tower({ at, w, d: w * 0.85, h, taper: 0.55, flare: 0.3, round: 0.1, wear: 3.4, mat: m, seed: at[0] + h, ...extra });
   const under = rock({ ...base, mat: 'vaultRock', top: 'vaultGround' });
-  under.matAt = (x, y) => (y > -4 ? 'vaultGround' : x > 30 + fbm(x * 0.03, y * 0.03, 0) * 60 && y < -40 ? 'ember' : 'vaultRock');
+  const stone = under.matAt;
+  under.matAt = (x, y, z) => { const at = stone(x, y, z); return at === 'vaultRock' && x > 30 + fbm(x * 0.03, y * 0.03, 0) * 60 && y < -40 ? 'ember' : at; };
   return [
     under, ...drips({ ...base, mat: 'vaultRock', n: 12 }),
     shard([74, 0, -38], 34, 236, { windows: [[0.06, 0.36, 0.5, 'f'], [0.56, 0.2, 0.22, 'f']], turnY: 0.12 }),
@@ -100,7 +105,8 @@ function abyssalVault() {
       const deck = 38 - ((x + 25) / 70) ** 2 * 26;
       return max(box(x + 25, y - 20, z - 3, 64, 24, 13, 2), y - deck, -arch(x + 25, y + 2, 34, deck - 9)) + noise(x * 0.1, y * 0.1, z * 0.1) * 2;
     }),
-    arcade({ at: [30, 0, 18], rx: 92, rz: 54, from: 0.35, to: 2.5, h: 46, bays: 7, open: 0.72, mat: m }),
+    arcade({ at: [30, 0, 18], rx: 92, rz: 54, from: 0.35, to: 2.5, h: 46, bays: 7, open: 0.64, thick: 8, mat: m }),
+    arcade({ at: [30, 0, 18], rx: 68, rz: 40, from: 0.25, to: 2.6, h: 43, bays: 6, open: 0.3, rail: false, mat: 'cave' }),
     deck({ at: [30, 0, 18], rx: 92, rz: 54, y: 46, inner: 0.55, mat: 'vaultGround' }),
     stairs({ a: [-52, 0, 70], b: [-28, 30, 22], w: 17, n: 7, mat: 'vaultGround' }),
     stairs({ a: [-12, 22, 8], b: [34, 54, -16], w: 12, n: 8, mat: 'vaultGround' }),
@@ -111,6 +117,7 @@ function abyssalVault() {
     coral({ at: [128, -2, 56], size: 26, seed: 92, mat: 'coralRose', branches: 5 }),
     dome({ at: [62, 6, 68], r: 30, mat: 'brain' }), dome({ at: [104, 2, 48], r: 14, mat: 'brain' }),
     ...[[-150, 34, 'coralPale'], [-104, 72, 'coralIce'], [-58, 84, 'coralIce'], [8, 92, 'coralTeal'], [104, 76, 'coralRose'], [160, 4, 'coralIce']].map(([x, z, mat], i) => coral({ at: [x, -2, z], size: 22, seed: 120 + i, mat, branches: 5, spread: 1.2 })),
+    ...garden({ spots: [[-172, 8], [-138, 50], [-92, 82], [-40, 96], [44, 98], [132, 36], [176, -8], [-112, -46], [-168, -28]], seed: 291, mats: ['coralIce', 'coralPale', 'coralRose', 'coralTeal'], size: 34 }),
     ...rubble({ rx: 190, rz: 112, n: 36, seed: 93, mat: 'vaultGround', size: 7 }),
   ];
 }
