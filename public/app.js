@@ -356,7 +356,7 @@ function renderOfficeClaims() {
   const list = data.claims;
   setHTML(host, !list.length ? '' : `<div class="osec" data-wc-block="claims"><div class="ost c-arc">Reservas activas (${list.length})</div><div class="claimlist">${list.map((cl) => {
     const ck = findClusterKey({ cwd: cl.cwd, project: cl.project });
-    const label = `${cl.project || cl.cwd || 'Proyecto'} · ${cl.scope || 'todo'}`;
+    const label = cl.scope === '*' ? cl.project : `${cl.project} · ${cl.scope}`;
     return `<div class="claimrow c-arc">
       <button class="claimmain" ${ck ? `data-cluster-key="${esc(ck)}"` : ''}>
         <b>${esc(cl.agent)}</b>
@@ -629,10 +629,7 @@ function renderDetail() {
     cfg: CFG,
     color: sessColor(s),
     detail: detailCache.get(s.id) || null,
-    claims: data.claims.filter((cl) =>
-      (cl.cwd && s.cwd && cl.cwd.toLowerCase() === s.cwd.toLowerCase())
-      || (cl.project && s.project && cl.project.toLowerCase() === s.project.toLowerCase())
-    ),
+    claims: data.claims.filter((cl) => (cl.cwd && s.cwd ? normPath(cl.cwd) === normPath(s.cwd) : normName(cl.project) === normName(s.project))),
     expandedTimeline,
   }));
   el.scrollTop = keep;

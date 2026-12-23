@@ -84,7 +84,7 @@ function contextHTML(s, cfg) {
 function claimsHTML(claims) {
   if (!claims || !claims.length) return '';
   return `<div class="dclaims">${claims.map((c) => `
-    <div class="dclaim"><b>Reserva · ${esc(c.agent)}</b><span>${esc(c.scope || 'todo')}${c.note ? `: ${esc(c.note)}` : ''} · quedan ${c.expiresInMin ?? 0}m</span></div>`).join('')}</div>`;
+    <div class="dclaim"><b>Reserva · ${esc(c.agent)}</b><span>${esc(c.scope === '*' ? 'todo el proyecto' : c.scope)}${c.note ? `: ${esc(c.note)}` : ''} · quedan ${c.expiresInMin ?? 0}m</span></div>`).join('')}</div>`;
 }
 
 function eventHTML(e, when, s, opens) {

@@ -128,6 +128,13 @@ test('Claude: subagentes con su padre y su encargo; fuera las copias huérfanas 
   assert.deepEqual([sub.parentId, sub.title, sub.state], ['claude:padre', 'Explorar el repo', 'idle']);
 });
 
+test('títulos y acciones: una sola línea y sin códigos que una terminal pueda obedecer', () => {
+  claude('esc', [asks(now - 9000, 'Hola\u001b]52;c;ZXZpbA==\u0007\nadiós'), { type: 'custom-title', customTitle: `\u001b[2J${'x'.repeat(500)}` }]);
+  const [s] = read();
+  assert.doesNotMatch(JSON.stringify([s.title, eventsOf(s)]), /\\u00[01]|\\n/);
+  assert.equal(s.title.length, 200);
+});
+
 test('registros: una línea con otra forma se salta, y releer no apunta nada dos veces', () => {
   const file = claude('raro', [asks(now - 9000, 'Uno'), { type: 'assistant', cwd: app, timestamp: iso(now - 8000), message: { content: [null] } }, says(now - 7000, [{ type: 'text', text: 'Dos' }])]);
   for (let i = 0; i < 3; i++) assert.deepEqual(eventsOf(read()[0]).map((e) => e.text), ['Uno', 'Dos']);

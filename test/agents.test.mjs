@@ -26,8 +26,12 @@ test('reservas: conflictos, renovación, caducidad y liberación', () => {
   assert.equal(release(dir, { id: a.claim.id }, now + 4).released, 1);
   assert.deepEqual([claim(dir, { agent: 'x' }).ok, claim(dir, { project: 'x' }).ok, release(dir, {}).ok], [false, false, false]);
   assert.deepEqual([['*', 'a'], ['a', 'a/b'], ['a/b', 'a'], ['a', 'ab']].map(([x, y]) => scopesOverlap(x, y)), [true, true, true, false]);
-  fs.writeFileSync(path.join(dir, 'canvas.claims.json'), '{"no":"es una lista"}');
-  assert.deepEqual(listClaims(dir), []);
+  assert.equal(claim(dir, { ...at, agent: 'x', note: 'una\n\u001b]52;c;ZXZpbA==\u0007línea' }).claim.note, 'una ]52;c;ZXZpbA== línea');
+  for (const broken of ['{"no":"es una lista"}', '[null, 7, {"id":"x","expiresAt":9e15}, {"id":"y","agent":null,"project":3,"scope":[],"expiresAt":9e15}]', '[{']) {
+    fs.writeFileSync(path.join(dir, 'canvas.claims.json'), broken);
+    assert.deepEqual(listClaims(dir), [], broken);
+    assert.equal(claim(dir, { ...at, agent: 'x' }).ok, true);
+  }
 });
 
 test('consultas: estado, ficha y relevo', () => {

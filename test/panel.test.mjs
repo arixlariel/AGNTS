@@ -14,6 +14,12 @@ test('panel: contexto, git y acciones, igual en todos los editores', () => {
   assert.ok(bare.includes('Abrir en editor') && !bare.includes('ctxbox'));
 });
 
+test('panel: una reserva dice de qué es y cuánto le queda', () => {
+  const claims = [{ agent: 'codex', scope: '*', note: '', expiresInMin: 12 }, { agent: 'claude', scope: 'src/auth', note: 'acceso', expiresInMin: 5 }];
+  const out = html({}, { claims }).replace(/<[^>]+>/g, '');
+  for (const text of ['Reserva · codextodo el proyecto · quedan 12m', 'Reserva · claudesrc/auth: acceso · quedan 5m']) assert.ok(out.includes(text), text);
+});
+
 test('panel: nada de lo que escribe un agente puede colarse como código', () => {
   const bad = '<img src=x onerror=alert(1)>"\'';
   const out = html({ title: bad, project: bad, cwd: bad, model: bad, branch: bad, status: 'loop', loop: { reason: 'repeat', target: bad, count: 3 }, collision: { count: 2, peers: [{ id: bad, title: bad }] }, hitlPending: { id: bad, toolName: bad, summary: bad }, events: [{ t: now, kind: 'tool', text: bad, file: bad }], compact: { at: 1, label: bad }, ctx: { used: 1, max: 2 } },
