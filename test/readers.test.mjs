@@ -9,7 +9,13 @@ import { collectSessions, eventsOf, sessionDetail } from '../lib/sessions.mjs';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const now = Date.now(), app = project('mi-app');
-beforeEach(() => { for (const d of ['.claude', '.codex', '.gemini']) fs.rmSync(path.join(HOME, d), { recursive: true, force: true }); });
+beforeEach(() => {
+  const clear = () => { for (const d of ['.claude', '.codex', '.gemini']) fs.rmSync(path.join(HOME, d), { recursive: true, force: true }); };
+  clear();
+  for (const d of ['.claude/projects', '.codex/sessions']) fs.mkdirSync(path.join(HOME, d), { recursive: true });
+  read(); // que olvide los archivos de la prueba anterior: Linux da a los nuevos el mismo número interno
+  clear();
+});
 const read = (t = now) => collectSessions(t).sessions;
 const kinds = (s) => eventsOf(s).map((e) => e.kind);
 

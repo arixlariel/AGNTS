@@ -109,6 +109,7 @@ test('git: lee el estado, también sin rama y en carpetas con espacios', async (
 });
 
 test('permisos: responden a quien preguntó y caducan sin decidir nada', async () => {
+  const awake = setInterval(() => {}, 1000); // la espera no mantiene vivo el proceso, y Node 22 cerraría la prueba a medias
   let changes = 0;
   const q = createHitlQueue({ timeoutMs: 30, onChange: () => { changes++; } });
   const a = q.ask({ session_id: 's1', tool_name: 'Bash', tool_input: { command: `echo ${'x'.repeat(9000)}` } }), b = q.ask({ tool_name: 'Edit', tool_input: { file_path: '/r/a.js' } }), c = q.ask(null);
@@ -128,6 +129,7 @@ test('permisos: responden a quien preguntó y caducan sin decidir nada', async (
   assert.equal(look({ query: 'DROP TABLE x', database: 'prod' }), 'DROP TABLE x\ndatabase: "prod"');
   assert.deepEqual([look({ prompt: 'hola', n: 0 }), look('texto'), look(['a']), look(null), look({})], ['prompt: "hola"\nn: 0', 'texto', '0: "a"', '', '']);
   ids.forEach(({ id }) => full.cancel(id));
+  clearInterval(awake);
 });
 
 test('ajustes y disposición: solo lo que se entiende, sin perder las posiciones guardadas', () => {
