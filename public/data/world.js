@@ -29,6 +29,13 @@ export function projectsOf(sessions) {
   return [...map.values()];
 }
 
+/** Agent Canvas's rule: every conversation archived, or nobody has worked in it for a week. */
+export function isResting(agents, now) {
+  const talks = agents.filter((s) => s.kind === 'agent' || s.kind === 'thread'), own = talks.filter((s) => !s.parentId);
+  if (!talks.length || talks.some((s) => s.state === 'working')) return false;
+  return (own.length > 0 && own.every((s) => s.archived)) || talks.every((s) => now - s.lastActive > WEEK);
+}
+
 /** Saved places win: a project never moves because another one arrives. New ones take the lowest free place. */
 export function placeProjects(projects, saved = {}) {
   const places = {}, taken = new Set();

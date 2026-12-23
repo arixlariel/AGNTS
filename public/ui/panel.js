@@ -2,10 +2,14 @@
 import { agoText, clock, dayText, fmtReset, fmtTok, shortPath } from '../canvas/format.js';
 import { describe } from '../canvas/tools.js';
 import { colorOf, isAlert, statusPhrase, TOOL_NAME } from '../data/status.js';
-import { config, openEditor, sessionDetail } from '../data/source.js';
+import { config, openEditor, releaseClaim, sessionDetail } from '../data/source.js';
 import { h } from './dom.js';
 
-export function createPanel(root, { onPick, onClose }) {
+/** A claim on this agent's folder, or on its project's name when either side gives no folder. */
+const claimsFor = (claims, s) => claims.filter((c) => (c.cwd && s.cwd ? c.cwd === s.cwd : String(c.project).toLowerCase() === String(s.project).toLowerCase()));
+const claimRow = (c, release) => h('div', { class: 'claim' }, h('div', {}, h('b', {}, c.agent), h('small', {}, `${c.project}, ${c.scope === '*' ? 'todo el proyecto' : c.scope}${c.note ? `: ${c.note}` : ''}. Quedan ${c.expiresInMin ?? 0} min`)), release);
+
+export function createPanel(root, { onPick, onClose, claims: currentClaims }) {
   let shown = null, asked = 0;
   const close = () => { if (!shown) return false; shown = null; root.hidden = true; root.replaceChildren(); onClose(); return true; };
   const header = (title, sub) => h('header', {}, h('div', {}, h('h2', {}, title), h('p', {}, sub)), h('button', { type: 'button', class: 'x', 'aria-label': 'Cerrar', onclick: close }, '×'));
@@ -15,7 +19,7 @@ export function createPanel(root, { onPick, onClose }) {
   let painted = '';
   function agent(s, events) {
     // unchanged: leave the text where it is, so a selection or the scroll survive the next snapshot
-    const sign = JSON.stringify([s.id, s.title, s.status, s.state, s.ctx, s.model, s.effort, s.branch, events.length, events.at(-1)?.t, statusPhrase(s, config).text]);
+    const sign = JSON.stringify([s.id, s.title, s.status, s.state, s.ctx, s.model, s.effort, s.branch, events.length, events.at(-1)?.t, statusPhrase(s, config).text, claimsFor(currentClaims(), s).map((c) => [c.id, c.expiresInMin])]);
     if (sign === painted && root.querySelector('dl')) return;
     painted = sign;
     const at = s.compact?.at || s.ctx?.max, ratio = at && s.ctx ? Math.min(1, s.ctx.used / at) : null;
@@ -34,7 +38,7 @@ export function createPanel(root, { onPick, onClose }) {
       ratio != null && h('div', { class: 'ctx' }, h('span', {}, 'Contexto'), h('div', { class: 'bar' }, h('i', { style: { width: `${(ratio * 100).toFixed(1)}%`, background: colorOf(s) } })), h('span', {}, `${fmtTok(s.ctx.used)} / ${fmtTok(at)}`)),
       h('dl', {}, facts.filter(([, v]) => v).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
       s.cwd && h('button', { type: 'button', class: 'act', onclick: () => openEditor(s.cwd).then((r) => { note.textContent = `Abierto en ${r.editor || 'tu editor'}`; }, (e) => { note.textContent = e.message; }) }, 'Abrir'),
-      note, h('h3', {}, 'Actividad'), events.length ? log : h('p', { class: 'note' }, 'Sin actividad en las últimas 24 horas'));
+      note, claimsFor(currentClaims(), s).length ? [h('h3', {}, 'Reservas'), claimsFor(currentClaims(), s).map((c) => claimRow(c))] : null, h('h3', {}, 'Actividad'), events.length ? log : h('p', { class: 'note' }, 'Sin actividad en las últimas 24 horas'));
     const at0 = root.querySelector('.body')?.scrollTop || 0;
     root.replaceChildren(header(s.title || 'Sin título', s.project || ''), body, top);
     body.scrollTop = at0;
@@ -49,15 +53,25 @@ export function createPanel(root, { onPick, onClose }) {
     root.replaceChildren(header('Cuota', 'Límites de cada programa'), h('div', { class: 'body', tabindex: 0 }, list.length ? list : h('p', { class: 'note' }, 'Ningún programa informa todavía')));
   }
 
+  function claimList(demo) {
+    const list = currentClaims();
+    const release = (c) => h('button', { type: 'button', class: 'act', disabled: demo, onclick: (e) => { const button = e.currentTarget; button.disabled = true; releaseClaim(c.id).then(() => { button.textContent = 'Liberada'; }, (error) => { button.disabled = false; button.textContent = 'Reintentar'; root.querySelector('.note[role="status"]').textContent = error.message; }); } }, 'Liberar');
+    const sign = JSON.stringify(list.map((c) => [c.id, c.expiresInMin]));
+    if (sign === painted && root.querySelector('.claims')) return;
+    painted = sign;
+    root.replaceChildren(header('Reservas', 'En qué está trabajando cada agente'), h('div', { class: 'body claims', tabindex: 0 }, list.length ? list.map((c) => claimRow(c, release(c))) : h('p', { class: 'note' }, 'Ninguna reserva activa'), h('p', { class: 'note', role: 'status' })));
+  }
+
   return {
     close,
     get open() { return shown; },
-    /** `what` is {agent: id} or {list: title, filter}; `sessions` the whole snapshot. */
+    /** `what` is {agent: id}, {list: title, filter}, {quotas} or {claims}; `sessions` the whole snapshot. */
     async show(what, sessions, demo, harnesses = []) {
       const same = shown?.agent && shown.agent === what.agent;
       shown = what; root.hidden = false;
       if (!same) root.querySelector('.body')?.scrollTo(0, 0);
       if (what.quotas) return quotas(harnesses);
+      if (what.claims) return claimList(demo);
       if (what.agent) {
         const s = sessions.find((x) => x.id === what.agent);
         if (!s) return close();

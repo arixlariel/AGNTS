@@ -33,8 +33,8 @@ const settle = (page) => page.waitForTimeout(700);
 
 await check('loads with many projects and counts them', async () => {
   const page = await open();
-  assert.match(await page.locator('#counters').innerText(), /AGENTES\s*139[\s\S]*AVISOS\s*003/);
-  assert.equal((await scene(page)).length, 19);
+  assert.match(await page.locator('#counters').innerText(), /AGENTES\s*140[\s\S]*AVISOS\s*003/);
+  assert.equal((await scene(page)).length, 18);
   assert.match(await page.title(), /^\(3\) Agent Embryo$/);
   await page.screenshot({ path: path.join(out, 'fixture.png') });
   await page.context().close();
@@ -135,11 +135,59 @@ await check('places survive a reload and a new project moves nobody', async () =
   assert.deepEqual(await scene(page), before);
   const next = fixture(); next.sessions.push({ id: 'claude:new', project: 'brand-new', cwd: '/x/brand-new', state: 'working', status: 'waiting', title: 'New', lastActive: Date.now() });
   canvas.push(next);
-  await page.waitForFunction(() => embryo.scene.reefs.length === 20);
+  await page.waitForFunction(() => embryo.scene.reefs.length === 19);
   const after = await scene(page);
   for (const reef of before) assert.equal(after.find((r) => r.name === reef.name).at, reef.at, reef.name);
   canvas.push(fixture());
   await page.context().close();
+});
+
+await check('radial menu by mouse and key, and claims released through the server', async () => {
+  const page = await open();
+  await page.keyboard.press('i');
+  assert.equal(await page.locator('.spoke').count(), 6);
+  await settle(page);
+  await page.screenshot({ path: path.join(out, 'radial.png') });
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('.spokes').isVisible(), false);
+  await page.locator('.compass').click();
+  await page.locator('.spoke', { hasText: 'Reservas' }).click();
+  assert.match(await page.locator('#panel').innerText(), /codex-1[\s\S]*<b>no tocar<\/b>/);
+  await page.locator('#panel .act', { hasText: 'Liberar' }).click();
+  await page.waitForSelector('#panel >> text=Liberada');
+  const call = canvas.calls.find((c) => c.url === '/api/claims/release');
+  assert.equal(call.body, '{"id":"claim-1"}');
+  await page.context().close();
+});
+
+await check('resting projects orbit the pearl instead of holding a reef', async () => {
+  const page = await open();
+  assert.ok(!(await scene(page)).some((r) => r.name === 'sleeping' || r.name === 'bare'));
+  assert.equal(await page.locator('.planet').count(), 2);
+  await page.locator('.planet[aria-label^="sleeping"]').click({ force: true });
+  assert.match(await page.locator('#panel h2').innerText(), /sleeping/);
+  await page.locator('.pearl').click();
+  assert.match(await page.locator('#panel').innerText(), /En reposo[\s\S]*2 agentes/);
+  await settle(page);
+  await page.screenshot({ path: path.join(out, 'resting.png') });
+  await page.context().close();
+});
+
+await check('coming back after a while says what happened meanwhile', async () => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await context.addInitScript(() => localStorage.setItem('agentCanvas.seen', String(Date.now() - 3 * 3_600_000)));
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(app.url);
+  await page.waitForSelector('#away .row');
+  assert.match(await page.locator('#away').innerText(), /Mientras no estabas[\s\S]*y \d+ más/);
+  await page.waitForSelector('body.built', { timeout: 60_000 }); await settle(page);
+  await page.screenshot({ path: path.join(out, 'away.png') });
+  await page.locator('#away .row').first().click();
+  await page.waitForSelector('#panel dl');
+  await page.locator('#away .x').click();
+  assert.equal(await page.locator('#away').isVisible(), false);
+  await context.close();
 });
 
 await check('mobile: everything on screen, no horizontal scroll, panel as a sheet', async () => {

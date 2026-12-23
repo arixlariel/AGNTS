@@ -13,63 +13,48 @@ Criterios recogidos de los encargos anteriores y aplicados aquí: un color por e
 
 ## Decisiones
 
-1. **Capas recortadas del propio concepto**, no un modelo 3D: es la única vía para una paridad real y pesa 236 KB. A cambio, las islas son de perspectiva fija y al acercar mucho se nota la resolución del original (1344×756).
-2. **WebGL2 sin librerías**: agua, sprites y motas en tres programas.
-3. **Backend consultado, no duplicado**, como en Ferrofluid. Los cuatro módulos de palabras y colores tienen copia para que el repositorio funcione solo.
+1. **La escena se construye por código.** Las islas se modelan como campos de distancia (`public/model`), se mallan en procesos en segundo plano (primero en basto, luego en fino) y se guardan en la caché del navegador. La primera versión recortaba el concepto en capas y se descartó: recomponer la imagen no es construir la escena.
+2. **WebGL2 propio, sin librerías.** Las islas se pintan una vez en su capa mientras la vista está quieta; agua, cápsulas, hilos y partículas se dibujan en cada fotograma.
+3. **Backend consultado, no duplicado**, como en Ferrofluid. Los módulos compartidos tienen copia para que el repositorio funcione solo.
 4. **Rótulos, marco y contadores en vector**, para que el texto sea nítido y real.
 
-## Iteraciones
+## Parecido con el concepto (vista quieta, 1344×756)
 
-| Paso | SSIM global | Qué se corrigió |
-|---|---|---|
-| 1 | 0,916 | Bloques alrededor de los recortes (transparencia sin premultiplicar) |
-| 2 | 0,930 | Cables dibujados a mano sustituidos por los del concepto |
-| 3 | 0,935 | Texto, marco y halos calibrados |
-| 4 | final | Rótulos sin solaparse con datos reales, agua sin costuras, peso del atlas |
-
-## Paridad con el concepto (vista quieta, 1344×756)
-
-Objetivos globales: SSIM ≥ 0,90, PSNR ≥ 30 dB, ΔE ≤ 3, correlación de bordes ≥ 0,85, histograma ≥ 0,90; por zona, SSIM ≥ 0,82.
+Una escena modelada no coincide píxel a píxel con una ilustración, así que estas cifras no prueban una réplica. Los tests solo vigilan que no empeoren.
 
 | Zona | SSIM | PSNR | ΔE | Bordes | Histograma |
 |---|---|---|---|---|---|
-| whole | 0.932 | 30.0 | 2.41 | 0.934 | 0.973 |
-| island1 | 0.959 | 32.3 | 2.42 | 0.977 | 0.970 |
-| island2 | 0.967 | 33.1 | 2.31 | 0.979 | 0.973 |
-| island3 | 0.958 | 31.6 | 2.39 | 0.959 | 0.961 |
-| island4 | 0.960 | 32.5 | 2.52 | 0.976 | 0.977 |
-| lantern | 0.949 | 30.5 | 3.50 | 0.974 | 0.954 |
-| storm | 0.961 | 31.1 | 3.41 | 0.979 | 0.922 |
-| amberJelly | 0.937 | 28.8 | 3.27 | 0.965 | 0.960 |
-| web | 0.959 | 34.0 | 2.61 | 0.986 | 0.908 |
-| water | 0.958 | 38.6 | 1.67 | 0.970 | 0.956 |
-| hud | 0.792 | 20.1 | 5.43 | 0.794 | 0.872 |
-| labels | 0.724 | 19.3 | 5.08 | 0.716 | 0.943 |
+| Global | 0.563 | 17.2 | 9.57 | 0.349 | 0.907 |
+| Isla de porcelana | 0.212 | 12.4 | 19.47 | 0.137 | 0.900 |
+| Costillar | 0.270 | 13.9 | 16.38 | 0.194 | 0.827 |
+| Relicario | 0.358 | 17.4 | 10.71 | 0.287 | 0.943 |
+| Cripta | 0.238 | 15.2 | 16.40 | 0.114 | 0.858 |
+| Agua | 0.832 | 26.0 | 3.59 | 0.387 | 0.879 |
 
-`hud` y `labels` quedan más abajo porque el texto usa la monoespaciada del sistema y no la del concepto. La paridad mide la vista quieta: como las capas salen del concepto, confirma que se recomponen en su sitio, no que la animación o los datos reales se le parezcan.
+A la vista, lo que más se diferencia: los bajos de las islas (menos cuevas), las arquerías (menos definidas), los corales (menos abundantes) y las medusas (más simples).
 
-## Rendimiento (Chromium con Metal, en este Mac)
+## Rendimiento (Chromium con Metal, en este Mac, 1440×900 a 2×)
 
 | Medida | Valor |
 |---|---|
-| Página lista | 127 ms |
-| Transferido en la primera carga | 274 KB |
+| Primera imagen | 0,9 s |
+| Islas en fino, primera visita | 5,7 s |
+| Islas en fino, desde la caché | 0,14 s |
+| Transferido | 62 KB |
 | Fotogramas en reposo | 30 por segundo |
-| CPU por fotograma | 0.80 ms |
-| Memoria de JavaScript | 3.3 MB |
-| Con 605 proyectos a la vez | mediana 16.7 ms, CPU 4.5 ms |
+| CPU por fotograma | 1,4 ms |
+| Memoria de JavaScript | 6 MB |
+| Con 604 proyectos a la vez | mediana 16,7 ms, percentil 95 de 50 ms |
 
 ## Tests
 
-- `npm test`: estados y colores, huecos y sitios, colisiones, cámara, servidor (orígenes ajenos, salida de `public/`, métodos, cabeceras, tamaño del cuerpo), SEO, peso y que no haya `innerHTML`.
-- `npm run test:e2e`: 15 recorridos en Chromium con un Canvas simulado, textos hostiles incluidos.
+- `npm test`: estados y colores, huecos y sitios, colisiones, cámara, servidor (orígenes ajenos, salida de `public/`, métodos, cabeceras, tamaño del cuerpo), SEO, peso, que no haya `innerHTML` y que nada pida una imagen.
+- `npm run test:e2e`: 18 recorridos en Chromium con un Canvas simulado, textos hostiles incluidos.
 
-## Lo que Agent Canvas tiene y esta vista no
+## Lo que falta
 
-- Resumen «Mientras no estabas».
-- Menú radial y reservas de zonas.
-- Sistema solar para proyectos en reposo: aquí la isla se queda con su último agente.
 - El sitio de cada proyecto se guarda en este navegador, no en el `canvas.layout.json` de Canvas, para no escribir en él.
+- Los recortes de la primera versión (`public/assets`, `tools/assets.mjs` y `public/scene/{render,shaders,gl}.js`) siguen en la carpeta sin usarse: hay que borrarlos antes de subir.
 
 ## Sin comprobar
 

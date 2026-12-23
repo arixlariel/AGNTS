@@ -80,5 +80,5 @@ test('says so when Agent Canvas is not there', async () => {
 test('the shared words and colours are the same as Agent Canvas has them', (t) => {
   const theirs = path.join(ROOT, '..', 'Agent Canvas', 'public');
   if (!fs.existsSync(theirs)) return t.skip('Agent Canvas is not next door');
-  for (const f of ['palette.js', 'status.js', 'format.js', 'tools.js']) assert.equal(fs.readFileSync(path.join(ROOT, 'public', 'canvas', f), 'utf8'), fs.readFileSync(path.join(theirs, f), 'utf8'), `${f} drifted: copy it again`);
+  for (const f of ['palette.js', 'status.js', 'format.js', 'tools.js', 'away.js']) assert.equal(fs.readFileSync(path.join(ROOT, 'public', 'canvas', f), 'utf8'), fs.readFileSync(path.join(theirs, f), 'utf8'), `${f} drifted: copy it again`);
 });

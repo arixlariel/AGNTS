@@ -2,13 +2,16 @@
 import { DEMO_PLACES } from './data/demo.js';
 import { colorOf, isAlert } from './data/status.js';
 import { connect } from './data/source.js';
-import { keyOf, placeProjects, projectsOf, tileOffset } from './data/world.js';
+import { isResting, keyOf, placeProjects, projectsOf, tileOffset } from './data/world.js';
 import { loadModels } from './render/models.js';
 import { createRenderer } from './render/render.js';
 import { attach, createCamera } from './scene/camera.js';
 import { H, W } from './scene/concept.js';
 import { buildScene, CENTERS, hit } from './scene/scene.js';
+import { createAway } from './ui/away.js';
 import { h } from './ui/dom.js';
+import { orrery } from './ui/orrery.js';
+import { createRadial } from './ui/radial.js';
 import { drawCallouts, drawFrame } from './ui/hud.js';
 import { createPanel } from './ui/panel.js';
 import { createSearch } from './ui/search.js';
@@ -17,13 +20,14 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search), concept = params.get('concept') === '1', demo = concept || params.get('demo') === '1';
 const still = concept || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = $('sea'), camera = createCamera(), STORE = 'embryo.places';
-let renderer, drawnAs = '', harnesses = [], sessions = [], scene = { reefs: [], tiles: [0], tall: false }, follow = null, hover = null, online = true, dpr = 1, dirty = true, busyUntil = 0, alertAt = 0;
+let renderer, latest = null, drawnAs = '', claims = [], resting = [], harnesses = [], sessions = [], scene = { reefs: [], tiles: [0], tall: false }, follow = null, hover = null, online = true, dpr = 1, dirty = true, busyUntil = 0, alertAt = 0;
 
 const saved = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
 const wake = () => { busyUntil = performance.now() + 700; dirty = true; };
 const byId = (id) => scene.reefs.flatMap((r) => r.capsules).find((c) => c.agent.id === id);
 
-const panel = createPanel($('panel'), { onPick: (id) => pickAgent(id), onClose: wake });
+const panel = createPanel($('panel'), { onPick: (id) => pickAgent(id), onClose: wake, claims: () => claims });
+const away = createAway($('away'), { sessions: () => sessions, onPick: (id) => pickAgent(id) });
 const search = createSearch($('search'), { sessions: () => sessions, demo, onPick: (id) => pickAgent(id) });
 
 function focusReef(reef) {
@@ -45,6 +49,13 @@ function pickAgent(id) {
   panel.show({ agent: id }, sessions, demo);
 }
 
+const openResting = () => { const keys = new Set(resting.map((p) => p.key)); panel.show({ list: 'En reposo', filter: (s) => keys.has(keyOf(s)) }, sessions, demo); };
+const openList = (list, filter) => panel.show({ list, filter }, sessions, demo);
+const radial = createRadial($('radial'), [
+  ['Buscar', () => search.open()], ['Avisos', () => openList('Avisos', isAlert)], ['Reservas', () => panel.show({ claims: true }, sessions, demo)],
+  ['Cuota', () => panel.show({ quotas: true }, sessions, demo, harnesses)], ['En reposo', openResting], ['Ver todo', () => camera.goHome()],
+]);
+
 function counters() {
   const alerts = sessions.filter(isAlert), working = sessions.filter((s) => s.state === 'working');
   const item = (label, list, filter) => h('button', { type: 'button', class: label === 'AVISOS' && list.length ? 'hot' : null, style: list.length && label === 'AVISOS' ? { '--tone': colorOf(list[0]) } : {}, onclick: () => panel.show({ list: label[0] + label.slice(1).toLowerCase(), filter }, sessions, demo) }, label, h('b', {}, String(list.length).padStart(3, '0')));
@@ -55,8 +66,11 @@ function counters() {
 
 function layout() {
   const tall = innerWidth / innerHeight < 0.8;
-  const projects = projectsOf(sessions), places = placeProjects(projects, demo ? DEMO_PLACES : saved());
-  if (!demo && projects.length) { try { localStorage.setItem(STORE, JSON.stringify(places)); } catch { /* private window */ } }
+  // resting projects give up their reef but keep their place for when they wake
+  const all = projectsOf(sessions), now = Date.now(), projects = all.filter((p) => !isResting(p.agents, now));
+  resting = all.filter((p) => isResting(p.agents, now)).sort((a, b) => b.lastActive - a.lastActive);
+  const before = demo ? DEMO_PLACES : saved(), places = placeProjects(projects, before);
+  if (!demo && projects.length) { try { localStorage.setItem(STORE, JSON.stringify({ ...before, ...places })); } catch { /* private window */ } }
   scene = buildScene(projects, places, Date.now(), tall);
   const offsets = scene.tiles.map(tileOffset);
   const home = tall ? [392, -500, 952, 1280] : [0, 0, W, H];
@@ -64,7 +78,9 @@ function layout() {
     ? [Math.min(392, ...scene.reefs.map((r) => CENTERS[r.island][0] + r.shift[0] - 280)), Math.min(-500, ...scene.reefs.map((r) => CENTERS[r.island][1] + r.shift[1] - 250)), Math.max(952, ...scene.reefs.map((r) => CENTERS[r.island][0] + r.shift[0] + 280)), Math.max(1240, ...scene.reefs.map((r) => CENTERS[r.island][1] + r.shift[1] + 250))]
     : [Math.min(...offsets.map((o) => o[0])), Math.min(...offsets.map((o) => o[1])), Math.max(...offsets.map((o) => o[0] + W)), Math.max(...offsets.map((o) => o[1] + H))];
   camera.frame(innerWidth, innerHeight, home, bounds);
-  follow = drawCallouts($('callouts'), scene, { concept, onReef: openReef, onAgent: (c) => pickAgent(c.agent.id) });
+  // the orrery sits in the open water under the first four reefs
+  const extra = resting.length ? [{ x: W / 2, y: tall ? 1190 : 668, el: orrery(resting, { onProject: (p) => panel.show({ list: p.name, project: p.key, filter: (s) => keyOf(s) === p.key }, sessions, demo), onAll: openResting }) }] : [];
+  follow = drawCallouts($('callouts'), scene, { concept, onReef: openReef, onAgent: (c) => pickAgent(c.agent.id), extra });
   hover = null; dirty = true;
 }
 
@@ -87,7 +103,8 @@ addEventListener('keydown', (e) => {
   if ($('search').open || e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === '/') { e.preventDefault(); search.open(); }
-  else if (k === 'escape') { if (!e.repeat && !panel.close()) camera.goHome(); }
+  else if (k === 'escape') { if (!e.repeat && !radial.close() && !panel.close() && !away.close()) camera.goHome(); }
+  else if (k === 'i') radial.toggle();
   else if (k === 'f') camera.goHome();
   else if (k === 'n') { const list = sessions.filter(isAlert); if (list.length) pickAgent(list[alertAt++ % list.length].id); }
   else if (k === '+' || k === '=') camera.zoomAt(1.25);
@@ -124,6 +141,23 @@ function frame(now) {
   stats.cpu += (performance.now() - started - stats.cpu) * 0.05; stats.frames++;
 }
 
+/** A snapshot arrived. */
+function show() {
+  const snap = latest;
+  sessions = Array.isArray(snap.sessions) ? snap.sessions.filter((s) => s?.id) : [];
+  harnesses = snap.harnesses || [];
+  claims = Array.isArray(snap.claims) ? snap.claims : [];
+  // the scene is rebuilt only when something it shows has changed
+  const shows = JSON.stringify(sessions.map((s) => [s.id, s.status, s.state, s.project, s.cwd, s.title, s.archived]));
+  if (shows !== drawnAs) {
+    drawnAs = shows;
+    const first = !scene.reefs.length, at = [camera.tx, camera.ty, camera.tz];
+    layout(); counters();
+    if (first) camera.goHome(true); else camera.to(...at);
+  }
+  if (panel.open) panel.show(panel.open, sessions, demo, harnesses);
+  away.update();
+}
 async function start() {
   document.body.classList.toggle('concept', concept);
   try { renderer = createRenderer(canvas); } catch (e) { console.error(e); $('nogl').hidden = false; return; }
@@ -142,22 +176,14 @@ async function start() {
   connect({
     demo,
     onData: (snap) => {
-      sessions = Array.isArray(snap.sessions) ? snap.sessions.filter((s) => s?.id) : [];
-      harnesses = snap.harnesses || [];
-      // the scene is rebuilt only when something it shows has changed
-      const shows = JSON.stringify(sessions.map((s) => [s.id, s.status, s.state, s.project, s.cwd, s.title, s.archived]));
-      if (shows !== drawnAs) {
-        drawnAs = shows;
-        const first = !scene.reefs.length, at = [camera.tx, camera.ty, camera.tz];
-        layout(); counters();
-        if (first) camera.goHome(true); else camera.to(...at);
-      }
-      if (panel.open) panel.show(panel.open, sessions, demo, harnesses);
+      latest = snap;
+      show();
       document.body.classList.add('ready');
       wake();
     },
     onLink: (up) => { if (up !== online) { online = up; drawnAs = ''; counters(); } },
   });
+  if (!demo) away.start();
   requestAnimationFrame(frame);
   // what the tests measure
   window.embryo = { camera, stats, get scene() { return scene; }, wake };

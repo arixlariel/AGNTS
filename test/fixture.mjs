@@ -8,10 +8,11 @@ export function fixture(now = Date.now(), projects = 14) {
   for (let i = 0; i < 120; i++) add('project-00');
   add('<img src=x onerror=window.pwned=1>', { title: '<script>window.pwned=1</script>', status: 'error', events: [{ t: now, kind: 'err', text: '<b onmouseover=window.pwned=1>x</b>' }] });
   add('bare', { title: '', ctx: undefined, events: undefined, lastActive: 0 });
+  add('sleeping', { lastActive: now - 30 * 86_400_000 });
   add('ñandú 中文 🚀', { status: 'quota', events: [{ t: now, kind: 'quota', text: 'límite', until: now + 3_600_000 }] });
   add('a'.repeat(200), { title: 'x'.repeat(200), state: 'working', ctx: { used: 2_000_000, max: 200_000 } });
   add('asks', { status: 'waiting', waitingFor: 'answer' });
-  return { now, demo: false, harnesses: [{ id: 'codex', label: 'Codex', active: true, quota5h: null, quotaWeek: { pct: 37, resetsAt: now + 86_400_000 }, tokens7d: 1234, cacheHitPct: null }], claims: [], sessions };
+  return { now, demo: false, harnesses: [{ id: 'codex', label: 'Codex', active: true, quota5h: null, quotaWeek: { pct: 37, resetsAt: now + 86_400_000 }, tokens7d: 1234, cacheHitPct: null }], claims: [{ id: 'claim-1', agent: 'codex-1', project: 'project-00', cwd: '/x/project-00', scope: 'src', note: '<b>no tocar</b>', expiresInMin: 12 }], sessions };
 }
 
 export function fakeCanvas(data = fixture()) {

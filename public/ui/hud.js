@@ -63,7 +63,7 @@ export function placeCallout(c, reef, lines, taken, tileX) {
 }
 
 /** One callout per reef and one for the agent that needs you most in each. Returns a function that follows the camera. */
-export function drawCallouts(layer, scene, { concept, onReef, onAgent }) {
+export function drawCallouts(layer, scene, { concept, onReef, onAgent, extra = [] }) {
   const items = [], taken = [];
   const add = (at, lines, opts) => { taken.push(boxOf(at, lines)); items.push({ x: at.x, y: at.y, el: callout(at, lines, opts) }); };
   for (const reef of scene.reefs) {
@@ -88,6 +88,7 @@ export function drawCallouts(layer, scene, { concept, onReef, onAgent }) {
     x: (c.a[0] + c.b[0]) / 2, y: (c.a[1] + c.b[1]) / 2,
     el: h('button', { type: 'button', class: 'notice', style: { '--tone': colorOf(c.agent) }, 'aria-label': `Ir a ${c.agent.title || 'un agente'}, te espera`, onclick: () => onAgent(c) }),
   }));
+  for (const { x, y, el } of extra) { const holder = h('div', { class: 'callout' }, el); items.push({ x, y, el: holder }); }
   layer.replaceChildren(...items.map((i) => i.el), ...notices.map((n) => n.el));
   let last = '';
   return (cam) => {
@@ -98,6 +99,7 @@ export function drawCallouts(layer, scene, { concept, onReef, onAgent }) {
     const size = Math.max(0.8, Math.min(1.6, s));
     layer.style.setProperty('--zoom', s); layer.style.setProperty('--text', size);
     layer.classList.toggle('far', s < 0.34);
+    layer.classList.toggle('near', s > 1.7);
     for (const { x, y, el } of items) {
       const [px, py] = cam.toScreen(x, y);
       el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`;

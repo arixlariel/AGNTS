@@ -26,4 +26,6 @@ export function connect({ demo, onData, onLink }) {
 
 export const sessionDetail = (id) => json(`/api/session?id=${encodeURIComponent(id)}`);
 export const searchActivity = (q) => json(`/api/activity?q=${encodeURIComponent(q)}`).then((r) => r.hits || {});
-export const openEditor = (cwd) => json('/api/open-editor', { method: 'POST', headers: { 'content-type': 'application/json', 'x-embryo': '1' }, body: JSON.stringify({ cwd }) });
+const post = (url, body) => json(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-embryo': '1' }, body: JSON.stringify(body) });
+export const openEditor = (cwd) => post('/api/open-editor', { cwd });
+export const releaseClaim = (id) => post('/api/claims/release', { id });

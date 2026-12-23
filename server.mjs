@@ -14,7 +14,7 @@ const canvas = demo ? { url: 'http://127.0.0.1:1' } : await findCanvas();
 const UPSTREAM = new URL(canvas.url);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 /** Words, colours and tool names are Agent Canvas's: its copies are served when it is next door, ours otherwise. */
-const SHARED = new Set(['palette.js', 'status.js', 'format.js', 'tools.js']);
+const SHARED = new Set(['palette.js', 'status.js', 'format.js', 'tools.js', 'away.js']);
 const HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'no-referrer',
   'Cross-Origin-Resource-Policy': 'same-origin', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp',
@@ -90,8 +90,8 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://x'), pathname = decodeURIComponent(url.pathname);
   if (pathname.includes('\0')) return sendText(req, res, 400, 'Petición no válida');
   if (isForeign(req, pathname)) return sendText(req, res, 403, 'Solo desde esta máquina');
-  if (pathname === '/api/open-editor') {
-    // the custom header forces a preflight, so no other site can make the editor open
+  if (pathname === '/api/open-editor' || pathname === '/api/claims/release') {
+    // the custom header forces a preflight, so no other site can open the editor or drop a claim
     if (req.method !== 'POST' || req.headers['x-embryo'] !== '1') return sendJson(req, res, 405, { error: 'método no permitido' });
     return forward(req, res, pathname);
   }

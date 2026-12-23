@@ -32,6 +32,7 @@ body.keys :focus-visible { outline: 1px dashed var(--ink); outline-offset: 2px; 
 .leader * { vector-effect: non-scaling-stroke; }
 .leader circle { fill: rgba(214, 232, 238, .85); stroke: none; }
 .tag { position: absolute; top: 0; translate: 0 calc(-50% + var(--text, 1) * .8px); display: flex; flex-direction: column; white-space: nowrap; font-size: calc(var(--text, 1) * 9.35px); line-height: 1.32; color: rgba(198, 214, 221, .82); pointer-events: auto; }
+.tag { text-shadow: 0 0 3px #061219, 0 0 7px #061219; }
 .tag.right { right: 0; text-align: right; align-items: flex-end; }
 .tag.left { left: 0; text-align: left; align-items: flex-start; }
 button.tag:hover { color: #fff; text-shadow: 0 0 8px var(--tone, #6fd8e8); }
@@ -79,3 +80,40 @@ h3 { font-size: 11px; font-weight: 600; margin: 14px 0 6px; color: rgba(196, 214
 .notice { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%; pointer-events: auto; background: radial-gradient(circle, #fff 0 12%, var(--tone) 34%, transparent 72%); box-shadow: 0 0 14px 2px var(--tone); animation: beat 1.9s ease-in-out infinite; }
 @keyframes beat { 50% { scale: 1.3; } }
 .far .callout { display: none; }
+
+/* radial menu */
+#radial { position: absolute; left: calc(var(--k) * 36px + 4px); bottom: calc(var(--k) * 36px + 4px); }
+.compass { width: 40px; height: 40px; border-radius: 50%; display: block; color: rgba(196, 218, 226, .75); }
+.compass svg { width: 100%; height: 100%; fill: none; stroke: currentColor; }
+.compass path { fill: currentColor; stroke: none; }
+.compass:hover, .compass[aria-expanded="true"] { color: #fff; }
+.spokes { position: absolute; left: 20px; top: 20px; }
+.spoke { position: absolute; translate: var(--x) var(--y); padding: 5px 11px; white-space: nowrap; background: var(--glass); border: 1px solid var(--line); border-radius: 20px; animation: fan .24s ease-out backwards; animation-delay: calc(var(--n) * 22ms); }
+.spoke:hover { border-color: var(--ink); }
+@keyframes fan { from { translate: 0 0; opacity: 0; } }
+
+/* mientras no estabas */
+#away { position: absolute; left: 12px; bottom: 84px; width: min(320px, calc(100vw - 24px)); padding: 10px; background: var(--glass); border: 1px solid var(--line); border-radius: 4px; animation: arrive .28s ease-out; }
+#away header { display: flex; justify-content: space-between; gap: 8px; padding: 2px 4px 6px; }
+#away h2 { font-size: 11px; font-weight: 600; }
+#away .seen { opacity: .5; }
+#away .more { padding: 4px; color: rgba(196, 214, 222, .62); }
+
+/* claims */
+.claim { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.claim b { display: block; font-weight: 600; }
+
+/* resting projects */
+.orrery { position: absolute; left: 0; top: 0; scale: var(--zoom, 1); transform-origin: 0 0; }
+.orbit { position: absolute; left: calc(var(--r) * -1); top: calc(var(--r) * -.4); width: calc(var(--r) * 2); height: calc(var(--r) * .8); border: 1px solid rgba(196, 218, 226, .2); border-radius: 50%; }
+/* each planet rides the ellipse, upright, starting at its own share of the way round */
+.planet { position: absolute; width: 12px; height: 12px; pointer-events: auto; offset-path: ellipse(50% 50% at 50% 50%); offset-rotate: 0deg; offset-distance: var(--a); animation: orbit var(--s) linear infinite; }
+.planet i { display: block; width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #cfe6e9, #4d7a85 45%, #142d38 80%); }
+.planet span { position: absolute; top: 11px; left: 50%; translate: -50% 0; font-size: 6px; white-space: nowrap; color: rgba(198, 214, 221, .75); visibility: hidden; }
+.planet:hover span, .planet:focus-visible span, .near .planet span { visibility: visible; }
+.orrery:hover .planet, .orrery:focus-within .planet { animation-play-state: paused; }
+@keyframes orbit { to { offset-distance: calc(var(--a) + 100%); } }
+.pearl { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%; pointer-events: auto; background: radial-gradient(circle at 38% 34%, #fff, #9fd9e2 38%, #2c6a78 72%); box-shadow: 0 0 18px 3px rgba(120, 214, 228, .45); }
+.orrery .name { position: absolute; top: 36px; left: 0; translate: -50% 0; font-size: 7px; white-space: nowrap; color: rgba(198, 214, 221, .7); }
+.far .orrery { display: block; }
+.concept #radial { display: none; }
