@@ -20,7 +20,9 @@ for (const f of files.filter((p) => /\.(mjs|js)$/.test(p))) {
 }
 // 2. Datos personales y secretos en archivos de texto que se suben
 const ignored = new Set(fs.existsSync(path.join(ROOT, '.gitignore')) ? fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')) : []);
-const isIgnored = (r) => [...ignored].some((g) => r === g || r.startsWith(g.replace(/\/$/, '') + '/') || (g.startsWith('*.') && r.endsWith(g.slice(1))));
+const globToRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*') + '$');
+const ignoredRules = [...ignored].map((g) => ({ raw: g, dir: g.replace(/\/$/, '') + '/', re: g.includes('*') ? globToRe(g) : null }));
+const isIgnored = (r) => ignoredRules.some((g) => r === g.raw || r.startsWith(g.dir) || (g.re && (g.re.test(r) || g.re.test(path.basename(r)))));
 const user = os.userInfo().username;
 const SECRET = /(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AIza[0-9A-Za-z_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|xox[bp]-[0-9A-Za-z-]{10,})/;
 const PERSONAL = [new RegExp(`[\\\\/](Users|home)[\\\\/]${user.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'), /[\w.+-]+@(gmail|outlook|hotmail|icloud)\.com/i];
@@ -36,7 +38,7 @@ for (const f of files) {
   if (/\r\n/.test(txt) && !/\.(bat|cmd)$/.test(f)) warns.push(`Saltos de línea CRLF en ${r} (.gitattributes los normaliza al subir)`);
 }
 // 3. Archivos locales que no deben estar versionados
-for (const f of ['canvas.config.json', 'canvas.layout.json', '.canvas-folders.json', 'aliases.json']) if (fs.existsSync(path.join(ROOT, f)) && !ignored.has(f)) problems.push(`${f} existe y no está en .gitignore`);
+for (const f of ['canvas.config.json', 'canvas.layout.json', 'canvas.claims.json', '.canvas-folders.json', 'aliases.json']) if (fs.existsSync(path.join(ROOT, f)) && !ignored.has(f)) problems.push(`${f} existe y no está en .gitignore`);
 // 4. Requisitos del proyecto
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 if (!pkg.engines?.node) problems.push('package.json sin engines.node');

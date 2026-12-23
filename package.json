@@ -3,11 +3,16 @@
   "version": "1.0.0",
   "description": "Un lienzo agéntico visual: tus sesiones de Claude Code, Codex y Antigravity trabajando en tiempo real.",
   "type": "module",
+  "bin": {
+    "agent-canvas": "./cli.mjs"
+  },
   "scripts": {
     "start": "node server.mjs",
     "demo": "node server.mjs --demo --open",
+    "cli": "node cli.mjs",
     "test": "node --test",
-    "check": "node scripts/prepush-check.mjs"
+    "check": "node scripts/prepush-check.mjs",
+    "doctor": "node scripts/doctor.mjs"
   },
   "engines": {
     "node": ">=22.13"

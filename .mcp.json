@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "agent-canvas": { "command": "node", "args": ["mcp.mjs"] }
+  }
+}

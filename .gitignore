@@ -5,9 +5,14 @@ Thumbs.db
 # Datos personales/locales: nunca se suben
 canvas.config.json
 canvas.layout.json
+canvas.claims.json
 .canvas-folders.json
 aliases.json
 *.tmp
 previews/
 preview-*.png
 public/tentaculos.png
+arrecife.png
+jardin.png
+sistema-solar.png
+tinta-en-agua.png
