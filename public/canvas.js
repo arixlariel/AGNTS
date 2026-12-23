@@ -294,7 +294,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   const near = (...es) => es.some((e) => e.id === selected || e.id === hover);
   const drawLink = (e) => styleOf(e.cluster).drawLink?.(view, e, e.parent, near(e, e.parent) ? 1 : 0.62 * Math.max(e.act, e.parent.act));
   // Un subagente que trabaja en otro proyecto: el hilo cruza el papel, así que solo se ve al mirar a uno de los dos
-  const drawFarLinks = () => { for (const e of S.values()) if (e.parent && e.parent.cluster !== e.cluster && near(e, e.parent)) ink.drawLink(view, e, e.parent); };
+  const drawFarLinks = () => { for (const e of S.values()) if (e.parent && e.parent.cluster !== e.cluster && near(e, e.parent)) ink.drawLink(view, e, e.parent, 1, styleOf(e.parent.cluster).colors); };
 
   function drawRing(e) {
     const { ctx, t } = view, [x, y, rx, ry] = hit(e), dark = styleOf(e.cluster).dark, on = e.id === selected;

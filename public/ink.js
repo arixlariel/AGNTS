@@ -1,5 +1,5 @@
 // Tinta: aguada cálida sobre papel, y cada agente una gota de tinta que se abre en el agua.
-import { TAU, clamp, hashStr, rngf, rgba, wc, stamp } from './math-art.js';
+import { TAU, clamp, hashStr, mix, rngf, rgba, sstep, wc, stamp } from './math-art.js';
 import { COLORS, INK_STYLE, ITEM_OPACITY } from './palette.js';
 
 // Contorno de la silueta, en radios: se rodea por fuera, celda a celda, y se suaviza el escalón de la rejilla
@@ -164,6 +164,37 @@ function drawDrop({ ctx, t, sprite }, e, u, a) {
   return true;
 }
 
+// Reguero: la tinta de un agente corre por el papel mojado hasta los que ha lanzado, ancha al salir y fina como un pelo al llegar.
+// Son tres cintas, de la aguada al nervio, y unas gotas. El trazado se guarda mientras nada se mueva
+const RUN = 72, COATS = [[2.1, 0.17], [1.35, 0.2], [0.5, 0.42]]; // tramos del trazado; anchura y opacidad de cada cinta
+function runOf(e, p, px) {
+  const dx = Math.round((e.x - p.x) * 32) / 32, dy = Math.round((e.y - p.y) * 32) / 32, grown = sstep(e.vis), was = e.run;
+  const thin = 1.3 / 2 ** (Math.round(Math.log2(px) * 3) / 3); // de lejos no baja de un píxel; a saltos, para no rehacerlo en cada paso del zoom
+  if (was && was.dx === dx && was.dy === dy && was.u === p.u && was.thin === thin && was.grown === grown) return was;
+  const seed = hashStr(e.id), r = rngf(seed), ph = r.U(0, 6), bend = seed % 2 ? 0.16 : -0.16;
+  const ax = dx * 0.3 - dy * bend, ay = dy * 0.3 + dx * bend, bx = dx * 0.72 - dy * bend * 0.7, by = dy * 0.72 + dx * bend * 0.7;
+  const at = (f) => { const m = 1 - f, a = 3 * m * m * f, b = 3 * m * f * f, c = f * f * f; return [a * ax + b * bx + c * dx, a * ay + b * by + c * dy]; };
+  const pts = Array.from({ length: RUN + 1 }, (_, i) => at(i / RUN * grown));
+  const half = pts.map((_, i) => { // medio ancho en cada punto, con su dirección
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(RUN, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = i / RUN, g = f * grown;
+    const w = p.u * 0.36 * (0.95 * (1 - f) ** 1.5 + 0.13) * (1 + 0.22 * Math.sin(g * 19 + ph) + 0.12 * Math.sin(g * 43 + ph * 2)), k = Math.max(thin / 2, w) / l;
+    return [(a[1] - b[1]) * k, (b[0] - a[0]) * k];
+  });
+  const coats = COATS.map(([k]) => {
+    const path = new Path2D(), side = (i, s) => path.lineTo(pts[i][0] + half[i][0] * s, pts[i][1] + half[i][1] * s);
+    for (let i = 0; i <= RUN; i++) side(i, k);
+    for (let i = RUN; i >= 0; i--) side(i, -k);
+    path.closePath();
+    return path;
+  });
+  const drops = new Path2D();
+  for (let i = 0; i < 5; i++) {
+    const f = r.U(0.24, 0.94), s = p.u * r.U(0.02, 0.055), [x, y] = at(f).map((v) => v + r.U(-0.32, 0.32) * p.u);
+    if (f <= grown) { drops.moveTo(x + s, y); drops.arc(x, y, s, 0, TAU); }
+  }
+  return (e.run = { dx, dy, u: p.u, thin, grown, coats, drops });
+}
+
 function paintNotice(x, r, col) {
   wc(x, r, 0, 0, 15, col, { layers: 10, alpha: 0.055, ir: 0.34 });
   wc(x, r, 0, 0, 8.5, col, { layers: 10, alpha: 0.10, ir: 0.3 });
@@ -184,11 +215,15 @@ export const ink = {
   drawItem: drawDrop,
   // aviso del borde, apuntando a la derecha: al estamparlo se gira hacia su proyecto
   paintNotice,
-  // un trazo de pluma de cada hilo a su agente
-  drawLink({ ctx, px }, e, { x, y }) {
+  // lleva el color del padre y cambia con él; sale cuando los dos están pintados
+  drawLink({ ctx, px }, e, p, importance, colors = COLORS) {
+    if (!e.vis || !p.vis) return;
+    const { coats, drops } = runOf(e, p, px), shown = sstep(p.vis), fill = (path, a) => { ctx.globalAlpha = a * shown; ctx.fill(path); };
     ctx.save();
-    ctx.strokeStyle = 'rgba(30,26,34,0.55)'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.4, e.cluster.R * 0.0045, 0.8 / px);
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo((x + e.x) / 2, Math.min(y, e.y) - Math.hypot(e.x - x, e.y - y) * 0.3, e.x, e.y); ctx.stroke();
+    ctx.translate(p.x, p.y);
+    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = mix(colors[p.was], colors[p.cn], sstep(p.mix));
+    coats.forEach((path, i) => fill(path, COATS[i][1]));
+    fill(drops, 0.3);
     ctx.restore();
   },
   drawScene(view, c, item, link) {

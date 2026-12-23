@@ -380,7 +380,8 @@ function renderOfficeClaims() {
 
 // Repintar solo lo que cambia: los datos llegan cada 2 s y no deben tragarse un clic a medias ni el foco del teclado
 let pressing = false;
-addEventListener('pointerdown', (e) => { pressing = e.button === 0; }, true);
+addEventListener('pointerdown', (e) => { pressing = e.button === 0; document.body.classList.remove('keys'); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Tab') document.body.classList.add('keys'); }, true); // con cualquier otra tecla, el navegador enmarcaría lo último que se pulsó
 for (const ev of ['pointerup', 'pointercancel', 'contextmenu']) addEventListener(ev, () => { pressing = false; }, true); // al salir el menú contextual, el botón nunca se da por soltado
 function setHTML(host, html) { // dice si ha cambiado algo
   if ((host._html || '') === html || (pressing && host._html)) return false;
@@ -600,8 +601,8 @@ addEventListener('keydown', (e) => {
   // sin llevar el cursor al buscador: así la misma tecla lo cierra (con / se abre ya escribiendo)
   if (key === 'i' && !e.repeat) setOfficeOpen(!menuOpen(), { search: false });
   else if (key === 'f') scene.reset();
-  else if (key === 'escape') {
-    // de uno en uno: cierra el menú, luego la ficha, luego el resumen y, sin nada abierto, vuelve a la vista general
+  else if (key === 'escape' && !e.repeat) {
+    // una cosa por pulsación, aunque se mantenga la tecla: cierra el menú, luego la ficha, luego el resumen y, sin nada abierto, vuelve a la vista general
     if (menuOpen()) setOfficeOpen(false);
     else if (selectedId) select(null);
     else if (awayBox.firstChild) closeAway();

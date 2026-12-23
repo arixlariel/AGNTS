@@ -7,6 +7,12 @@
 }
 *{box-sizing:border-box;scrollbar-width:none} /* sin barras: se desplaza con rueda, trackpad o teclado */
 *::-webkit-scrollbar{display:none}
+/* Los textos no se seleccionan, salvo lo que se escribe y la actividad, por si hace falta copiar algo */
+body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:#0000}
+input,.dlog{-webkit-user-select:text;user-select:text}
+/* El foco solo se marca al moverse con el tabulador (`keys`, en app.js), y a tinta */
+:focus{outline:none}
+.keys :focus-visible:not(input){outline:1.5px dashed rgba(42,36,30,.55);outline-offset:2px}
 html{touch-action:pan-x pan-y} /* en pantallas táctiles, pellizcar no amplía la página */
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--font);overflow:hidden;-webkit-font-smoothing:antialiased}
 
@@ -36,7 +42,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 .lab .oname{position:relative}
 
 /* Punto que separa dos datos. Dibujado, porque el de la letra pequeña casi no se ve; el texto conserva el suyo al copiarlo */
-.dot{display:inline-block;width:3px;height:3px;margin:0 6px;border-radius:50%;background:currentColor;opacity:.8;vertical-align:.13em;font-size:0;letter-spacing:0;overflow:hidden}
+.dot{display:inline-block;width:3px;height:3px;margin:0 6px;border-radius:50%;background:currentColor;opacity:.8;vertical-align:.21em;vertical-align:calc(.5cap - 1.5px);text-indent:9px;line-height:0;letter-spacing:0;overflow:hidden} /* a media altura de las mayúsculas; su texto queda fuera, solo para copiar y leer en voz alta */
 
 /* ── botón del menú y aviso de arriba ── */
 .compass-dock{position:fixed;left:28px;bottom:24px;z-index:8}
@@ -45,7 +51,6 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
   cursor:pointer;border-radius:50%;transition:transform .18s ease;
 }
 .office-btn:hover{transform:scale(1.06)}
-.office-btn:focus-visible{outline:1.5px dashed rgba(42,36,30,.55);outline-offset:3px}
 /* el número lo pinta el icono; esto es para lectores de pantalla */
 .obadge{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 
@@ -70,7 +75,6 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 .away .lab.seen{opacity:.5}
 .away .awaym{margin:-6px 0 0 8px;padding:2px;font:italic 500 12.5px/1.2 var(--serif);color:var(--dim)}
 .away .awaym:hover{color:var(--ink);text-decoration:underline}
-.away button:focus-visible{outline:1.5px dashed rgba(42,36,30,.55);outline-offset:1px}
 .away.fresh :is(.awayh,.lab,.awaym){animation:brushed .55s cubic-bezier(.3,.7,.3,1) both}
 .away.fresh .lab:nth-child(2){animation-delay:.08s}.away.fresh .lab:nth-child(3){animation-delay:.16s}.away.fresh .lab:nth-child(4),.away.fresh .awaym{animation-delay:.24s}
 @keyframes brushed{from{clip-path:inset(-14px 100% -14px -20px);opacity:0}to{clip-path:inset(-14px -20px -14px -20px);opacity:1}}
@@ -105,7 +109,7 @@ body.office-closing .office{pointer-events:none}
 .osearch{gap:7px;padding:7px 10px 9px}
 .osearch input{
   width:100%;padding:4px 2px 5px;border:0;background:none;color:var(--ink);
-  font:italic 500 13.5px/1.3 var(--serif);outline:none;
+  font:italic 500 13.5px/1.3 var(--serif);
 }
 .osearch input::placeholder{color:rgba(74,65,56,.64)}
 .osearch input::-webkit-search-cancel-button{ /* una cruz a tinta en vez de la azul del navegador */

@@ -81,7 +81,7 @@ test('mientras no estabas: solo avisa tras una ausencia larga, y cada mirada vue
 test('texto de lo terminado', () => {
   const now = 1_800_000_000_000;
   assert.equal(doneText(now - 5000, now), 'Acaba de terminar');
-  assert.equal(doneText(now - 7 * 3_600_000, now), 'Terminó hace 7h');
+  assert.equal(doneText(now - 7 * 3_600_000, now), '7h');
 });
 
 test('el borde seco de Tinta sigue la silueta entera, aunque haya motas sueltas o la mancha esté vacía', () => {

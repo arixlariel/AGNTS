@@ -293,7 +293,7 @@ test('Antigravity: contexto, modelo, acciones, errores y límites de cada conver
   assert.deepEqual([a.ctx, a.model, a.effort, a.steps, a.cache.ratio, a.usage.h5], [{ used: 150_000, max: 512_000 }, 'gemini-4', 'high', 2, 0.9, 120]);
   assert.deepEqual([by.doble, by.medio].map((s) => [s.model, s.effort]), [['gemini-4-neon', 'high'], ['claude-sonnet-5-5', 'medium']], 'el esfuerzo no se repite en el modelo');
   assert.deepEqual(eventsOf(a).map((e) => [e.kind, e.text]), [['user', 'Haz el menú'], ['say', 'Voy'], ['tool', 'edit_file menu.js'], ['tool', 'run_command npm test'], ['err', 'Falló']]);
-  assert.equal(by['sin-creditos'].events[0].text, 'Sin créditos de Google AI');
+  assert.equal(by['sin-creditos'].events[0].text, 'Sin créditos de Google API');
   assert.equal(by.agotada.events[0].until, secs(now + HOUR) * 1000);
   assert.deepEqual([by.rota.title, by.rota.steps], ['rota', 3], 'si no se puede leer, queda lo del índice');
   conversation('a', [[4, 14, 3, at(), { 19: { 2: 'Otra cosa' } }], [5, 132, 9, at({ 4: { 2: 'run_command', 3: '{}' } })]]);

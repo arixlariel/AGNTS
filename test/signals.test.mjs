@@ -108,9 +108,10 @@ test('frases: dicen qué hace cada herramienta y caben en una línea', () => {
   assert.equal(doing('Bash', { command: 'npm test' }), 'Pasando los tests de app');
   assert.equal(phrase([toolEvent(now - 5 * MIN, 'Read', { file_path: '/a.js' })], working), 'Pensando');
   assert.equal(phrase([{ ...bash('sleep 900', now - 5 * MIN), open: true }], working), 'Ejecutando sleep 900');
-  assert.equal(phrase([event(now - 3 * HOUR, 'say', 'x', { end: true })]), 'Terminó hace 3h');
+  assert.equal(phrase([event(now - 3 * HOUR, 'say', 'x', { end: true })]), '3h');
   assert.equal(phrase([event(now, 'quota', 'Límite semanal', { until: now + 3 * DAY })], {}, 24), 'Límite semanal');
-  assert.equal(phrase([done], { ctx: { used: 200_000, max: 1e6 }, compact: { at: 400_000 } }), 'Contexto al 50% de compactar');
+  assert.equal(phrase([done], { ctx: { used: 200_000, max: 1e6 }, compact: { at: 400_000 } }), 'Contexto al 50%');
+  assert.equal(phrase([done], { ctx: { used: 200_000, max: 1e6 } }), 'Contexto al 20%', 'el mismo texto si no se sabe cuándo compactará');
   assert.equal(phrase([done], { ctx: { used: 390_000, max: 1e6 }, compact: { at: 400_000 } }), 'A punto de compactar');
   assert.deepEqual(['Edit', 'apply_patch', 'grep_search', 'exec_command', 'invoke_subagent', 'otra'].map(actOf), ['edit', 'edit', 'search', 'run', 'agent', 'use']);
 });
