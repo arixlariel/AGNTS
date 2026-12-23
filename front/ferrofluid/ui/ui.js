@@ -92,7 +92,7 @@ export function createUI(stage) {
   // the plotting marks of the concept: a compass that really shows where the camera looks from
   const compass = h('div', { class: 'compass', 'aria-hidden': 'true' }, h('i'), h('b', {}, 'N'));
   const toastEl = h('div', { class: 'toast off', role: 'status', 'aria-live': 'polite' });
-  host.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), compass, toastEl, h('div', { class: 'keys' }, tr(`${MOD_K} SEARCH · WASD TURN · ARROWS MAP · SPACE PULSE · N NEXT ALERT · R RESET`, `${MOD_K} BUSCAR · WASD GIRAR · FLECHAS MAPA · ESPACIO PULSO · N AVISO · R RECOLOCAR`)));
+  host.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), compass, toastEl, h('div', { class: 'keys' }, tr(`${MOD_K} SEARCH · WASD TURN · SPACE PULSE · N NEXT ALERT · R RESET`, `${MOD_K} BUSCAR · WASD GIRAR · ESPACIO PULSO · N AVISO · R RECOLOCAR`)));
   createInspector(anim, host);
   const labels = createLabels(stage, host);
 

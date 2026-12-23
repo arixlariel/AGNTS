@@ -12,7 +12,7 @@ const RECORDED = { err: 'fault', quota: 'quota', ask: 'waiting' };
 export function createStream() {
   const ol = h('ol', { 'aria-live': 'off', tabindex: '0' });
   const meta = h('b');
-  const back = h('button', { class: 'back', type: 'button', onclick: () => { ol.scrollTop = ol.scrollHeight; } }, t('↓ Back to the start', '↓ Volver al principio'));
+  const back = h('button', { class: 'back', type: 'button', onclick: () => { ol.scrollTop = ol.scrollHeight; } }, t('↓ Back', '↓ Volver'));
   back.hidden = true;
   const el = panel('stream', t('LOG', 'REGISTRO'), meta, ol, back);
   const atStart = () => ol.scrollHeight - ol.scrollTop - ol.clientHeight < 24;

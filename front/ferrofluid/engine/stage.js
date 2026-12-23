@@ -94,12 +94,12 @@ export async function createStage(canvas) {
     for (const s of slots) s.vessel.setKind(s.project ? s.project.kind : 'done');
     seat();
   }
-  // One molecule for the whole office: the most urgent agents in the room, plus the selected one.
+  // One molecule for the whole office: the most urgent agents in the room, plus the selected one. Choosing a pool moves
+  // only the camera: taking the other projects' spheres away made them sink through the table and come up again.
   function seat() {
     const sel = store.state.selection;
-    const only = sel?.type === 'project' ? sel.id : null;
     const picked = sel?.type === 'session' ? sel.id : null;
-    const room = store.state.sessions.filter((x) => x.id === picked || (only ? x.project === only && inRoom(x) : inRoom(x)))
+    const room = store.state.sessions.filter((x) => x.id === picked || inRoom(x))
       .sort((a, b) => (b.id === picked) - (a.id === picked) || store.bySalience(a, b));
     const list = room.slice(0, MAX_BLOBS);
     // one large context always gets a sphere: the largest one is the iridescent sphere
