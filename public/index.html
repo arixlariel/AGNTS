@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Agent Embryo</title>
+  <meta name="description" content="Atlas abisal de tus agentes de Claude Code, Codex y Antigravity: cada proyecto es una isla y cada conversación una cápsula viva. Todo ocurre en tu máquina.">
+  <meta name="theme-color" content="#0b1c28">
+  <meta name="color-scheme" content="dark">
+  <meta name="application-name" content="Agent Embryo">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Agent Embryo">
+  <meta property="og:description" content="Tus agentes como islas abisales y cápsulas vivas, en tu propia máquina.">
+  <meta property="og:locale" content="es_ES">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="assets/atlas.webp" as="fetch" crossorigin>
+  <link rel="preload" href="assets/atlas.json" as="fetch" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1 class="sr">Agent Embryo: atlas abisal de tus agentes</h1>
+    <canvas id="sea" aria-label="Mapa de proyectos y agentes. Arrastra o usa WASD para moverte, la rueda para acercar y Ctrl K para buscar."></canvas>
+    <svg id="frame" aria-hidden="true"></svg>
+    <div id="callouts"></div>
+    <header id="title"><p>SYS_ORBIT_MAP v3.08</p><nav id="counters" aria-label="Contadores"></nav></header>
+    <aside id="panel" aria-label="Detalle" hidden></aside>
+    <dialog id="search" aria-label="Buscar">
+      <input type="search" placeholder="Buscar proyecto, agente o actividad" aria-label="Buscar proyecto, agente o actividad" autocomplete="off" spellcheck="false">
+      <div class="results" role="listbox" aria-label="Resultados"></div>
+    </dialog>
+    <ul id="a11y" class="sr" aria-live="polite" aria-label="Avisos"></ul>
+    <p id="nogl" role="alert" hidden>Este navegador no puede dibujar el atlas: necesita WebGL2.</p>
+    <noscript><p>Agent Embryo necesita JavaScript.</p></noscript>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
