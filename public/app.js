@@ -5,7 +5,6 @@ import { detailHTML, TOOL_ICON } from './panel.js';
 import { createWatercolorUI, paintEntry } from './watercolor-ui.js';
 import { COLORS, COLOR_PRIORITY, ALERT_COLORS, PULSE, STYLES, TOOL_NAME } from './palette.js';
 import { esc, fmtTok, fmtReset, agoText } from './format.js';
-document.body.classList.add('mode-canvas');
 const wcUi = createWatercolorUI();
 
 let data = { sessions: [], sources: [], harnesses: [], git: {}, hitl: [], demo: false };
@@ -248,7 +247,7 @@ function initOfficeMenu() {
   btn.title = 'Abrir o cerrar el menú (I)';
   btn.setAttribute('aria-label', 'Abrir o cerrar proyectos, cuotas y buscador');
   btn.setAttribute('aria-expanded', 'false');
-  btn.innerHTML = '<b id="officeBadge" class="obadge hidden"></b>';
+  btn.innerHTML = '<b id="officeBadge" class="obadge"></b>';
   btn.onclick = () => setOfficeOpen(!document.body.classList.contains('office-open'));
 
   dockLeft.append(btn);
@@ -258,9 +257,7 @@ function initOfficeMenu() {
   officePanel.id = 'office';
   officePanel.className = 'office';
   officePanel.innerHTML = `
-    <div class="oh c-arc">
-      <div class="ohtit"><b>Agent Canvas</b><small id="officeSub">ATLAS</small></div>
-    </div>
+    <div class="oh c-arc"><b>Agent Canvas</b><small id="officeSub"></small></div>
     <div class="osec osearch c-arc" data-wc-block="search">
       <input id="officeSearch" type="search" placeholder="⌕ Buscar proyecto, agente o actividad…" aria-label="Buscar proyecto, agente o actividad de las últimas 24 horas" autocomplete="off" />
       <div id="officeRel" class="orel" role="group" aria-label="Parentesco">
@@ -732,7 +729,7 @@ setInterval(() => {
   <h5>Fase de todos los clusters</h5>
   <div class="btns" id="phb"><button data-p="auto" class="on">Auto</button>${STYLES.map((name, i) => `<button data-p="${i}">${name}</button>`).join('')}</div>
   <h5>Color del item seleccionado: <i id="dsel">ninguno</i></h5>
-  <div class="btns sw" id="dcol">${CN.map(([k, n, h]) => `<button data-c="${k}" style="border-left:5px solid ${COLORS[k]}" title="${h}">${n}</button>`).join('')}<button data-c="auto">Real</button><button data-c="rand-all" title="Asigna un color aleatorio de la paleta a todos los ítems presentes">Todos random</button><button data-c="auto-all" title="Restaura el color real de todos los ítems">Todos real</button></div>
+  <div class="btns" id="dcol">${CN.map(([k, n, h]) => `<button data-c="${k}" style="border-left:5px solid ${COLORS[k]}" title="${h}">${n}</button>`).join('')}<button data-c="auto">Real</button><button data-c="rand-all" title="Asigna un color aleatorio de la paleta a todos los ítems presentes">Todos random</button><button data-c="auto-all" title="Restaura el color real de todos los ítems">Todos real</button></div>
   <h5>Pulsos</h5>
   <div class="btns" id="dpul"><button data-a="rep">Repetir pulso</button><button data-a="all">Los 6 a la vez</button><button data-a="rapid">Ráfaga de colores</button></div>
   <h5>Clusters de prueba: <i id="dfinfo">ninguno</i></h5>
