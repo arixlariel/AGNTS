@@ -115,14 +115,19 @@ function onLabels(list, ctx) {
 }
 
 const menuOpen = () => document.body.classList.contains('office-open');
-// El menú sigue abierto mientras se eligen cosas en el lienzo, y las va marcando. Un clic en el vacío cierra solo el menú;
-// el siguiente, la ficha. Donde el menú tapa el lienzo, se cierra siempre.
+/** Cierra una sola cosa: la ficha y, sin ella, el menú. En pantallas estrechas el menú tapa la ficha, así que va antes. Dice si había algo. */
+function closeOne() {
+  const covered = menuOpen() && getComputedStyle(dock).display === 'none';
+  if (selectedId && !covered) select(null);
+  else if (menuOpen()) setOfficeOpen(false);
+  else return false;
+  return true;
+}
+// El menú sigue abierto mientras se eligen cosas en el lienzo, y las va marcando. Donde lo tapa, se cierra al elegir
 function onCanvasPick(id, x, y, clusterKey) {
-  if (menuOpen() && !wcUi.insideMenu(x, y)) {
-    const picked = id || clusterKey;
-    if (!picked || innerWidth <= 900) setOfficeOpen(false);
-    if (!picked) return;
-  }
+  const outside = !menuOpen() || !wcUi.insideMenu(x, y);
+  if (!id && !clusterKey) { if (outside) closeOne(); return; }
+  if (menuOpen() && outside && innerWidth <= 900) setOfficeOpen(false);
   if (clusterKey) { // nombre de un proyecto: se centra entero, sin panel que le quite sitio
     if (menuOpen()) officeProject = clusterKey;
     select(null);
@@ -262,7 +267,7 @@ function initOfficeMenu() {
   wcUi.attachScroll(officePanel);
   for (const ev of ['pointerover', 'pointerout', 'focusin', 'focusout']) officePanel.addEventListener(ev, wcUi.schedule);
 
-  // Pulsar fuera cierra el menú, salvo en la ficha del agente. El lienzo lo resuelve onCanvasPick, para no cerrarlo al arrastrar.
+  // Pulsar fuera cierra la ficha o el menú, salvo en la propia ficha. El lienzo lo resuelve onCanvasPick, para no cerrarlo al arrastrar.
   document.addEventListener('click', (e) => {
     if (!menuOpen()) return;
     const path = e.composedPath();
@@ -270,7 +275,7 @@ function initOfficeMenu() {
     if (path.includes(officePanel)) {
       if (path.some((n) => n.matches?.('button,input,label')) || wcUi.insideMenu(e.clientX, e.clientY)) return;
     }
-    setOfficeOpen(false);
+    closeOne();
   });
   document.getElementById('officeSearch').addEventListener('input', (e) => {
     officeQuery = e.target.value;
@@ -593,7 +598,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (typing) {
-    if (e.key === 'Escape') setOfficeOpen(false);
+    if (e.key === 'Escape' && !e.repeat) closeOne();
     return;
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return; // Cmd+F busca en la página: es del navegador
@@ -602,10 +607,9 @@ addEventListener('keydown', (e) => {
   if (key === 'i' && !e.repeat) setOfficeOpen(!menuOpen(), { search: false });
   else if (key === 'f') scene.reset();
   else if (key === 'escape' && !e.repeat) {
-    // una cosa por pulsación, aunque se mantenga la tecla: cierra el menú, luego la ficha, luego el resumen y, sin nada abierto, vuelve a la vista general
-    if (menuOpen()) setOfficeOpen(false);
-    else if (selectedId) select(null);
-    else if (awayBox.firstChild) closeAway();
+    // una cosa por pulsación, aunque se mantenga la tecla: cierra la ficha, luego el menú, luego el resumen y, sin nada abierto, vuelve a la vista general
+    if (closeOne()) return;
+    if (awayBox.firstChild) closeAway();
     else scene.reset();
   }
 });

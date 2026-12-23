@@ -45,11 +45,11 @@ Los tres primeros te necesitan y son los únicos que avisan: en la pestaña, en 
 | Clic en un agente | Centrarlo y abrir su panel |
 | Clic en el nombre de un proyecto | Encuadrarlo |
 | Clic en un aviso del borde | Ir hasta ese agente |
-| Clic en el vacío | Cerrar el menú y, con otro, el panel. Con el menú abierto, lo que eliges en el lienzo se marca en él |
+| Clic en el vacío | Cerrar el panel y, con otro, el menú. Con el menú abierto, lo que eliges en el lienzo se marca en él |
 | `I` | Menú radial: límites, proyectos y agentes |
 | `/` o Ctrl+K | Buscar un proyecto, un agente o lo que hizo en las últimas 24 horas |
 | `F` | Verlo todo |
-| `Esc` | Cerrar el menú, luego el panel, luego el resumen y, sin nada abierto, verlo todo |
+| `Esc` | Cerrar el panel, luego el menú, luego el resumen y, sin nada abierto, verlo todo |
 
 ## Dentro del chat
 
