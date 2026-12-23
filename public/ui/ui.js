@@ -35,13 +35,17 @@ export function createUI(stage) {
     [() => tr('CONTEXT', 'CONTEXTO'), 'context', () => count('context'), view('ALL', 'context')],
     [(n) => tr('WAITING', one(n, 'ESPERAN', 'ESPERA')), 'waiting', () => count('waiting'), view('ATTN', 'waiting')],
     [() => tr('QUOTA', 'CUOTA'), 'quota', () => count('quota'), view('ATTN', 'quota')],
-    [(n) => tr(one(n, 'FAULTS', 'FAULT'), one(n, 'FALLOS', 'FALLO')), 'fault', () => count('fault'), view('ATTN', 'fault')],
+    [(n) => tr(one(n, 'ERRORS', 'ERROR'), one(n, 'ERRORES', 'ERROR')), 'fault', () => count('fault'), view('ATTN', 'fault')],
     [() => tr('TOKENS 7D', 'TOKENS 7D'), null, tokens, toQuotas],
   ];
   const stats = statDefs.map(([label, kind, get, open]) => {
     const v = h('strong', {}, '0'), name = h('span');
     const box = h('button', { class: 'stat', type: 'button', onclick: open }, v, name);
     if (kind) box.style.setProperty('--c', color(kind));
+    // room for the longest number and word it can show, so the bar never moves when they change
+    const chars = Math.max(label(1).length, label(2).length);
+    name.style.minWidth = `calc(${chars}ch + ${chars / 10}em)`;
+    v.style.minWidth = get === tokens ? '6ch' : '3ch';
     return { box, v, name, label, get };
   });
 
@@ -61,14 +65,13 @@ export function createUI(stage) {
     if (!on) narrowing = setTimeout(() => stage.setWide(false), reduced ? 0 : 700);
   };
   const resetView = () => { stage.resetCamera(); map.fitAll(); };
-  const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
   const nextAlert = () => {
     const list = state.sessions.filter((x) => ALERT_KINDS.includes(kindOf(x))).sort(bySalience);
     if (!list.length) return toast(tr('NO ALERTS', 'SIN AVISOS'));
     const i = list.findIndex((x) => x.id === state.selection?.id);
     select({ type: 'session', id: list[(i + 1) % list.length].id });
   };
-  const palette = createPalette([[tr('Cinema mode', 'Modo cine'), cinema], [tr('Reset camera', 'Recolocar la cámara'), resetView], [tr('Jump to next alert', 'Ir al siguiente aviso'), nextAlert], [tr('Fullscreen', 'Pantalla completa'), fullscreen]]);
+  const palette = createPalette();
 
   const top = h('header', { class: 'panel top' },
     h('div', { class: 'brand' }, logo, h('div', {}, h('h1', {}, 'AGENT FERROFLUID'), h('p', {}, tr('AGENT MONITOR', 'MONITOR DE AGENTES')))),
@@ -154,6 +157,7 @@ export function createUI(stage) {
     else if (key === 'escape') { if (state.selection) select(null); else cinema(false); app.classList.remove('drawers'); }
     else if (key === ' ' && !onButton) { e.preventDefault(); pulse(state.selection?.type === 'project' ? state.selection.id : null); }
     else if (e.repeat) return;
+    else if (key === '/') { e.preventDefault(); palette.open(); }
     else if (key === 'r') resetView();
     else if (key === 'n') nextAlert();
   });

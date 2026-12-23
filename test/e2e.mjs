@@ -31,11 +31,17 @@ try {
   check('the alert count is on the tab, not on the logo', !(await page.locator('.logo b').count()) && (await page.title()) === '(4) Agent Ferrofluid');
   check('text cannot be selected, the search field can', await page.evaluate(() => getComputedStyle(document.body).userSelect === 'none' && [...document.querySelectorAll('input')].every((i) => getComputedStyle(i).userSelect === 'text')));
   check('no sound, no dots on the counters', !(await page.getByRole('button', { name: 'SONIDO' }).count()) && !(await page.locator('.top .stat i').count()));
+  check('no tooltips on the map or the dials, no count beside Avisos or the map', !(await page.locator('.constel canvas[title], .dial[title], .constel .head b:not(:empty)').count()) && (await page.locator('.queue .filters button').nth(2).innerText()) === 'AVISOS');
+  const widths = () => page.locator('.top .stat').evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().left)).join());
+  const still = await widths();
+  await page.evaluate(() => { window.__counts = [...document.querySelectorAll('.stat strong')].map((v) => { const was = v.textContent; v.textContent = '1'; return was; }); });
+  check('the counters stay put when a number changes', still === await widths(), `${still} / ${await widths()}`);
+  await page.evaluate(() => document.querySelectorAll('.stat strong').forEach((v, i) => { v.textContent = window.__counts[i]; }));
   check('one agent is singular', /\b1\s+ACTIVO\b/.test(await page.locator('.top').innerText()));
   check('no demo switch, no UTC, no cinema button', !/\bDEMO\b|UTC|CINE/.test(await page.locator('.top').innerText()));
   check('the log has the last 24 hours and scrolls', canvas.calls.some((c) => c.url.startsWith('/api/session')) && await page.locator('.stream ol').evaluate((e) => getComputedStyle(e).overflowY === 'auto'));
   // every counter opens exactly what it counts
-  for (const [label, only] of [['ESPERAN', 'waiting'], ['CONTEXTO', 'context'], ['FALLOS', 'fault']]) {
+  for (const [label, only] of [['ESPERAN', 'waiting'], ['CONTEXTO', 'context'], ['ERROR', 'fault']]) {
     const counter = page.locator('.top .stat', { hasText: new RegExp(label.replace(/(AN|S)$/, ''), 'i') }).first();
     const n = Number(await counter.locator('strong').innerText());
     await counter.click();
@@ -81,6 +87,33 @@ try {
   check('inspector shows backend detail', sheet.includes('detail line') && sheet.includes('app.js'));
   await shot(page, 'inspector');
   await store('s.select(null)');
+  // the search: alerts, projects and agents; what they did; a project narrows it; no commands
+  const palette = page.locator('.palette'), results = () => palette.locator('.results').innerText();
+  await page.keyboard.press('Meta+k');
+  check('the search box says what it looks in', (await palette.locator('input').getAttribute('placeholder')) === 'Buscar proyecto, agente o registro...');
+  check('it opens on alerts, projects and agents, with no commands', /AVISOS[\s\S]*PROYECTOS[\s\S]*AGENTES/.test(await results()) && !/ORDEN|Modo cine|Pantalla completa/i.test(await results()));
+  await page.keyboard.type('detail line');
+  await page.waitForTimeout(900);
+  check('it finds what an agent did', (await results()).includes('Dijo detail line, hace 1m'), (await results()).slice(0, 200));
+  await shot(page, 'search');
+  await palette.locator('input').fill('');
+  await palette.locator('.res[data-key^="p:"]').first().click();
+  check('a project narrows the list to its agents', /AGENTES DE /.test(await results()) && (await store('s.state.selection'))?.type === 'project');
+  await palette.locator('input').fill('zzzz');
+  await page.waitForTimeout(900);
+  check('nothing found is said', (await results()).includes('con estos filtros'));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Meta+k');
+  await page.keyboard.type('zzzz');
+  await page.waitForTimeout(900);
+  check('and so is a search with no results', (await results()).includes('Sin resultados'));
+  check('the shortcut is written with a space', /⌘ K BUSCAR/.test(await page.locator('.keys').textContent()));
+  await page.keyboard.press('Escape');
+  check('Escape closes it', !(await palette.isVisible()));
+  await page.keyboard.press('/');
+  check('the slash opens it too', await palette.isVisible());
+  await page.keyboard.press('Escape');
+  await store('s.select(null)');
   canvas.server.closeAllConnections();
   canvas.server.close();
   await page.waitForTimeout(6000);
@@ -102,6 +135,7 @@ try {
   await demo.page.keyboard.type('atlas');
   await demo.page.keyboard.press('Enter');
   check('palette selects', (await demo.store('s.state.selection'))?.id === 'atlas-api');
+  await demo.page.keyboard.press('Escape');
   await demo.store("s.select({ type: 'session', id: s.state.sessions[0].id })");
   await demo.page.waitForTimeout(800);
   check('a sheet with nothing extra to show prints no "null"', !(await demo.page.locator('.inspector').innerText()).includes('null'));
@@ -112,6 +146,9 @@ try {
   check('still rendering after 30 s', stats.fps > 20, JSON.stringify(stats));
   await shot(demo.page, 'demo');
   check('no console errors (demo)', !demo.errors.length, demo.errors.join(' | '));
+  await demo.page.route('**/api/version', (r) => r.fulfill({ body: 'a newer one' }));
+  const reloaded = await demo.page.waitForEvent('load', { timeout: 20_000 }).then(() => true, () => false);
+  check('an open tab moves to the new version by itself', reloaded);
   await demo.page.close();
 
   // cinema: the panels leave, the canvas takes the window and comes back afterwards; the camera goes all the way round

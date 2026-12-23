@@ -3,6 +3,7 @@ import { t } from './i18n.js';
 import { state, ingest, emit, toast, select } from './store.js';
 import { setContextWarn } from './status.js';
 import { createDemo } from './demo.js';
+import { searchEvents } from './search.js';
 
 let es = null, timer = null, demo = null;
 
@@ -78,6 +79,13 @@ export async function fetchHistory() {
 export async function sessionDetail(id) {
   if (state.mode !== 'live') return null;
   try { const r = await fetch(`/api/session?id=${encodeURIComponent(id)}`, { cache: 'no-store' }); return r.ok ? await r.json() : null; } // { events, files }
+  catch { return null; }
+}
+
+/** What matches `q` in the last 24 hours of each agent's activity, or null if it cannot be searched now. */
+export async function searchActivity(q) {
+  if (state.mode === 'demo') return searchEvents(state.sessions, q);
+  try { const r = await fetch(`/api/activity?q=${encodeURIComponent(q)}`, { cache: 'no-store' }); return r.ok ? (await r.json()).hits || {} : null; }
   catch { return null; }
 }
 

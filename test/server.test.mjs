@@ -28,6 +28,13 @@ test('serves the page with an import map and a CSP that allows it', async () => 
   assert.equal((await call('/vendor/three/build/three.tsl.js')).status, 200);
 });
 
+test('tells an open tab which version the files are at', async () => {
+  const r = await call('/api/version');
+  assert.equal(r.status, 200);
+  assert.match(r.text, /^\d+:\d/);
+  assert.equal((await call('/api/version')).text, r.text);
+});
+
 test('rejects other hosts, origins and cross-site requests', async () => {
   for (const headers of [{ host: 'evil.test' }, { host: '127.0.0.1.evil.test' }, { origin: 'https://evil.test' }, { 'sec-fetch-site': 'cross-site' }]) {
     assert.equal((await call('/api/state', { headers })).status, 403, JSON.stringify(headers));
@@ -55,6 +62,12 @@ test('the only action needs POST and the preflight header', async () => {
   assert.equal((await call('/api/open-editor', { method: 'POST', headers: { 'x-monolith-ui': '1' }, body })).status, 200);
   const sent = canvas.calls.at(-1);
   assert.deepEqual([sent.header, sent.body], ['1', body]);
+});
+
+test('searches the activity through Agent Canvas', async () => {
+  const r = await call('/api/activity?q=detail%20line&x=1');
+  assert.equal(r.status, 200);
+  assert.equal(JSON.parse(r.text).hits['claude:0'].text, 'Dijo detail line');
 });
 
 test('refuses oversized bodies and encodes the session id', async () => {

@@ -23,7 +23,7 @@ export const panel = (cls, title, meta, ...body) =>
   h('section', { class: `panel ${cls}` }, title ? h('div', { class: 'head' }, h('span', {}, title), meta || h('b')) : null, ...body);
 
 export const color = (kind) => KIND_COLOR[kind] || KIND_COLOR.done;
-export const MOD_K = /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
+export const MOD_K = /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
 export const kindOf = sessionKind;
 export const fmtTokens = (n) => (n == null || Number.isNaN(n) ? '--' : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 export function fmtAgo(ts) {

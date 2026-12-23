@@ -31,6 +31,8 @@ export function fakeCanvas() {
     if (req.url.startsWith('/api/session')) return json({ id: 'x', events: [{ t: 1, kind: 'say', text: 'detail line' }], files: ['app.js'] });
     // where Agent Canvas has two of the projects on its map
     if (req.url === '/api/layout') return json({ 'pos2:dir:/x/project-00': [-9000, 0], 'rt5:dir:/x/project-00': [6000, 1], 'pos2:dir:/x/bare': [9000, 3000] });
+    // Agent Canvas's search of the activity: the fixture finds its one line in the first agent
+    if (req.url.startsWith('/api/activity')) return json({ q: 'x', hits: /detail/.test(req.url) ? { 'claude:0': { t: Date.now() - 60_000, n: 1, text: 'Dijo detail line' } } : {} });
     if (req.url === '/api/config') return json({ contextWarnTokens: 125000 });
     json({ ok: true, editor: 'Test' });
   });

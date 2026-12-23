@@ -14,7 +14,7 @@ export function createQueue() {
   let filter = 'ALL', only = null; // `only` narrows the list to one colour, asked for by a top counter
   const rows = new Map();
   const ul = h('ul', { class: 'q-list' });
-  const empty = h('li', { class: 'empty' }, t('NO AGENTS IN VIEW', 'NINGÚN AGENTE QUE MOSTRAR'));
+  const empty = h('li', { class: 'empty' }, t('NO AGENTS', 'NINGÚN AGENTE'));
   const more = h('li', { class: 'empty' });
   const tabs = h('div', { class: 'filters' }, Object.keys(FILTERS).map((k) => h('button', { type: 'button', 'aria-pressed': String(k === filter), onclick: () => show(k) }, FILTER_NAMES[k])));
   const narrow = h('button', { class: 'only', type: 'button', title: t('Show the whole list again', 'Volver a la lista entera'), onclick: () => show('ALL') });
@@ -35,8 +35,6 @@ export function createQueue() {
     return { li: h('li', {}, btn), btn, t, sub, age, used };
   }
   function render() {
-    const alerts = state.sessions.filter(FILTERS.ATTN).length;
-    tabs.children[2].textContent = alerts ? `${FILTER_NAMES.ATTN} ${alerts}` : FILTER_NAMES.ATTN;
     const all = state.sessions.filter(only ? (x) => kindOf(x) === only : FILTERS[filter]).sort(byRank), shown = all.slice(0, 80);
     const ids = new Set(shown.map((x) => x.id));
     for (const [id, r] of rows) if (!ids.has(id)) { r.li.remove(); rows.delete(id); }

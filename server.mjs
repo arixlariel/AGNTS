@@ -116,6 +116,12 @@ function sendFile(res, pathname) {
   send(res, 200, type, body, vendor ? 'max-age=3600' : 'no-cache');
 }
 
+// changes whenever a file of the page does: an open tab reloads itself on it
+function version() {
+  const files = fs.readdirSync(PUB, { recursive: true });
+  return `${files.length}:${Math.max(...files.map((f) => fs.statSync(path.join(PUB, f), { throwIfNoEntry: false })?.mtimeMs || 0))}`;
+}
+
 const POSTS = new Set(['/api/open-editor']);
 // read as they are: live state, the saved map of projects and the thresholds Agent Canvas is using
 const READS = new Set(['/api/state', '/api/layout', '/api/config']);
@@ -128,7 +134,9 @@ async function handle(req, res) {
   if (req.method !== 'GET') return sendJson(res, 405, { error: 'method not allowed' });
   if (pathname === '/events') return stream(req, res);
   if (READS.has(pathname)) return forward(req, res, pathname);
+  if (pathname === '/api/version') return send(res, 200, 'text/plain; charset=utf-8', version(), 'no-store');
   if (pathname === '/api/history') return history(res);
+  if (pathname === '/api/activity') return forward(req, res, `/api/activity?q=${encodeURIComponent((url.searchParams.get('q') || '').slice(0, 200))}`);
   if (pathname === '/api/session') return forward(req, res, `/api/session?id=${encodeURIComponent(url.searchParams.get('id') || '')}`);
   if (pathname === '/favicon.ico') { res.writeHead(204, HEADERS); return res.end(); }
   if (pathname.includes('\0')) return sendText(res, 400, 'bad request');

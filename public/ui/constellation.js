@@ -29,9 +29,8 @@ function sprite(col, glow) {
 const remembered = () => { try { return JSON.parse(localStorage.getItem(MEMORY)) || {}; } catch { return {}; } };
 
 export function createConstellation(anim) {
-  const canvas = h('canvas', { role: 'img', tabindex: 0, 'aria-label': t('Map of agents by project', 'Mapa de agentes por proyecto'), title: t('Drag, wheel or arrows to explore · double click zooms in (with Shift, out)', 'Arrastra, rueda o flechas para explorar · doble clic acerca (con Mayús, aleja)') });
-  const meta = h('b');
-  const el = panel('constel', t('CONSTELLATION', 'CONSTELACIÓN'), meta, canvas);
+  const canvas = h('canvas', { role: 'img', tabindex: 0, 'aria-label': t('Map of agents by project', 'Mapa de agentes por proyecto') });
+  const el = panel('constel', t('CONSTELLATION', 'CONSTELACIÓN'), null, canvas);
   let last = 0, saved = {}, groups = [], box = { x0: -100, y0: -100, x1: 100, y1: 100 };
   const byId = new Map(), waves = [], kept = remembered();
   const cam = { x: 0, y: 0, z: 1 }, goal = { x: 0, y: 0, z: 1 }; // the world point in the middle, and the zoom
@@ -103,7 +102,6 @@ export function createConstellation(anim) {
   /** 0 while only the pressing ones show, 1 when zoomed in enough to see them all. */
   const detail = () => clamp((cam.z / fitZoom() - 1.25) / 0.5, 0, 1);
   function sync() {
-    meta.textContent = `${state.sessions.length} ${t(state.sessions.length === 1 ? 'AGENT' : 'AGENTS', state.sessions.length === 1 ? 'AGENTE' : 'AGENTES')}`;
     layout();
     if (follow) frame(); // once you have moved the map, it stays where you left it
   }
@@ -265,8 +263,8 @@ export function createConstellation(anim) {
     ctx.font = '9px ui-monospace, Menlo, monospace'; ctx.textAlign = 'center';
     const taken = [];
     for (const g of [...groups].sort((a, b) => b.items.length - a.items.length)) {
-      const [x, y] = screen(g), hidden = more < 0.5 ? Math.max(0, g.items.length - SHOWN) : 0;
-      const text = `${g.name.length > 14 ? `${g.name.slice(0, 13)}…` : g.name}${hidden ? ` +${hidden}` : ''}`.toUpperCase(), tw = ctx.measureText(text).width;
+      const [x, y] = screen(g);
+      const text = (g.name.length > 14 ? `${g.name.slice(0, 13)}…` : g.name).toUpperCase(), tw = ctx.measureText(text).width;
       const ty = y + Math.max(rad.core + 11, g.r * z * 0.9 + 9);
       if (x < 0 || x > w || y < 0 || y > ht || taken.some((o) => Math.abs(o.x - x) < (o.w + tw) / 2 + 3 && Math.abs(o.y - ty) < 11)) continue;
       taken.push({ x, y: ty, w: tw });

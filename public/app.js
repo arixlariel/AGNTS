@@ -6,6 +6,17 @@ import { state } from './core/store.js';
 const canvas = document.getElementById('gl-canvas');
 document.documentElement.lang = LANG;
 canvas.setAttribute('aria-label', t('Interactive 3D ferrofluid agent office', 'Oficina 3D interactiva de agentes en ferrofluido'));
+// a page left open moves to the new version by itself, once the files on disk have stopped changing
+let loaded, seen;
+const newer = async () => {
+  const v = await fetch('/api/version', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : null), () => null);
+  if (!v) return;
+  loaded ??= v;
+  if (v !== loaded && v === seen) location.reload();
+  seen = v;
+};
+newer();
+setInterval(newer, 4000);
 try {
   const stage = await createStage(canvas);
   window.__stage = stage;
