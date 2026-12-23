@@ -517,7 +517,8 @@ const HEAD_BOX = U0 * 4.4;
 
 // Lo que distingue a cada mata: tallos, hojas y briznas, en unidades de su tamaño
 function plantOf(e) {
-  if (e.plant?.species === e.species) return e.plant;
+  const { Rt } = e.cluster, was = e.plant;
+  if (was && was.species === e.species && was.lg === e.lg && was.Rt === Rt) return was;
   const h = hashStr(e.id), n = FLORA_META[e.species].stemCounts[Math.min(3, e.level)], gap = e.species === 'iris' ? 0.68 : 0.72, wide = 1.2 + n * 0.42;
   const stems = Array.from({ length: n }, (_, k) => {
     const r = rngf(h + 40 + k), off = (k - (n - 1) / 2) * gap + r.G() * 0.1, tall = 0.76 + 0.40 * r.R(), turns = [0.42 + r.R() * 0.2, 0.72 + r.R() * 0.2];
@@ -528,10 +529,23 @@ function plantOf(e) {
   });
   const r = rngf(h + 501);
   const blades = Array.from({ length: 6 }, (_, i) => ({ x: (i / 5 - 0.5) * wide * 1.12 + r.G() * 0.14, h: r.U(0.50, 1.05), lean: r.U(-0.42, 0.42) }));
-  return (e.plant = { species: e.species, stems, blades, wide });
+  for (const s of stems) s.top = roofOf(e, s);
+  return (e.plant = { species: e.species, lg: e.lg, Rt, stems, blades, wide });
 }
 const nearness = (e) => lerp(0.88, 1.05, clamp(0.32 + (e.lg[1] - gardenHillY(e.lg[0])) * 1.12, 0.32, 1));
-const stemHeight = (e, s, g) => gardenStemHeightFactor(g, FLORA_META[e.species].heightMul) * s.tall * nearness(e);
+const stemHeight = (e, s, g) => Math.min(s.top, gardenStemHeightFactor(g, FLORA_META[e.species].heightMul) * s.tall * nearness(e));
+// Hasta dónde puede subir un tallo sin que su flor asome fuera de la mancha
+const CROWN = [[0, -1], [-0.7, -0.7], [0.7, -0.7], [-1, 0], [1, 0]];
+function roofOf(e, s) {
+  const { edt, Rt } = e.cluster, u = e.u * ITEM_SCALE / Rt, f = s.open * nearness(e), [bx, by, hw, hh] = headBox(e.species, s.head, s.solid).map((v) => v * f);
+  const full = gardenStemHeightFactor(1, FLORA_META[e.species].heightMul) * s.tall * nearness(e), x = e.lg[0] + (s.off * 1.3 + bx) * u;
+  let k = 1;
+  for (; k > 0.4; k -= 0.04) {
+    const y = e.lg[1] - (full * k - by * 0.86) * u;
+    if (CROWN.every(([dx, dy]) => sampleDist(edt, x + dx * hw * u, y + dy * hh * 0.86 * u) > 0)) break;
+  }
+  return full * k;
+}
 // Sitio que llega a ocupar, en radios de la mancha: medio ancho y alto. Crece a saltos para que el cielo no baile
 const growthStep = (e) => Math.ceil(e.g * 4);
 function reachOf(e, Rt) {

@@ -28,29 +28,16 @@ let officeProject = null; // clave del proyecto seleccionado en el menú; null =
 let pendingInlineFocus = Boolean(window.__canvasInline || document.documentElement.classList.contains('inline'));
 let focusTarget = window.__canvasFocus || null;
 const normPath = (p) => String(p || '').replace(/[\\/]+$/, '').toLowerCase();
-const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const normName = (s) => plainText(s).replace(/[^\p{L}\p{N}]/gu, '');
 
-function findClusterKey(hint) {
-  const cs = scene.clusters();
-  if (!cs.length) return null;
-  if (hint) {
-    if (typeof hint === 'string') {
-      const h = normPath(hint), hn = normName(hint);
-      return cs.find((c) => normPath(c.key) === h || normPath(c.key) === 'dir:' + h || normName(c.name) === hn)?.key || null;
-    }
-    const k = normPath(hint.key), cwd = normPath(hint.cwd), nm = normName(hint.project);
-    const exact = cs.find((c) => (k && normPath(c.key) === k) || (cwd && normPath(c.key) === 'dir:' + cwd));
-    if (exact) return exact.key;
-    if (nm) {
-      const byName = cs.find((c) => normName(c.name) === nm);
-      if (byName) return byName.key;
-    }
-  }
-  return null;
+/** La mancha de esa carpeta o, si no está, la del proyecto que se llama así. */
+function findClusterKey({ cwd, project }) {
+  const all = scene.clusters(), dir = `dir:${normPath(cwd)}`, name = normName(project);
+  return (all.find((c) => normPath(c.key) === dir) || (name && all.find((c) => normName(c.name) === name)))?.key;
 }
 function applyPendingInlineFocus() {
   if (!pendingInlineFocus) return;
-  const key = findClusterKey(focusTarget);
+  const key = focusTarget && findClusterKey(focusTarget);
   if (key) {
     scene.focusCluster(key, true);
     pendingInlineFocus = false;

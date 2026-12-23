@@ -55,13 +55,14 @@ test('proyectos: barras finales, enlaces, carpetas renombradas, alias y erratas'
   const list = [{ cwd: '/r/web', project: 'Web', lastActive: 1 }, { cwd: '/r/api', project: 'api', lastActive: 2 }, { cwd: 'local:ias', project: 'Local', lastActive: 3 }];
   assert.deepEqual(['/r/web/', 'dir:/r/web', 'web', 'nada', ''].map((h) => matchProjectFocus(list, h).project), ['Web', 'Web', 'Web', 'api', 'api']);
   assert.equal(matchProjectFocus(list, 'nada', false), null);
+  assert.equal(matchProjectFocus([...list, { cwd: '/r/項目 Ñandú', project: '項目 Ñandú', lastActive: 0 }], '項目-ñandu').project, '項目 Ñandú', 'cualquier alfabeto, sin acentos');
   assert.equal(matchProjectFocus([]), null);
 });
 
 test('modelos locales solo en esta máquina, y API sin enseñar nunca una clave', () => {
   const url = (s) => normalizeLocalUrl(s, 'http://127.0.0.1:11434');
-  assert.deepEqual(['', '127.0.0.1:9', 'http://localhost:1234/x', '[::1]:5'].map(url), ['http://127.0.0.1:11434', 'http://127.0.0.1:9', 'http://localhost:1234', 'http://[::1]:5']);
-  assert.deepEqual(['http://evil.example:11434', '0.0.0.0:11434', 'http://127.0.0.1.evil.example', 'http://localhost@evil.example', 'file:///etc/passwd', '::'].map(url), Array(6).fill(null));
+  for (const [given, asked] of [['', 'http://127.0.0.1:11434'], ['127.0.0.1:9', 'http://127.0.0.1:9'], ['http://localhost:1234/x', 'http://localhost:1234'], ['[::1]:5', 'http://[::1]:5'], ['localhost', 'http://localhost:11434'], ['0.0.0.0', 'http://127.0.0.1:11434'], ['0.0.0.0:7', 'http://127.0.0.1:7'], ['http://[::]:8', 'http://127.0.0.1:8'], ['http://localhost', 'http://localhost']]) assert.equal(url(given), asked, given);
+  assert.deepEqual(['http://evil.example:11434', '10.0.0.4', '0.0.0.0.evil.example', 'http://127.0.0.1.evil.example', 'http://localhost@evil.example', 'file:///etc/passwd', '::'].map(url), Array(7).fill(null));
   const keys = configuredApis({ OPENAI_API_KEY: 'valor-secreto', GEMINI_API_KEY: '  ' });
   assert.deepEqual(keys.map((k) => [k.title, k.model]), [['API de OpenAI', 'OPENAI_API_KEY']]);
   assert.ok(!JSON.stringify(keys).includes('valor-secreto'));
