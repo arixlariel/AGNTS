@@ -11,7 +11,7 @@ import { garden } from './garden.js';
 import { solar } from './solar.js';
 import { FLOWER_POOL } from './flora.js';
 import {
-  ABS_MIN_ZOOM, STAIN_HALF_FACTOR, assignClusterStyles, compactClusters, computeBounds, computeLabelAnchor, placeNewCluster, resolveLabelCollisions, resolveOverlaps,
+  STAIN_HALF_FACTOR, assignClusterStyles, compactClusters, computeBounds, computeLabelAnchor, placeNewCluster, resolveLabelCollisions, resolveOverlaps,
 } from './cluster-layout.js';
 import { solveClusterItems } from './item-layout.js';
 import { TAU, clamp, hash01, hashStr, lerp, mkCanvas, rngf, sstep, wc } from './math-art.js';

@@ -45,35 +45,6 @@ export function drawBaseLeaf(g, r, u) {
   wc(g, r, u * 0.78, 0, u * 0.24, mix(c, '#3e5e41', 0.45), { layers: 7, alpha: 0.08 * ITEM_OPACITY, ir: 0.22, sx: 2.2, sy: 0.32 });
 }
 
-export function drawStem(g, bx, by, cx, cy, tx, ty, w) {
-  const N = 18, pts = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t;
-    pts.push([a * bx + b * cx + c * tx, a * by + b * cy + c * ty]);
-  }
-  const gr = g.createLinearGradient(bx, by, tx, ty);
-  gr.addColorStop(0, '#2e4730');
-  gr.addColorStop(0.5, '#4d6c4d');
-  gr.addColorStop(1, '#6f8e6f');
-  const L = [], Rr = [];
-  for (let i = 0; i <= N; i++) {
-    const p = pts[i], q = pts[Math.min(N, i + 1)], s = pts[Math.max(0, i - 1)];
-    const dx = q[0] - s[0], dy = q[1] - s[1], d = Math.hypot(dx, dy) || 1;
-    const nx = -dy / d, ny = dx / d, ww = w * (1 - 0.32 * (i / N)) / 2;
-    L.push([p[0] + nx * ww, p[1] + ny * ww]);
-    Rr.push([p[0] - nx * ww, p[1] - ny * ww]);
-  }
-  g.beginPath();
-  L.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
-  for (let i = N; i >= 0; i--) g.lineTo(Rr[i][0], Rr[i][1]);
-  g.closePath();
-  g.fillStyle = gr;
-  const prevAlpha = g.globalAlpha;
-  g.globalAlpha = Math.min(1, prevAlpha * 0.92 * ITEM_OPACITY);
-  g.fill();
-  g.globalAlpha = prevAlpha;
-}
-
 // Altura relativa y número de tallos según el nivel del ítem (agente, hilo, API, local)
 export const FLORA_META = {
   cosmos:   { heightMul: 1.0,  stemCounts: [4, 3, 2, 2] },

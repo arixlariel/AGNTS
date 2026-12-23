@@ -27,19 +27,17 @@ function gitBadgeHTML(s) {
   return `<div class="gitrow">${bits.map((b) => `<span>${esc(b)}</span>`).join('')}</div>`;
 }
 
-function hitlHTML(s) {
-  const h = s.hitlPending;
-  if (!h) return '';
-  return `<div class="hitlbox">
-    <div class="hitlhead">Pide permiso para usar <b>${esc(h.toolName)}</b></div>
-    <div class="hitlcmd">${esc(h.summary || h.toolName)}</div>${h.missing ? `
+/** Un permiso pendiente, igual en la ficha y en el menú: lo que se va a hacer, entero, y los dos botones. */
+export const permitHTML = (h) => `${h.summary ? `<div class="hitlcmd">${esc(h.summary)}</div>` : ''}${h.missing ? `
     <div class="hitlhead">Faltan ${h.missing} caracteres: míralo entero en Claude Code antes de aprobar</div>` : ''}
     <div class="hitlacts">
       <button class="hbtn allow" data-hitl-id="${esc(h.id)}" data-hitl-dec="allow">Aprobar</button>
       <button class="hbtn deny" data-hitl-id="${esc(h.id)}" data-hitl-dec="deny">Denegar</button>
-    </div>
-  </div>`;
-}
+    </div>`;
+const hitlHTML = ({ hitlPending: h }) => (h ? `<div class="hitlbox">
+    <div class="hitlhead">Pide permiso para usar <b>${esc(h.toolName)}</b></div>
+    ${permitHTML(h)}
+  </div>` : '');
 
 function alertsHTML(s) {
   const out = [];

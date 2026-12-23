@@ -121,6 +121,12 @@ test('permisos: responden a quien preguntó y caducan sin decidir nada', async (
   assert.equal(full.list().length, 50, 'no se acumulan sin fin');
   assert.equal(full.list()[0].summary, 'echo hola\nrm -rf \ufffdogla', 'se ve lo que se va a ejecutar, no lo que dice que hace');
   assert.deepEqual(await ids[59].answer, {});
+  // ningún dato de la llamada se queda sin enseñar
+  const seen = createHitlQueue(), look = (tool_input) => { const { id } = seen.ask({ tool_input }), { summary } = seen.list().at(-1); seen.cancel(id); return summary; };
+  assert.equal(look({ command: 'ls', description: 'Lista', timeout: 9, dangerouslyDisableSandbox: true }), 'ls\ndangerouslyDisableSandbox: true');
+  assert.equal(look({ file_path: '/r/a.js', old_string: 'a\nb', new_string: 'c' }), 'a.js · /r/a.js\nold_string: "a\\nb"\nnew_string: "c"');
+  assert.equal(look({ query: 'DROP TABLE x', database: 'prod' }), 'DROP TABLE x\ndatabase: "prod"');
+  assert.deepEqual([look({ prompt: 'hola', n: 0 }), look('texto'), look(['a']), look(null), look({})], ['prompt: "hola"\nn: 0', 'texto', '0: "a"', '', '']);
   ids.forEach(({ id }) => full.cancel(id));
 });
 

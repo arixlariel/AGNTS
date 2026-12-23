@@ -1,7 +1,7 @@
 // Interfaz y datos. El lienzo 2D vive en canvas.js.
 import { createScene } from './canvas.js';
 import { statusPhrase } from './status.js';
-import { detailHTML, TOOL_ICON } from './panel.js';
+import { detailHTML, permitHTML, TOOL_ICON } from './panel.js';
 import { createWatercolorUI, paintEntry } from './watercolor-ui.js';
 import { COLORS, COLOR_PRIORITY, ALERT_COLORS, PULSE, STYLES, TOOL_NAME } from './palette.js';
 import { esc, fmtTok, fmtReset, agoText } from './format.js';
@@ -329,11 +329,8 @@ function renderOfficeHitl() {
   const list = data.hitl;
   setHTML(host, !list.length ? '' : `<div class="osec" data-wc-block="hitl"><div class="ost c-arc">Esperan tu permiso (${list.length})</div>${list.map((h) => `
     <div class="hitlmini c-arc">
-      <div class="hmtop"><button class="linkbtn" data-item-id="${esc(h.sessionId)}"><b>${esc(h.toolName)}</b></button><span>${esc(h.summary || '')}</span></div>
-      <div class="hitlacts">
-        <button class="hbtn allow" data-hitl-id="${esc(h.id)}" data-hitl-dec="allow">Aprobar</button>
-        <button class="hbtn deny" data-hitl-id="${esc(h.id)}" data-hitl-dec="deny">Denegar</button>
-      </div>
+      <button class="linkbtn" data-item-id="${esc(h.sessionId)}"><b>${esc(h.toolName)}</b></button>
+      ${permitHTML(h)}
     </div>`).join('')}</div>`);
 }
 
