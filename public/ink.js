@@ -1,0 +1,128 @@
+// Tinta: aguada cálida sobre papel, y cada agente una gota de tinta que se abre en el agua.
+import { TAU, hashStr, rngf, rgba, wc, stamp } from './math-art.js';
+import { COLORS, INK_STYLE, ITEM_OPACITY } from './palette.js';
+
+function paintStain(x, r, R, size, op) {
+  wc(x, r, 0, 0, R * 1.15, '#c4ae90', { layers: 9, alpha: 0.024 * op, ir: 0.28, edge: 0.12 * op, edgeCol: '#968064', edgeW: 1.6 });
+  wc(x, r, 0, 0, R * 0.72, '#b8a080', { layers: 6, alpha: 0.02 * op, ir: 0.26 });
+  x.save(); x.globalCompositeOperation = 'destination-over'; x.fillStyle = rgba('#cab89d', Math.min(1, 0.075 * op)); x.fillRect(-size / 2, -size / 2, size, size); x.restore();
+}
+
+/* ───────── corriente que siguen los filamentos ─────────
+   En unidades de la gota (radio 170). La dirección en cada punto se tabula una vez por gota: recorrerla es solo consultar la tabla. */
+const UNIT = 170, STEP = 2.1, REACH = 2.24;
+const SPAN = 400, CELL = 5, N = (SPAN * 2) / CELL;
+const TURN = 1024, COS = new Float32Array(TURN), SIN = new Float32Array(TURN);
+for (let i = 0; i < TURN; i++) { COS[i] = Math.cos((i / TURN) * TAU) * STEP; SIN[i] = Math.sin((i / TURN) * TAU) * STEP; }
+const outward = new Float32Array(N * N); // tendencia a alejarse del centro
+for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) outward[j * N + i] = Math.atan2((j + 0.5) * CELL - SPAN, (i + 0.5) * CELL - SPAN) * 0.6;
+
+function tabulate(ox, oy) {
+  const current = new Int16Array(N * N);
+  const wave = (o, f, fn) => Float32Array.from({ length: N }, (_, i) => fn(((i + 0.5) * CELL - SPAN + o) * f));
+  const { sin, cos } = Math;
+  const a6 = wave(ox, 0.006, sin), a4s = wave(ox, 0.004, sin), a4c = wave(ox, 0.004, cos), a11c = wave(ox, 0.011, cos), a11s = wave(ox, 0.011, sin);
+  const b7 = wave(oy, 0.007, cos), b4s = wave(oy, 0.004, sin), b4c = wave(oy, 0.004, cos), b9c = wave(oy, 0.009, cos), b9s = wave(oy, 0.009, sin);
+  for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) {
+    const noise = a6[i] * b7[j] + (a4s[i] * b4c[j] + a4c[i] * b4s[j]) * 0.7 + (a11c[i] * b9c[j] + a11s[i] * b9s[j]) * 0.5;
+    current[k] = Math.round((noise * 2.2 + outward[k]) * (TURN / TAU)) & (TURN - 1);
+  }
+  return current;
+}
+
+// El filamento se afina y se aclara al final. El último tramo, en más pasos si se va a ver de cerca
+const taper = (steps) => [[0, 0.5, 1, 1], ...Array.from({ length: steps }, (_, i) => {
+  const from = 0.5 + (i / steps) * 0.5, to = 0.5 + ((i + 1) / steps) * 0.5, left = 1 - Math.max(0, (from + to) / 2 - 0.55) / 0.45;
+  return [from, to, Math.max(0.06, left ** 1.45), left ** 1.2];
+})];
+const FAR = taper(3), NEAR = taper(5);
+const px = new Float32Array(260), py = new Float32Array(260);
+
+// Gota centrada en el origen: halo de acuarela y 1300 filamentos. `q`: píxeles por unidad. Cede el paso cada pocos filamentos
+function* paintDrop(x, r, rad, q, { col, lineCol, innerCol, blend = 'multiply', washMul, innerMul, lineMul, lwMul, dotMul }) {
+  const s = rad / UNIT, ox = r.U(0, 1500), oy = r.U(0, 1200), maxR = rad * REACH;
+  const halo = wc(x, r, 0, 0, rad * 1.4, col, { layers: 22, alpha: Math.min(0.55, 0.02 * ITEM_OPACITY * washMul), ir: 0.5 });
+  wc(x, r, 0, 0, rad * 0.8, innerCol, { layers: 18, alpha: Math.min(0.55, 0.035 * ITEM_OPACITY * innerMul), ir: 0.45 });
+  yield;
+  const current = tabulate(ox, oy);
+  const parts = q * rad > 180 ? NEAR : FAR;
+  const skip = Math.max(1, Math.round(5 / (STEP * s * q))); // de un punto al siguiente, unos cinco píxeles
+  const limit = (REACH * UNIT * 0.9) ** 2;
+  x.save();
+  x.globalCompositeOperation = blend; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = lineCol; x.scale(s, s);
+  for (let i = 0; i < 1300; i++) {
+    const a = r.U(0, TAU), d = Math.abs(r.G()) * UNIT * 0.55;
+    const alpha = Math.min(1, r.U(0.025, 0.07) * ITEM_OPACITY * lineMul), width = r.U(0.75, 3.6) * Math.max(0.6, s) * lwMul / s;
+    const len = Math.round(55 + r.R() ** 2.2 * 185);
+    let X = Math.cos(a) * d, Y = Math.sin(a) * d, n = 1;
+    px[0] = X; py[0] = Y;
+    while (n <= len) {
+      const k = current[((Y + SPAN) / CELL | 0) * N + ((X + SPAN) / CELL | 0)];
+      px[n] = X += COS[k]; py[n] = Y += SIN[k]; n++;
+      if (X * X + Y * Y > limit) break;
+    }
+    if (n < 3) continue;
+    for (const [from, to, fade, thin] of parts) {
+      const i0 = Math.floor(from * (n - 1)), i1 = Math.floor(to * (n - 1));
+      if (i1 <= i0) continue;
+      x.globalAlpha = alpha * fade;
+      x.lineWidth = Math.max(0.25 / s, width * thin);
+      x.beginPath(); x.moveTo(px[i0], py[i0]);
+      for (let k = i0 + skip; k < i1; k += skip) x.lineTo(px[k], py[k]);
+      x.lineTo(px[i1], py[i1]);
+      x.stroke();
+    }
+    if (i % 80 === 79) yield;
+  }
+  x.restore();
+  // el borde se pierde en el agua
+  x.save();
+  x.globalCompositeOperation = 'destination-in';
+  const mask = x.createRadialGradient(0, 0, maxR * 0.68, 0, 0, maxR * 0.96);
+  mask.addColorStop(0, 'rgba(0,0,0,1)'); mask.addColorStop(0.65, 'rgba(0,0,0,0.75)'); mask.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = mask; x.fillRect(-maxR, -maxR, maxR * 2, maxR * 2);
+  x.restore();
+  for (let i = 0; i < 10; i++) {
+    x.fillStyle = rgba(lineCol, Math.min(1, r.U(0.2, 0.55) * ITEM_OPACITY * dotMul));
+    x.beginPath(); x.arc(r.G() * rad * 1.04, r.G() * rad * 1.04, r.U(0.6, 2.6), 0, TAU); x.fill();
+  }
+  // lo que se puede pulsar es la mancha del halo
+  const xs = halo.map((p) => p[0]), ys = halo.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  x.canvas.hit = [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2];
+}
+
+const ITEM_SCALE = 1.85;
+function drawDrop({ ctx, t, sprite }, e, u, a) {
+  const st = INK_STYLE[e.paint], box = u * 5.6;
+  const s = sprite(`ink:${e.id}:${e.paint}`, box, box, (x, q) => paintDrop(x, rngf(hashStr(e.id)), u * 1.25, q, st), 1.7);
+  if (!s) return false;
+  const sc = 1 + 0.03 * Math.sin(t * 0.8 + e.hid * 9), rot = t * 0.03 + e.hid * 6, cs = Math.cos(rot), sn = Math.sin(rot);
+  const [hx, hy, rx, ry] = s.hit;
+  e.hit = [(hx * cs - hy * sn) * sc, (hx * sn + hy * cs) * sc, Math.hypot(rx * cs, ry * sn) * sc, Math.hypot(rx * sn, ry * cs) * sc];
+  ctx.save();
+  ctx.globalCompositeOperation = st.blend || 'multiply';
+  stamp(ctx, s, e.x, e.y, a * 0.9 * ITEM_OPACITY, sc, rot);
+  ctx.restore();
+  return true;
+}
+
+export const ink = {
+  scale: ITEM_SCALE,
+  colors: COLORS,
+  fallback: 'rgba(196,174,144,0.22)',
+  reach: (e) => e.u * ITEM_SCALE * 2.9,
+  paintStain,
+  drawItem: drawDrop,
+  // un trazo de pluma de cada hilo a su agente
+  drawLink({ ctx, px }, e, { x, y }) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(30,26,34,0.55)'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.4, e.cluster.R * 0.0045, 0.8 / px);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo((x + e.x) / 2, Math.min(y, e.y) - Math.hypot(e.x - x, e.y - y) * 0.3, e.x, e.y); ctx.stroke();
+    ctx.restore();
+  },
+  drawScene(view, c, item, link) {
+    link();
+    for (const e of c.items.slice().sort((a, b) => a.y - b.y)) item(e);
+  },
+};

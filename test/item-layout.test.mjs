@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  EDGE_MARGIN, GARDEN_BASE_Y, SOLAR_MAX_RINGS,
+  EDGE_MARGIN, SOLAR_MAX_RINGS,
   buildEDT, sampleDist, itemMargin, isLayoutValid, solveClusterItems,
   gardenHillY, gardenFootprint, gardenClumpMargin, solveGardenItems,
   solarOrbitPoint, solveSolarOrbits,
@@ -43,16 +43,16 @@ test('solveClusterItems repite resultado, respeta los sitios guardados y descart
   const first = solveClusterItems({ edt, items, key: 'k' });
   assert.deepEqual(solveClusterItems({ edt, items, key: 'k' }), first);
 
-  const again = solveClusterItems({ edt, items, key: 'k', prevRt: first.Rt, savedPositions: first.positions });
+  const again = solveClusterItems({ edt, items, key: 'k', prevRt: first.Rt, saved: first.positions });
   assert.deepEqual([...again.positions], [...first.positions], 'lo guardado no se mueve');
 
-  const plus = [...items, { id: 'det:6', u: 58 }], grown = solveClusterItems({ edt, items: plus, key: 'k', prevRt: first.Rt * 1.3, savedPositions: first.positions });
+  const plus = [...items, { id: 'det:6', u: 58 }], grown = solveClusterItems({ edt, items: plus, key: 'k', prevRt: first.Rt * 1.3, saved: first.positions });
   for (const it of items) assert.deepEqual(grown.positions.get(it.id), first.positions.get(it.id), 'al llegar uno nuevo los demás se quedan donde estaban');
   assert.ok(isLayoutValid(edt, pick(grown, plus), plus.map((it) => it.u / grown.Rt)));
 
   for (const bad of [[1.45, -1.45], [NaN, 0], first.positions.get('det:1')]) {
     const saved = new Map(first.positions).set('det:0', bad);
-    const fixed = solveClusterItems({ edt, items, key: 'k', prevRt: first.Rt, savedPositions: saved });
+    const fixed = solveClusterItems({ edt, items, key: 'k', prevRt: first.Rt, saved: saved });
     assert.ok(isLayoutValid(edt, pick(fixed, items), items.map((it) => it.u / fixed.Rt)), `sitio guardado ${bad}`);
   }
 });
@@ -81,8 +81,8 @@ test('casos límite: sin agentes, 200 agentes y una mancha donde no cabe nadie',
 
 /* ───── Jardín ───── */
 
-test('gardenHillY queda siempre por encima del prado', () => {
-  for (let x = -1.5; x <= 1.5; x += 0.05) assert.ok(gardenHillY(x) >= 0.2 && gardenHillY(x) <= 0.36 && GARDEN_BASE_Y > gardenHillY(x) + 0.2);
+test('gardenHillY: el horizonte queda siempre algo por debajo del centro', () => {
+  for (let x = -1.5; x <= 1.5; x += 0.05) assert.ok(gardenHillY(x) >= 0.2 && gardenHillY(x) <= 0.36);
 });
 
 test('solveGardenItems: ninguna flor flota, ninguna se sale y ninguna pisa a otra', () => {
@@ -91,7 +91,7 @@ test('solveGardenItems: ninguna flor flota, ninguna se sale y ninguna pisa a otr
     const items = Array.from({ length: n }, (_, i) => ({ id: `g:${name}:${i}`, u: i % 5 === 4 ? 96 : 150, g: 0.4 + (i % 5) * 0.14, heightMul: 1.05, ltX: ((i % 7) - 3) * 0.2 }));
     const res = solveGardenItems({ edt, items, key: `${name}:${n}`, Rt: 1200 + n * 165, scale: 1.28 });
     assert.ok(res.ok, `${name} con ${n}`);
-    const P = pick(res, items).map(([x, y]) => [x, y + GARDEN_BASE_Y]), F = items.map((it) => gardenFootprint(it, res.Rt, 1.28));
+    const P = pick(res, items), F = items.map((it) => gardenFootprint(it, res.Rt, 1.28));
     P.forEach(([x, y], i) => {
       assert.ok(y >= gardenHillY(x) + F[i].hillClear - 1e-3, `${name} con ${n}: ${i} flota`);
       assert.ok(gardenClumpMargin(edt, x, y, F[i]) >= -1e-3, `${name} con ${n}: ${i} se sale`);
@@ -108,7 +108,23 @@ test('solveGardenItems: ninguna flor flota, ninguna se sale y ninguna pisa a otr
 const solarItems = (n) => Array.from({ length: n }, (_, i) => ({ id: `s-${i}`, u: [150, 96, 58, 58][i === 0 ? 0 : i < 3 ? 1 : i % 4], isMajor: i % 3 === 0 }));
 const turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
-test('solveSolarOrbits: planetas y cometa dentro, lejos del sol y sin tocarse', () => {
+// Lo que pasa mientras giran: nadie se sale, nadie toca el sol y nadie toca a nadie
+function assertOrbits(edt, items, res, msg) {
+  const orbits = items.map((it) => res.orbits.get(it.id));
+  assert.equal(res.orbits.size, items.length, msg);
+  assert.ok(res.rings.length <= SOLAR_MAX_RINGS && orbits.every((o) => o.omega > 0 && o.omega < 0.2 && o.rNorm > 0), msg);
+  for (let t = 0; t < 420; t += 3.1) {
+    const pts = orbits.map((o) => solarOrbitPoint(o.sunX, o.sunY, o.rx, o.ry, o.tilt, o.ang0 + t * o.omega));
+    pts.forEach(([x, y], i) => {
+      const r = orbits[i].rNorm;
+      assert.ok(sampleDist(edt, x, y) >= r, `${msg}: ${items[i].id} se sale a los ${t.toFixed()} s`);
+      assert.ok(Math.hypot(x - res.sunX, y - res.sunY) >= res.sunR + r * 1.1, `${msg}: ${items[i].id} toca el sol a los ${t.toFixed()} s`);
+      for (let j = i + 1; j < pts.length; j++) assert.ok(Math.hypot(pts[j][0] - x, pts[j][1] - y) >= (r + orbits[j].rNorm) * 1.05, `${msg}: ${items[i].id} y ${items[j].id} chocan a los ${t.toFixed()} s`);
+    });
+  }
+}
+
+test('solveSolarOrbits: planetas y cometa dentro, lejos del sol y sin tocarse nunca mientras giran', () => {
   const shapes = {
     redonda: [[0, 0, 1.05, 0.92]],
     doble: [[-0.28, -0.08, 0.88, 0.80], [0.28, 0.12, 0.86, 0.78]],
@@ -117,18 +133,10 @@ test('solveSolarOrbits: planetas y cometa dentro, lejos del sol y sin tocarse', 
   };
   for (const [name, lobes] of Object.entries(shapes)) {
     const edt = edtOf(blobMask(96, lobes));
-    for (const n of [1, 2, 3, 5, 8, 12]) {
-      const items = solarItems(n), res = solveSolarOrbits({ edt, items, key: `test:${name}:${n}` }), msg = `${name} con ${n}`;
-      assert.ok(res.ok && res.orbits.size === n, msg);
+    for (const n of [1, 2, 3, 5, 8, 12, 30]) {
+      const items = solarItems(n), Rt = 440 + 620 * Math.sqrt(n), res = solveSolarOrbits({ edt, items, key: `test:${name}:${n}`, Rt }), msg = `${name} con ${n}`;
+      assertOrbits(edt, items, res, msg);
       assert.ok(res.tilt >= -0.28 && res.tilt <= -0.14, msg);
-      const pts = items.map((it) => {
-        const o = res.orbits.get(it.id), [x, y] = solarOrbitPoint(o.sunX, o.sunY, o.rx, o.ry, o.tilt, o.ang0);
-        assert.ok(o.omega > 0 && o.omega < 0.2, msg);
-        assert.ok(sampleDist(edt, x, y) >= o.rNorm * 1.05 + EDGE_MARGIN * 0.55, `${msg}: ${it.id} pegado al borde`);
-        assert.ok(Math.hypot(x - res.sunX, y - res.sunY) >= res.sunR + o.rNorm * 1.12, `${msg}: ${it.id} pegado al sol`);
-        return { x, y, r: o.rNorm };
-      });
-      pts.forEach((a, i) => pts.slice(i + 1).forEach((b) => assert.ok(Math.hypot(b.x - a.x, b.y - a.y) >= (a.r + b.r) * 1.05, `${msg}: se tocan`)));
       const [a, b, c] = res.comet;
       for (let k = 0; k <= 12; k++) {
         const f = k / 12, u = 1 - f, on = (i) => u * u * a[i] + 2 * u * f * b[i] + f * f * c[i];
@@ -168,19 +176,43 @@ test('padres que se muerden la cola o que no existen no pierden ni repiten plane
   assert.equal(orbits.get('a').ring, orbits.get('b').ring);
 });
 
-test('50 agentes caben en un máximo de SOLAR_MAX_RINGS órbitas que nunca chocan ni van al mismo ritmo', () => {
+test('con muchos agentes hay como mucho SOLAR_MAX_RINGS órbitas, a ritmos distintos, y los planetas se siguen viendo', () => {
   const edt = edtOf(blobMask(96, [[-0.22, -0.05, 0.9, 0.85], [0.22, 0.06, 0.9, 0.85]]));
-  const items = Array.from({ length: 50 }, (_, i) => ({ id: `it-${i}`, u: i < 4 ? 150 : i < 16 ? 96 : 58, isMajor: i < 4 || i % 3 === 0, parentId: i >= 44 ? `it-${i - 44}` : null }));
-  const res = solveSolarOrbits({ edt, items, key: 'big-50', Rt: 7899 }), orbits = [...res.orbits.values()];
-  assert.ok(res.ok && res.rings.length <= SOLAR_MAX_RINGS);
-  for (const o of orbits) assert.deepEqual([o.rx, o.ry], [res.rings[o.ring].rx, res.rings[o.ring].ry]);
-  for (let i = 44; i < 50; i++) assert.equal(res.orbits.get(`it-${i}`).ring, res.orbits.get(`it-${i - 44}`).ring);
-  const biggest = res.rings.map((_, k) => Math.max(...orbits.filter((o) => o.ring === k).map((o) => o.rNorm)));
-  const speeds = res.rings.map((_, k) => new Set(orbits.filter((o) => o.ring === k).map((o) => o.omega)));
-  assert.ok(speeds.every((s) => s.size === 1), 'una sola velocidad por órbita');
-  for (let k = 1; k < res.rings.length; k++) {
-    assert.ok(res.rings[k].ry - res.rings[k - 1].ry >= (biggest[k] + biggest[k - 1]) * 1.7, `las órbitas ${k - 1} y ${k} pueden chocar`);
-    const ratio = [...speeds[k]][0] / [...speeds[k - 1]][0];
-    assert.ok(ratio <= 0.78 || ratio >= 1.28, `las órbitas ${k - 1} y ${k} van casi al mismo ritmo`);
+  for (const n of [50, 160]) {
+    const items = Array.from({ length: n }, (_, i) => ({ id: `it-${i}`, u: i < 4 ? 150 : i < 16 ? 96 : 58, isMajor: i < 4 || i % 3 === 0, parentId: i >= 44 && i < 50 ? `it-${i - 44}` : null }));
+    const res = solveSolarOrbits({ edt, items, key: 'big', Rt: 7899 }), orbits = [...res.orbits.values()];
+    assertOrbits(edt, items, res, `${n} agentes`);
+    assert.ok(orbits.every((o) => o.rNorm > 0.018), `${n} agentes: planetas demasiado pequeños`);
+    for (const o of orbits) assert.deepEqual([o.rx, o.ry], [res.rings[o.ring].rx, res.rings[o.ring].ry]);
+    for (let i = 44; i < 50; i++) assert.equal(res.orbits.get(`it-${i}`).ring, res.orbits.get(`it-${i - 44}`).ring);
+    const speeds = res.rings.map((_, k) => [...new Set(orbits.filter((o) => o.ring === k).map((o) => o.omega))]);
+    assert.ok(speeds.every((v) => v.length === 1), 'una sola velocidad por órbita');
+    for (let k = 1; k < speeds.length; k++) assert.ok(speeds[k][0] / speeds[k - 1][0] <= 0.78 || speeds[k][0] / speeds[k - 1][0] >= 1.28, `las órbitas ${k - 1} y ${k} van casi al mismo ritmo`);
   }
+});
+
+/* ───── estabilidad: nadie se mueve porque llegue otro ───── */
+
+test('Tinta, Arrecife y Jardín: al llegar agentes de uno en uno, los que ya estaban no se mueven de donde se ven', () => {
+  const edt = SHAPES.cacahuete, item = (i) => ({ id: `n${i}`, u: i % 4 === 3 ? 96 : 150, heightMul: 1, ltX: 0 });
+  for (const solve of [solveClusterItems, solveGardenItems]) {
+    let items = [item(0)], last = solve({ edt, items, key: 'crece' });
+    for (let i = 1; i < 26; i++) {
+      items = [...items, item(i)];
+      const next = solve({ edt, items, key: 'crece', prevRt: last.Rt, Rt: last.Rt, saved: last.positions });
+      assert.ok(next.Rt >= last.Rt && next.Rt < last.Rt * 2, `${solve.name}: la mancha crece poco a poco (${last.Rt} a ${next.Rt})`);
+      for (const [id, p] of last.positions) assert.deepEqual(next.positions.get(id), p, `${solve.name}: ${id} se mueve al llegar n${i}`);
+      last = next;
+    }
+  }
+});
+
+test('si se van casi todos los agentes, la mancha se vuelve a ajustar a los que quedan', () => {
+  const edt = SHAPES.cacahuete, many = Array.from({ length: 40 }, (_, i) => ({ id: `v${i}`, u: 150 })), full = solveClusterItems({ edt, items: many, key: 'v' });
+  const some = many.slice(0, 30), kept = solveClusterItems({ edt, items: some, key: 'v', prevRt: full.Rt, saved: full.positions });
+  assert.equal(kept.Rt, full.Rt, 'por unos pocos no se mueve nadie');
+  for (const it of some) assert.deepEqual(kept.positions.get(it.id), full.positions.get(it.id));
+  const few = many.slice(0, 3), fitted = solveClusterItems({ edt, items: few, key: 'v', prevRt: full.Rt, saved: full.positions });
+  assert.ok(fitted.Rt < full.Rt * 0.5, `${full.Rt} a ${fitted.Rt}`);
+  assert.ok(isLayoutValid(edt, pick(fitted, few), few.map((it) => it.u / fitted.Rt)));
 });

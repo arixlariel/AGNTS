@@ -9,6 +9,9 @@ export const COLORS = { indigo: '#00b8ff', bermellon: '#ff0800', siena: '#2e3033
 export const REEF_COLOR = { indigo: '#38ccff', bermellon: '#ff4236', siena: '#6c717a', salvia: '#74d68c', ocre: '#ffd43b', violeta: '#6478ff', garanza: '#ff4eb8', plomo: '#eef4ff' };
 export const GARDEN_COLOR = { indigo: '#00b8ff', bermellon: '#ff0800', siena: '#2e3033', salvia: '#32c48c', ocre: '#f5be00', violeta: '#0000ff', garanza: '#ff0f99', plomo: '#eef2f7' };
 export const SOLAR_COLOR = { indigo: '#00b8ff', bermellon: '#ff0800', siena: '#2e3033', salvia: '#63ab72', ocre: '#f5be00', violeta: '#0000ff', garanza: '#ff0f99', plomo: '#e6ecf3' };
+// Cuánto pesa la pintura de los agentes y la de las manchas
+export const ITEM_OPACITY = 1.15;
+export const STAIN_OPACITY = 1.05;
 export const INK_STYLE = {
   siena:     { col: '#2e3033', innerCol: '#222426', lineCol: '#141517', washMul: 0.9, innerMul: 0.88, lineMul: 0.9, lwMul: 0.95, dotMul: 0.88 },
   indigo:    { col: '#00b8ff', innerCol: '#00a1f0', lineCol: '#0082d1', washMul: 1.26, innerMul: 1.26, lineMul: 1.37, lwMul: 1.0, dotMul: 1.05 },

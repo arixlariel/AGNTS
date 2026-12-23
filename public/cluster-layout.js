@@ -1,5 +1,5 @@
 // Colocación determinista de los proyectos, sitio de sus nombres y límites de la cámara. Sin DOM: lo usan canvas.js y los tests.
-import { GOLDEN_ANGLE, clamp, hashStr } from './math-art.js';
+import { GOLDEN_ANGLE, clamp, hashStr, lerp, smoothstep } from './math-art.js';
 
 export const CLUSTER_GAP = 140;
 export const STAIN_HALF_FACTOR = 1.55; // la mancha llega a 1,55 radios de su centro…
@@ -219,32 +219,42 @@ export function computeFitZoom([x0, y0, x1, y1], viewW, viewH) {
   return clamp(z, ABS_MIN_ZOOM, MAX_FIT_ZOOM);
 }
 
-// minZoom deja ver todo el lienzo; panBounds es justo lo que se ve entonces, y a esos 4 bordes se llega con cualquier zoom
-export function computeCanvasBounds(clusters, [x0, y0, x1, y1], viewW, viewH) {
-  const vw = Math.max(120, viewW || 0), vh = Math.max(120, viewH || 0);
-  const marginX = Math.max(120, Math.max(1, x1 - x0) * 0.08), marginY = Math.max(120, Math.max(1, y1 - y0) * 0.08);
-  let bx0 = x0 - marginX, by0 = y0 - marginY, bx1 = x1 + marginX, by1 = y1 + marginY;
-  // la vista centrada en cualquier proyecto, también los de las esquinas, tiene que caber
-  for (const c of clusters) {
-    const r = visibleRadius(c), [cx, cy] = currentPos(c);
-    const cw = r * STAIN_HALF_FACTOR * 2 + EDGE_PAD * 2, ch = r * (LABEL_TOP_FACTOR + STAIN_HALF_FACTOR) + EDGE_PAD * 2;
-    const zf = computeFitZoom([0, 0, cw, ch], vw, vh);
-    const halfW = Math.min(vw / (2 * zf), Math.max(cw * 0.5 + marginX, r * 2.85));
-    const halfH = Math.min(vh / (2 * zf), Math.max(ch * 0.5 + marginY, r * 2.85));
-    const fcy = cy - r * (LABEL_TOP_FACTOR - STAIN_HALF_FACTOR) * 0.5;
-    bx0 = Math.min(bx0, cx - halfW); bx1 = Math.max(bx1, cx + halfW);
-    by0 = Math.min(by0, fcy - halfH); by1 = Math.max(by1, fcy + halfH);
-  }
-  const minZoom = computeFitZoom([bx0, by0, bx1, by1], vw, vh);
-  const cx = (bx0 + bx1) * 0.5, cy = (by0 + by1) * 0.5, hw = vw / minZoom * 0.5, hh = vh / minZoom * 0.5;
+// Al alejar del todo se ve todo, y nada más: `panBounds` es justo lo que cabe en pantalla entonces, y a esos 4 bordes se llega con cualquier zoom
+export function computeCanvasBounds(world, viewW, viewH) {
+  const vw = Math.max(120, viewW || 0), vh = Math.max(120, viewH || 0), [x0, y0, x1, y1] = world;
+  const minZoom = computeFitZoom(world, vw, vh), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = vw / minZoom / 2, hh = vh / minZoom / 2;
   return { panBounds: [cx - hw, cy - hh, cx + hw, cy + hh], minZoom };
 }
 
-// Centro de cámara más cercano al pedido sin que se vea nada fuera de `bounds`
-export function clampCameraViewport(cx, cy, [x0, y0, x1, y1], viewW, viewH, zoom) {
+// Centro de cámara más cercano al pedido sin que se vea nada fuera de `bounds`. `aim`: a donde se ha ido a propósito, que se puede
+// centrar aunque esté en una esquina; al alejar del todo deja de contar, para que el lienzo entero se vea siempre igual
+export function clampCameraViewport(cx, cy, [x0, y0, x1, y1], viewW, viewH, zoom, aim = null) {
   const z = Math.max(0.001, zoom || 1), hw = Math.max(0, viewW) / (2 * z), hh = Math.max(0, viewH) / (2 * z);
-  const axis = (v, lo, hi, half) => (lo + half <= hi - half ? clamp(v, lo + half, hi - half) : (lo + hi) * 0.5);
-  return [axis(cx, x0, x1, hw), axis(cy, y0, y1, hh)];
+  const loose = aim ? smoothstep(1, 1.6, (z * (x1 - x0)) / Math.max(1, viewW)) : 0;
+  const axis = (v, lo, hi, to) => {
+    if (lo > hi) lo = hi = (lo + hi) / 2;
+    return loose ? clamp(v, lerp(lo, Math.min(lo, to), loose), lerp(hi, Math.max(hi, to), loose)) : clamp(v, lo, hi);
+  };
+  return [axis(cx, x0 + hw, x1 - hw, aim?.[0]), axis(cy, y0 + hh, y1 - hh, aim?.[1])];
+}
+
+// Camino de una vista [x, y, zoom] a otra. Si queda lejos, se aleja a medio camino para que se vea por dónde va
+// (Van Wijk y Nuij, «Smooth and efficient zooming and panning»). `length` da idea de lo largo que se hace
+export function flightPath([x0, y0, z0], [x1, y1, z1], viewW) {
+  const w0 = viewW / z0, w1 = viewW / z1, d = Math.hypot(x1 - x0, y1 - y0);
+  if (d < Math.max(w0, w1) * 0.9) { // cerca: todo recto, con el zoom a ritmo constante para el ojo
+    const k = Math.log(z1 / z0);
+    return { length: Math.abs(k) * 0.7 + d / Math.max(w0, w1), at(p) {
+      const z = z0 * Math.exp(k * p), f = Math.abs(k) > 1e-3 ? (z - z0) / (z1 - z0) * (z1 / z) : p; // el punto que no se mueve en pantalla, tampoco por el camino
+      return [lerp(x0, x1, f), lerp(y0, y1, f), z];
+    } };
+  }
+  const b = (w, sign) => { const v = (w1 * w1 - w0 * w0 + sign * 4 * d * d) / (4 * w * d); return Math.log(Math.sqrt(v * v + 1) - v); };
+  const r0 = b(w0, 1), r1 = b(w1, -1), length = (r1 - r0) / Math.SQRT2;
+  return { length, at(p) {
+    const r = r0 + (r1 - r0) * p, f = w0 / (2 * d) * (Math.cosh(r0) * Math.tanh(r) - Math.sinh(r0));
+    return [lerp(x0, x1, f), lerp(y0, y1, f), z0 * Math.cosh(r) / Math.cosh(r0)];
+  } };
 }
 
 /* ───── aspecto propio de cada proyecto ───── */
@@ -266,10 +276,7 @@ export function assignClusterStyles(clusters, saved = {}, isTemp = () => false) 
   const list = [...clusters], fresh = [];
   let next = 0, changed = false;
   const seen = (seq) => { if (Number.isFinite(seq) && seq >= 0) next = Math.max(next, Math.floor(seq) + 1); };
-  const give = (c, style, seq) => {
-    c.style = style; c.styleSeq = seq; seen(seq);
-    c.w = [0, 1, 2, 3].map((j) => (j === style ? 1 : 0));
-  };
+  const give = (c, style, seq) => { c.style = style; c.styleSeq = seq; seen(seq); };
   for (const [k, v] of Object.entries(saved)) if (k.startsWith(STYLE_PREFIX) && Array.isArray(v)) seen(v[1]);
   for (const c of list) {
     if (Number.isInteger(c.style) && c.style >= 0 && c.style <= 3) { seen(c.styleSeq); continue; }

@@ -148,17 +148,57 @@ export function wcBlob(g, r, cx, cy, rx, ry, col, layers, alpha, ir = 0.28, f = 
   }
 }
 
-// Haz de luz difuminado que sale de un foco. `blur` va en píxeles del lienzo: ctx.filter no sigue a ctx.scale
+// Estampa un dibujo de sprites.js centrado en (cx, cy)
+export function stamp(x, s, cx, cy, alpha = 1, scale = 1, rot = 0) {
+  const w = s.w * scale, h = s.h * scale;
+  x.save();
+  x.translate(cx, cy); if (rot) x.rotate(rot);
+  x.globalAlpha = clamp(alpha, 0, 1);
+  x.drawImage(s, -w / 2, -h / 2, w, h);
+  x.restore();
+}
+
+// Grano de película sobre lo ya pintado: el mismo ruido de 128×128 para todos, con la fuerza que pida cada uno
+let film = null;
+export function filmGrain(x, strength) {
+  if (!film) {
+    const N = 128, tmp = mkCanvas(N, N), g = tmp.getContext('2d'), im = g.createImageData(N, N), d = im.data, r = rngf(991);
+    for (let o = 0; o < d.length; o += 4) { d[o] = d[o + 1] = d[o + 2] = r.R() < 0.5 ? 0 : 255; d[o + 3] = Math.abs(r.R() + r.R() + r.R() - 1.5) * 40; }
+    g.putImageData(im, 0, 0);
+    film = x.createPattern(tmp, 'repeat');
+  }
+  x.save(); x.setTransform(1, 0, 0, 1, 0, 0);
+  x.globalCompositeOperation = 'source-atop'; x.globalAlpha = strength; x.fillStyle = film;
+  x.fillRect(0, 0, x.canvas.width, x.canvas.height);
+  x.restore();
+}
+
+// Pinta con los bordes difuminados. `blur` va en píxeles del lienzo: ctx.filter no sigue a ctx.scale.
+// Safari no tiene ctx.filter: allí se pinta en pequeño y se amplía, que difumina igual
+const HAS_FILTER = typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
+export function softly(x, blur, paint) {
+  x.save();
+  if (HAS_FILTER) { x.filter = `blur(${blur.toFixed(1)}px)`; paint(x); }
+  else {
+    const { width, height } = x.canvas, k = 1 / Math.max(1, blur * 1.6), small = mkCanvas(width * k, height * k), g = small.getContext('2d');
+    g.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0]).multiply(x.getTransform()));
+    paint(g);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.imageSmoothingQuality = 'high';
+    x.drawImage(small, 0, 0, width, height);
+  }
+  x.restore();
+}
+
+// Haz de luz difuminado que sale de un foco
 export function lightShaft(x, sx, sy, ang, spread, d0, d1, blur, stops) {
   const at = (side, d) => { const a = Math.PI * 0.5 + ang + side * spread * 0.5; return [sx + Math.cos(a) * d, sy + Math.sin(a) * d]; };
   const [ax, ay] = at(-1, d0), [bx, by] = at(1, d0), [cx, cy] = at(1, d1), [dx, dy] = at(-1, d1);
-  x.save();
-  x.filter = `blur(${blur.toFixed(1)}px)`;
-  const g = x.createLinearGradient((ax + bx) * 0.5, (ay + by) * 0.5, (cx + dx) * 0.5, (cy + dy) * 0.5);
-  for (const [o, c] of stops) g.addColorStop(o, c);
-  x.fillStyle = g;
-  x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.lineTo(cx, cy); x.lineTo(dx, dy); x.closePath(); x.fill();
-  x.restore();
+  softly(x, blur, (g) => {
+    const lg = g.createLinearGradient((ax + bx) * 0.5, (ay + by) * 0.5, (cx + dx) * 0.5, (cy + dy) * 0.5);
+    for (const [o, c] of stops) lg.addColorStop(o, c);
+    g.fillStyle = lg;
+    g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.lineTo(cx, cy); g.lineTo(dx, dy); g.closePath(); g.fill();
+  });
 }
 
 // Centro y semiejes de la mancha según su silueta; sin ella, una elipse aproximada

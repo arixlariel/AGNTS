@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CLUSTER_GAP, STAIN_HALF_FACTOR, LABEL_TOP_FACTOR, ABS_MIN_ZOOM, MAX_ZOOM, STYLE_PREFIX, CLUSTER_TONE_SHIFT_MAX,
-  placeNewCluster, resolveOverlaps, compactClusters, computeBounds, computeCanvasBounds, computeFitZoom, clampCameraViewport,
+  placeNewCluster, resolveOverlaps, compactClusters, computeBounds, computeCanvasBounds, computeFitZoom, clampCameraViewport, flightPath,
   buildSilhouetteProfile, computeLabelAnchor, resolveLabelCollisions, assignClusterStyles, clusterToneShift,
 } from '../public/cluster-layout.js';
 import { SIL_SIZE } from '../public/item-layout.js';
@@ -121,38 +121,66 @@ test('clampCameraViewport llega a los bordes de cerca y se queda en el centro de
   for (const v of [[900, -900], [5000, 5000], [-5000, -5000]]) assert.deepEqual(clampCameraViewport(...v, wb, 1000, 600, 0.2), [0, 200]);
 });
 
-// Las tres reglas de la cámara: al máximo alejamiento no se deriva, de cerca se llega a esos mismos 4 bordes y cualquier proyecto se puede centrar
-function assertCamera(list, vw, vh, name, focus = false) {
-  const { panBounds: pan, minZoom } = computeCanvasBounds(list, computeBounds(list), vw, vh);
-  const eps = 1e-6 * Math.max(1, ...pan.map(Math.abs));
+// Las cuatro reglas de la cámara: al alejar del todo se ve todo y nada más, sin deriva; de cerca se llega a esos mismos 4 bordes; y cualquier proyecto se centra exacto
+function assertCamera(list, vw, vh, name) {
+  const world = computeBounds(list, true), { panBounds: pan, minZoom } = computeCanvasBounds(world, vw, vh);
+  const eps = 1e-6 * Math.max(1, ...pan.map(Math.abs)), near = (v, to, msg) => assert.ok(Math.abs(v - to) < eps, `${name}: ${msg} (${v} y ${to})`);
   assert.ok(minZoom >= ABS_MIN_ZOOM && minZoom <= MAX_ZOOM && pan.every(Number.isFinite), `${name}: límites finitos`);
-  if (minZoom > ABS_MIN_ZOOM) {
-    const wb = computeBounds(list);
-    assert.ok(pan[0] <= wb[0] && pan[1] <= wb[1] && pan[2] >= wb[2] && pan[3] >= wb[3], `${name}: al alejar del todo se ve todo`);
-  }
-  const mid = [(pan[0] + pan[2]) / 2, (pan[1] + pan[3]) / 2], far = clampCameraViewport(1e9, -1e9, pan, vw, vh, minZoom);
-  assert.ok(Math.abs(far[0] - mid[0]) < eps && Math.abs(far[1] - mid[1]) < eps, `${name}: sin deriva al alejar del todo`);
+  assert.equal(minZoom, computeFitZoom(world, vw, vh), `${name}: ni un poco más lejos de lo necesario`);
+  if (minZoom > ABS_MIN_ZOOM) assert.ok(pan[0] <= world[0] + eps && pan[1] <= world[1] + eps && pan[2] >= world[2] - eps && pan[3] >= world[3] - eps, `${name}: se ve todo`);
+  const mid = [(pan[0] + pan[2]) / 2, (pan[1] + pan[3]) / 2];
+  for (const aim of [null, [world[0], world[1]]]) clampCameraViewport(1e9, -1e9, pan, vw, vh, minZoom, aim).forEach((v, i) => near(v, mid[i], 'sin deriva al alejar del todo'));
   for (const mult of [1.5, 3, 8]) {
     const z = minZoom * mult, hw = vw / (2 * z), hh = vh / (2 * z);
     const a = clampCameraViewport(-1e9, -1e9, pan, vw, vh, z), b = clampCameraViewport(1e9, 1e9, pan, vw, vh, z);
-    [a[0] - hw, a[1] - hh, b[0] + hw, b[1] + hh].forEach((v, i) => assert.ok(Math.abs(v - pan[i]) < eps, `${name}: borde ${i} a ${mult}x`));
+    [a[0] - hw, a[1] - hh, b[0] + hw, b[1] + hh].forEach((v, i) => near(v, pan[i], `borde ${i} a ${mult}x`));
   }
-  if (focus) for (const c of list) {
-    const cb = computeBounds([c]), z = Math.max(minZoom, computeFitZoom(cb, vw, vh)), x = (cb[0] + cb[2]) / 2, y = (cb[1] + cb[3]) / 2;
-    const [px, py] = clampCameraViewport(x, y, pan, vw, vh, z);
-    assert.ok(Math.abs(px - x) < 1e-2 && Math.abs(py - y) < 1e-2, `${name}: ${c.key} no se puede centrar`);
+  for (const c of list) {
+    const cb = computeBounds([c], true), z = computeFitZoom(cb, vw, vh), at = [(cb[0] + cb[2]) / 2, (cb[1] + cb[3]) / 2];
+    if (z < minZoom * 1.6) continue; // cuando casi se ve todo, manda la vista general
+    clampCameraViewport(...at, pan, vw, vh, z, at).forEach((v, i) => near(v, at[i], `${c.key} no se puede centrar`));
   }
 }
 
-test('computeCanvasBounds: mismos 4 bordes con cualquier zoom y cada proyecto centrable', () => {
-  assertCamera([cluster('forest', 2369, -6253, -4376), cluster('portfolio', 2644, 6326, -6470), cluster('canvas', 5747, 3786, 10370)], 1150, 730, 'real', true);
+test('la cámara: mismos 4 bordes con cualquier zoom, sin lienzo de sobra y cada proyecto centrable', () => {
+  assertCamera([cluster('forest', 2369, -6253, -4376), cluster('portfolio', 2644, 6326, -6470), cluster('canvas', 5747, 3786, 10370)], 1150, 730, 'real');
   const r = rngf(7);
-  for (let k = 0; k < 120; k++) {
+  for (let k = 0; k < 400; k++) {
     const list = Array.from({ length: 1 + Math.floor(r.R() * 14) }, (_, i) => cluster(`r${i}`, r.U(120, 6000), r.U(-9000, 9000), r.U(-9000, 9000)));
     resolveOverlaps(list);
     for (const c of list) { c.x = c.tx; c.y = c.ty; }
     assertCamera(list, r.U(260, 3800), r.U(260, 2100), `al azar ${k}`);
   }
+});
+
+test('lo centrado a propósito deja de contar poco a poco al alejar, sin saltos', () => {
+  const pan = [-1000, -600, 1000, 600], aim = [-1000, -600];
+  let last = null;
+  for (let z = 1; z >= 0.5; z -= 0.005) { // a 0.5 se ve todo
+    const [x] = clampCameraViewport(...aim, pan, 1000, 600, z, aim);
+    if (last !== null) assert.ok(Math.abs(x - last) * z < 25, `salto a zoom ${z.toFixed(3)}`);
+    last = x;
+  }
+  assert.ok(Math.abs(last) < 15, 'al alejar del todo queda en el centro');
+});
+
+test('flightPath empieza y acaba donde debe, avanza sin saltos y se aleja si el viaje es largo', () => {
+  const r = rngf(11), vw = 1300;
+  for (let k = 0; k < 300; k++) {
+    const from = [r.U(-9e3, 9e3), r.U(-9e3, 9e3), 10 ** r.U(-1.5, 0.4)], to = k % 9 ? [r.U(-9e3, 9e3), r.U(-9e3, 9e3), 10 ** r.U(-1.5, 0.4)] : [...from];
+    const { at, length } = flightPath(from, to, vw), size = Math.max(1, ...from.map(Math.abs), ...to.map(Math.abs));
+    assert.ok(Number.isFinite(length) && length >= 0);
+    for (const [p, end] of [[0, from], [1, to]]) at(p).forEach((v, i) => assert.ok(Math.abs(v - end[i]) < 1e-6 * size, `vuelo ${k}, extremo ${p}`));
+    let prev = at(0);
+    for (let p = 0.01; p <= 1.0001; p += 0.01) {
+      const now = at(Math.min(1, p));
+      assert.ok(now.every(Number.isFinite) && now[2] > 0);
+      assert.ok(Math.hypot(now[0] - prev[0], now[1] - prev[1]) * now[2] < vw * (0.03 + length * 0.04), `vuelo ${k}: salto en ${p.toFixed(2)}`);
+      prev = now;
+    }
+  }
+  assert.ok(flightPath([0, 0, 0.5], [2e4, 0, 0.5], vw).at(0.5)[2] < 0.1, 'de lejos, se aleja para enseñar el camino');
+  assert.equal(flightPath([0, 0, 0.5], [300, 0, 0.5], vw).at(0.5)[2], 0.5, 'de cerca, no');
 });
 
 test('computeLabelAnchor pega el nombre al borde real de la mancha con cualquier zoom', () => {

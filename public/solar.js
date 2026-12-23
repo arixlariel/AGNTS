@@ -1,5 +1,7 @@
-// Solar: cielo diurno de acuarela y tinta, sol con ensō, órbitas a plumilla, planetas y cometa.
-import { TAU, clamp, lerp, frac, hexLum, rgba, mix, hashStr, rngf, mkCanvas, smoothClosedPath, BRUSH, wc as wash, basinMetrics, clusterVariation } from './math-art.js';
+// Solar: cielo diurno de acuarela y tinta, sol con ensō, órbitas a plumilla y cometa. Cada agente es un planeta.
+import { TAU, clamp, lerp, frac, hexLum, rgba, mix, hashStr, rngf, smoothClosedPath, BRUSH, wc as wash, stamp, filmGrain, basinMetrics, clusterVariation } from './math-art.js';
+import { solarOrbitPoint, solveSolarOrbits } from './item-layout.js';
+import { SOLAR_COLOR } from './palette.js';
 
 const PIGMENT = { ...BRUSH, layers: 16, min: 4, maxAlpha: 0.65, ir: 0.28, irMul: 1.22, irMax: 0.46, lobe: 0.14, jitter: 0.16, rough: 0.56, fringe: 0.78, spin: 0.16 };
 const wc = (x, r, cx, cy, rad, col, o) => wash(x, r, cx, cy, rad, col, o, PIGMENT);
@@ -353,14 +355,13 @@ function drawSunRays(x, r, cx, cy, rayR, col, alpha, rayCount = 18) {
   x.restore();
 }
 
-export function paintSolarStain(x, r, R, size, bgOpacity, opts) {
-  const { bx, by, rx, ry } = basinMetrics(R, opts.profile, 0.96);
-  const v = clusterVariation(opts.clusterKey);
-  const op = Math.min(1.18, bgOpacity);
+function* paintStain(x, r, R, size, op, q, { key, profile, edt }) {
+  const { bx, by, rx, ry } = basinMetrics(R, profile, 0.96);
+  const v = clusterVariation(key);
   const gOp = op * v.glowScale;
   const refR = (rx + ry) * 0.5;
-  const sx = clamp((opts.sunX || 0) * R, bx - rx * 0.35, bx + rx * 0.35);
-  const sy = clamp((opts.sunY || 0) * R, by - ry * 0.35, by + ry * 0.35);
+  const sx = clamp(edt.pole[0] * R, bx - rx * 0.35, bx + rx * 0.35);
+  const sy = clamp(edt.pole[1] * R, by - ry * 0.35, by + ry * 0.35);
   const lw = Math.max(0.85, refR * 0.0029);
 
   // Daytime mineral celadon-turquoise sky warming into honey-apricot dawn (cohesive per-cluster shift).
@@ -373,6 +374,7 @@ export function paintSolarStain(x, r, R, size, bgOpacity, opts) {
   x.fillStyle = skyGrad;
   x.fillRect(-size / 2, -size / 2, size, size);
 
+  yield;
   // Organic watercolor sky washes + luminous apricot-ivory aura behind the sun.
   wc(x, r, bx - rx * r.U(0.32, 0.58), by - ry * r.U(0.28, 0.52), refR * r.U(0.74, 0.96), '#3d7f8d', { layers: 10, alpha: 0.066 * op, ir: 0.44, jitter: 0.24 });
   wc(x, r, bx + rx * r.U(0.32, 0.60), by - ry * r.U(0.22, 0.48), refR * r.U(0.70, 0.92), '#589b9f', { layers: 9, alpha: 0.060 * op, ir: 0.44, jitter: 0.22 });
@@ -382,6 +384,7 @@ export function paintSolarStain(x, r, R, size, bgOpacity, opts) {
 
   drawSunRays(x, r, sx, sy, refR * r.U(0.92, 1.12), '#fffaf0', r.U(0.15, 0.25) * gOp, v.scaleCount(18, 12, 24));
 
+  yield;
   // Airy white daytime cloud-scrolls flanking the lower horizon (varied count & placement).
   const cloudCount = v.scaleCount(3, 2, 4);
   for (let i = 0; i < cloudCount; i++) {
@@ -391,6 +394,7 @@ export function paintSolarStain(x, r, R, size, bgOpacity, opts) {
     drawCloudScroll(x, r, bx + cxOff, by + cyOff, rx * r.U(0.52, 0.82), ry * r.U(0.14, 0.24), '#fdfaf0', r.U(0.38, 0.58) * op);
   }
 
+  yield;
   // Subtle white astrolabe arc with ticks + dashed ecliptic wave.
   drawArcWithTicks(
     x,
@@ -425,6 +429,7 @@ export function paintSolarStain(x, r, R, size, bgOpacity, opts) {
   x.setLineDash([]);
   x.restore();
 
+  yield;
   // Shooting stars (variable count & positions) + crescent moon (cohesive light side) + alchemy glyphs.
   const shootCount = v.scaleCount(2, 1, 3);
   for (let i = 0; i < shootCount; i++) {
@@ -461,6 +466,7 @@ export function paintSolarStain(x, r, R, size, bgOpacity, opts) {
     );
   }
 
+  yield;
   // Esoteric constellation figures (variable count, sectors, and vertex counts).
   const constCount = v.scaleCount(3, 2, 4);
   const constBase = v.phase;
@@ -484,6 +490,7 @@ export function paintSolarStain(x, r, R, size, bgOpacity, opts) {
     drawConstellation(x, pts, r.R() < 0.4 ? '#fff8e2' : '#fffdf8', r.U(0.66, 0.86) * gOp, lw * r.U(0.84, 1.04));
   }
 
+  yield;
   // Hero white gouache stars scattered organically per cluster.
   const heroCount = v.scaleCount(11, 8, 15);
   for (let i = 0; i < heroCount; i++) {
@@ -502,7 +509,7 @@ export function paintSolarStain(x, r, R, size, bgOpacity, opts) {
   drawStarDust(x, r, bx, by, rx * 0.96, ry * 0.74, '#1f1c19', v.scaleCount(26, 16, 36), refR * 0.0018, refR * 0.0048, 0.08 * op, 0.28 * op, 0);
 }
 
-export function paintSolarSun(g, r, sunR) {
+function paintSun(g, r, sunR) {
   // Golden-amber watercolor wash + calligraphic sumi-e enso with continuous per-cluster variation.
   const bodyRot = r.U(0, TAU);
   const bodySx = r.U(0.92, 1.10);
@@ -635,7 +642,7 @@ export function paintSolarSun(g, r, sunR) {
   );
 }
 
-export function paintSolarPlanet(g, r, rad, baseCol, opts = {}) {
+function paintPlanet(g, r, rad, baseCol, featured) {
   const isLight = hexLum(baseCol) > 0.78;
   const isDark = hexLum(baseCol) < 0.20;
   // Subtle pigment pooling shadow keeps the configured hue intact across all styles.
@@ -732,7 +739,7 @@ export function paintSolarPlanet(g, r, rad, baseCol, opts = {}) {
   g.restore();
 
   // Unique sumi-e ink strokes per planet (continuous angle, span, wobble, weight, and dry-brush breaks).
-  if (opts.featured) {
+  if (featured) {
     dryEnso(g, r, 0, 0, rad * r.U(1.03, 1.11), '#1c1917', {
       a0: r.U(-Math.PI, Math.PI),
       span: TAU - r.U(0.72, 1.38),
@@ -795,7 +802,7 @@ export function paintSolarPlanet(g, r, rad, baseCol, opts = {}) {
   g.restore();
 }
 
-export function paintSolarShadow(g, r, rad, baseCol) {
+function paintShadow(g, r, rad, baseCol) {
   const isLight = hexLum(baseCol) > 0.78;
   const isDark = hexLum(baseCol) < 0.20;
   const shadowCol = isLight ? '#4b5058' : isDark ? '#141517' : mix(baseCol, '#1c1816', 0.36);
@@ -813,278 +820,174 @@ export function paintSolarShadow(g, r, rad, baseCol) {
   g.restore();
 }
 
-export function drawSolarRingHalf(ctx, x, y, rad, ringTilt, baseCol, alpha, seed, half) {
-  if (alpha < 0.02) return;
-  const a0 = half === 'back' ? Math.PI : 0;
-  const a1 = half === 'back' ? TAU : Math.PI;
-  const isBack = half === 'back';
+/* ───────── anillos y órbitas, a plumilla ───────── */
+
+function drawRingHalf(x, rad, col, tilt, seed, back) {
   const f1 = frac(seed * 7.31), f2 = frac(seed * 11.17), f3 = frac(seed * 5.93), f4 = frac(seed * 17.41);
-  const ph1 = (seed * 6.2831) % TAU;
-  const ph2 = (seed * 13.71) % TAU;
-  const gapPh = (seed * 9.13) % TAU;
-  const outerRx = rad * (1.82 + f1 * 0.20);
-  const outerRy = rad * (0.43 + f2 * 0.14);
-  const innerRx = rad * (1.53 + f3 * 0.19);
-  const innerRy = outerRy * (0.78 + f4 * 0.12);
-  const accentCol = hexLum(baseCol) > 0.78 ? '#4b5058' : mix(baseCol, '#221e1c', 0.46);
-  nibEllipseArc(ctx, x, y, outerRx, outerRy, ringTilt, a0, a1, '#1e1a18', {
-    steps: 28,
-    lw: Math.max(0.90, rad * (isBack ? 0.036 + f4 * 0.014 : 0.042 + f4 * 0.016)),
-    alpha: alpha * (isBack ? 0.48 + f2 * 0.12 : 0.66 + f2 * 0.14),
-    wobble: 0.024 + f3 * 0.022,
-    breakChance: isBack ? 0.07 + f1 * 0.09 : 0.04 + f1 * 0.08,
-    ph1,
-    ph2,
-    gapPh,
+  const ph1 = (seed * 6.2831) % TAU, ph2 = (seed * 13.71) % TAU, gapPh = (seed * 9.13) % TAU, a0 = back ? Math.PI : 0;
+  const rx = rad * (1.82 + f1 * 0.20), ry = rad * (0.43 + f2 * 0.14);
+  nibEllipseArc(x, 0, 0, rx, ry, tilt, a0, a0 + Math.PI, '#1e1a18', {
+    steps: 28, lw: Math.max(0.9, rad * (back ? 0.036 + f4 * 0.014 : 0.042 + f4 * 0.016)), alpha: back ? 0.48 + f2 * 0.12 : 0.66 + f2 * 0.14,
+    wobble: 0.024 + f3 * 0.022, breakChance: back ? 0.07 + f1 * 0.09 : 0.04 + f1 * 0.08, ph1, ph2, gapPh,
   });
-  nibEllipseArc(ctx, x, y, innerRx, innerRy, ringTilt + (f2 - 0.5) * 0.06, a0 + 0.06 + f3 * 0.08, a1 - 0.06 - f4 * 0.08, accentCol, {
-    steps: 24,
-    lw: Math.max(0.68, rad * (isBack ? 0.026 + f1 * 0.010 : 0.030 + f1 * 0.012)),
-    alpha: alpha * (isBack ? 0.28 + f3 * 0.12 : 0.38 + f3 * 0.14),
-    wobble: 0.022 + f4 * 0.020,
-    breakChance: isBack ? 0.10 + f2 * 0.10 : 0.07 + f2 * 0.09,
-    ph1: ph1 + 1.1,
-    ph2: ph2 + 0.8,
-    gapPh: gapPh + 1.6,
+  nibEllipseArc(x, 0, 0, rad * (1.53 + f3 * 0.19), ry * (0.78 + f4 * 0.12), tilt + (f2 - 0.5) * 0.06, a0 + 0.06 + f3 * 0.08, a0 + Math.PI - 0.06 - f4 * 0.08, hexLum(col) > 0.78 ? '#4b5058' : mix(col, '#221e1c', 0.46), {
+    steps: 24, lw: Math.max(0.68, rad * (back ? 0.026 + f1 * 0.010 : 0.030 + f1 * 0.012)), alpha: back ? 0.28 + f3 * 0.12 : 0.38 + f3 * 0.14,
+    wobble: 0.022 + f4 * 0.020, breakChance: back ? 0.10 + f2 * 0.10 : 0.07 + f2 * 0.09, ph1: ph1 + 1.1, ph2: ph2 + 0.8, gapPh: gapPh + 1.6,
   });
 }
 
-const orbitCache = new Map();
-
-export function drawSolarOrbits(ctx, cx, cy, rings, tilt, R, alpha, keySeed, half, camZ = 1) {
-  if (alpha < 0.02 || !rings || !rings.length) return;
-  const isBack = half === 'back';
-  const rBin = Math.max(1, Math.round(R / 24));
-  const zBin = Math.max(1, Math.round(Math.log2(Math.max(0.05, camZ)) * 2));
-  const maxRx = rings[rings.length - 1].rx;
-  const sig = `${keySeed}:${half}:${rings.length}:${Math.round(maxRx * 100)}:${rBin}:${zBin}`;
-  let entry = orbitCache.get(sig);
-  if (!entry) {
-    const refR = rBin * 24;
-    const pad = Math.max(24, refR * 0.08);
-    const halfW = Math.ceil(maxRx * refR + pad);
-    const maxPx = 760;
-    const sc = Math.min(1.0, maxPx / (halfW * 2));
-    const cv = mkCanvas(halfW * 2 * sc, halfW * 2 * sc);
-    const g = cv.getContext('2d');
-    g.scale(sc, sc);
-    g.translate(halfW, halfW);
-    const a0 = isBack ? Math.PI : 0;
-    const a1 = isBack ? TAU : Math.PI;
-    const base = (keySeed % 1000) / 1000;
-    const n = rings.length;
-    const invZ = 1 / Math.max(0.05, camZ);
-    rings.forEach((o, i) => {
-      const f = n > 1 ? i / (n - 1) : 0;
-      const al = isBack ? lerp(0.44, 0.28, f) : lerp(0.62, 0.42, f);
-      nibEllipseArc(g, 0, 0, o.rx * refR, o.ry * refR, tilt, a0, a1, '#221f1c', {
-        steps: isBack ? 44 : 52,
-        lw: Math.max((isBack ? 0.95 : 1.15) * invZ, refR * (isBack ? 0.0014 : 0.0019)),
-        alpha: al,
-        wobble: 0.012,
-        breakChance: isBack ? 0.08 : 0.06,
-        ph1: base * TAU + i * 1.7,
-        ph2: base * 11.3 + i * 2.9,
-        gapPh: base * 7.9 + i * 2.1,
-      });
+const orbitsId = (s) => (s.id ??= s.rings.map((o) => Math.round(o.rx * 1e4)).join());
+// Media vuelta de todas las órbitas de un proyecto: la de detrás del sol o la de delante
+function paintOrbits(x, { rings, tilt }, R, seed, back, thinnest) {
+  const base = (seed % 1000) / 1000, a0 = back ? Math.PI : 0;
+  rings.forEach((o, i) => {
+    const f = rings.length > 1 ? i / (rings.length - 1) : 0;
+    nibEllipseArc(x, 0, 0, o.rx * R, o.ry * R, tilt, a0, a0 + Math.PI, '#221f1c', {
+      steps: back ? 44 : 52, lw: Math.max(thinnest * (back ? 0.83 : 1), R * (back ? 0.0014 : 0.0019)), alpha: back ? lerp(0.44, 0.28, f) : lerp(0.62, 0.42, f),
+      wobble: 0.012, breakChance: back ? 0.08 : 0.06, ph1: base * TAU + i * 1.7, ph2: base * 11.3 + i * 2.9, gapPh: base * 7.9 + i * 2.1,
     });
-    entry = { cv, halfW, refR };
-    if (orbitCache.size > 48) {
-      const oldKey = orbitCache.keys().next().value;
-      const old = orbitCache.get(oldKey);
-      if (old?.cv) { old.cv.width = 0; old.cv.height = 0; }
-      orbitCache.delete(oldKey);
-    }
-    orbitCache.set(sig, entry);
-  }
-  const drawHalf = entry.halfW * (R / entry.refR);
-  ctx.save();
-  ctx.globalAlpha = clamp(alpha, 0, 1);
-  ctx.drawImage(entry.cv, cx - drawHalf, cy - drawHalf, drawHalf * 2, drawHalf * 2);
-  ctx.restore();
+  });
+}
+function drawOrbits({ ctx, sprite, dpr }, c, back) {
+  const { rings, sunX, sunY } = c.solar, { R, Rt } = c, box = (rings.at(-1).rx * Rt + 40) * 2;
+  const s = sprite(`solar:orbits:${c.key}:${orbitsId(c.solar)}:${Rt}:${back}`, box, box, (x, q) => paintOrbits(x, c.solar, Rt, hashStr(c.key), back, (1.15 * dpr) / q), 1.6, R / Rt, true);
+  if (s) stamp(ctx, s, c.x + sunX * R, c.y + sunY * R, 1, R / Rt);
 }
 
-export function drawSolarComet(ctx, cx, cy, R, cometSpec, alpha, t, seed) {
-  if (alpha < 0.02 || !cometSpec) return;
-  const [p0n, p1n, p2n] = cometSpec;
-  const breatheFreq = 0.26 + frac(seed * 3.7) * 0.24;
-  const breatheAmp = 0.009 + frac(seed * 5.9) * 0.012;
-  const breathe = Math.sin(t * breatheFreq + seed * TAU) * breatheAmp;
-  const p0 = [cx + (p0n[0] + breathe * 0.4) * R, cy + p0n[1] * R];
-  const p1 = [cx + p1n[0] * R, cy + (p1n[1] + breathe) * R];
-  const p2 = [cx + (p2n[0] + breathe * 0.6) * R, cy + (p2n[1] - breathe * 0.3) * R];
-  const maxW = Math.max(3.5, R * (0.024 + frac(seed * 7.3) * 0.010));
-  const bristles = 4 + Math.floor(frac(seed * 11.1) * 3);
-  const steps = 64;
+/* ───────── cometa: una pincelada seca con la punta ocre ───────── */
 
-  const evalQ = (f) => {
-    const u = 1 - f;
-    return [
-      u * u * p0[0] + 2 * u * f * p1[0] + f * f * p2[0],
-      u * u * p0[1] + 2 * u * f * p1[1] + f * f * p2[1],
-    ];
-  };
-  const evalN = (f) => {
-    const dx = 2 * (1 - f) * (p1[0] - p0[0]) + 2 * f * (p2[0] - p1[0]);
-    const dy = 2 * (1 - f) * (p1[1] - p0[1]) + 2 * f * (p2[1] - p1[1]);
-    const l = Math.hypot(dx, dy) || 1;
-    return [-dy / l, dx / l];
-  };
-
-  ctx.save();
-  ctx.lineCap = 'round';
-  const Lo = [], Li = [];
-  for (let i = 0; i <= steps; i++) {
-    const f = i / steps;
-    const [px, py] = evalQ(f);
-    const [nx, ny] = evalN(f);
-    const env = Math.pow(Math.sin(Math.PI * Math.pow(f, 0.72)), 0.85) * (0.28 + 0.72 * f);
-    const wd = maxW * env * (1 + 0.08 * Math.sin(f * 27 + seed * 12));
-    Lo.push([px + nx * wd * 0.5, py + ny * wd * 0.5]);
-    Li.push([px - nx * wd * 0.5, py - ny * wd * 0.5]);
+function paintComet(x, [p0, p1, p2], R, seed) {
+  const N = 64, maxW = R * (0.024 + frac(seed * 7.3) * 0.010), bristles = 4 + Math.floor(frac(seed * 11.1) * 3), pts = [];
+  for (let i = 0; i <= N; i++) {
+    const f = i / N, u = 1 - f, on = (k) => (u * u * p0[k] + 2 * u * f * p1[k] + f * f * p2[k]) * R;
+    const dx = u * (p1[0] - p0[0]) + f * (p2[0] - p1[0]), dy = u * (p1[1] - p0[1]) + f * (p2[1] - p1[1]), l = Math.hypot(dx, dy) || 1;
+    pts.push({ f, x: on(0), y: on(1), nx: -dy / l, ny: dx / l, env: Math.sin(Math.PI * f ** 0.72) ** 0.85 * (0.28 + 0.72 * f) });
   }
-  ctx.fillStyle = rgba('#201d1b', 0.44 * alpha);
-  ctx.beginPath();
-  Lo.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
-  for (let i = steps; i >= 0; i--) ctx.lineTo(Li[i][0], Li[i][1]);
-  ctx.closePath();
-  ctx.fill();
-
-  // Split dry bristles along the comet body.
+  const side = (p, off) => [p.x + p.nx * off, p.y + p.ny * off], half = (p) => maxW * p.env * (1 + 0.08 * Math.sin(p.f * 27 + seed * 12)) * 0.5;
+  const line = (list) => { x.beginPath(); list.forEach((q, i) => (i ? x.lineTo(...q) : x.moveTo(...q))); };
+  x.lineCap = 'round';
+  x.fillStyle = rgba('#201d1b', 0.44);
+  line([...pts.map((p) => side(p, half(p))), ...pts.toReversed().map((p) => side(p, -half(p)))]); x.closePath(); x.fill();
   for (let b = 0; b < bristles; b++) {
-    const bf = bristles > 1 ? b / (bristles - 1) - 0.5 : 0;
-    const startF = Math.abs(bf) > 0.25 ? 0.14 : 0.02;
-    const endF = b === bristles - 1 ? 0.92 : 0.99;
-    ctx.strokeStyle = rgba('#1c1917', (0.24 + (1 - Math.abs(bf)) * 0.22) * alpha);
-    ctx.lineWidth = Math.max(0.6, maxW * 0.13);
+    const bf = b / (bristles - 1) - 0.5, from = Math.abs(bf) > 0.25 ? 0.14 : 0.02, to = b === bristles - 1 ? 0.92 : 0.99;
+    x.strokeStyle = rgba('#1c1917', 0.24 + (1 - Math.abs(bf)) * 0.22); x.lineWidth = Math.max(0.6, maxW * 0.13);
+    x.beginPath();
     let pen = false;
-    ctx.beginPath();
-    for (let i = 0; i <= steps; i++) {
-      const f = i / steps;
-      if (f < startF || f > endF || (f < 0.26 && Math.sin(f * 50 + b * 2.1 + seed * 9) > 0.25)) {
-        pen = false;
-        continue;
-      }
-      const [px, py] = evalQ(f);
-      const [nx, ny] = evalN(f);
-      const env = Math.pow(Math.sin(Math.PI * Math.pow(f, 0.72)), 0.85) * (0.28 + 0.72 * f);
-      const off = bf * maxW * (0.34 + env * 0.85);
-      const qx = px + nx * off, qy = py + ny * off;
-      if (!pen) { ctx.moveTo(qx, qy); pen = true; } else ctx.lineTo(qx, qy);
+    for (const p of pts) {
+      if (p.f < from || p.f > to || (p.f < 0.26 && Math.sin(p.f * 50 + b * 2.1 + seed * 9) > 0.25)) { pen = false; continue; }
+      const q = side(p, bf * maxW * (0.34 + p.env * 0.85));
+      if (pen) x.lineTo(...q); else x.moveTo(...q);
+      pen = true;
     }
-    ctx.stroke();
+    x.stroke();
   }
-
-  // Companion hairline stroke (signature echo of sistema-solar.png).
-  ctx.strokeStyle = rgba('#221f1c', 0.34 * alpha);
-  ctx.lineWidth = Math.max(0.65, maxW * 0.11);
-  ctx.beginPath();
-  for (let i = Math.ceil(0.06 * steps); i <= Math.floor(0.95 * steps); i++) {
-    const f = i / steps;
-    const [px, py] = evalQ(f);
-    const [nx, ny] = evalN(f);
-    const sep = maxW * 0.92 + Math.sin(f * 5 + seed * 4) * maxW * 0.18;
-    if (i === Math.ceil(0.06 * steps)) ctx.moveTo(px + nx * sep, py + ny * sep);
-    else ctx.lineTo(px + nx * sep, py + ny * sep);
-  }
-  ctx.stroke();
-
-  // Feathered wet ochre tip merged seamlessly onto the brush head (no floating dot).
-  const [hx, hy] = evalQ(0.95);
-  ctx.fillStyle = rgba('#c88c34', 0.34 * alpha);
-  ctx.beginPath();
-  ctx.arc(hx, hy, maxW * 0.44, 0, TAU);
-  ctx.fill();
-  ctx.fillStyle = rgba('#201d1b', 0.42 * alpha);
-  ctx.beginPath();
-  ctx.arc(p2[0], p2[1], maxW * 0.24, 0, TAU);
-  ctx.fill();
-  ctx.restore();
+  x.strokeStyle = rgba('#221f1c', 0.34); x.lineWidth = Math.max(0.65, maxW * 0.11);
+  line(pts.slice(4, 61).map((p) => side(p, maxW * 0.92 + Math.sin(p.f * 5 + seed * 4) * maxW * 0.18))); x.stroke();
+  const dot = (p, r, col) => { x.fillStyle = col; x.beginPath(); x.arc(p.x, p.y, r, 0, TAU); x.fill(); };
+  dot(pts[61], maxW * 0.44, rgba('#c88c34', 0.34));
+  dot(pts[N], maxW * 0.24, rgba('#201d1b', 0.42));
+}
+function drawComet({ ctx, t, sprite }, c) {
+  const { R, Rt } = c, seed = (hashStr(c.key) % 1000) / 1000;
+  const s = sprite(`solar:comet:${c.key}:${orbitsId(c.solar)}:${Rt}`, Rt * 3, Rt * 3, (x) => paintComet(x, c.solar.comet, Rt, seed), 1.6, R / Rt);
+  if (!s) return;
+  const breath = Math.sin(t * (0.26 + frac(seed * 3.7) * 0.24) + seed * TAU) * (0.009 + frac(seed * 5.9) * 0.012);
+  stamp(ctx, s, c.x + breath * 0.5 * R, c.y + breath * 0.3 * R, 1, R / Rt, breath * 0.4);
 }
 
-const starGlowSprites = new Map();
-function getStarGlow(col) {
-  let sp = starGlowSprites.get(col);
-  if (sp) return sp;
-  const N = 24, h = N * 0.5;
-  sp = mkCanvas(N, N);
-  const g = sp.getContext('2d');
-  const gr = g.createRadialGradient(h, h, 0, h, h, h);
-  gr.addColorStop(0, rgba(col, 0.72));
-  gr.addColorStop(1, rgba(col, 0));
-  g.fillStyle = gr;
-  g.fillRect(0, 0, N, N);
-  starGlowSprites.set(col, sp);
-  return sp;
+/* ───────── estrellas y polvo que derivan por delante ───────── */
+
+function dustOf(c) {
+  if (c.dust) return c.dust;
+  const v = clusterVariation(c.key), r = rngf(hashStr('solfg:' + c.key));
+  return (c.dust = Array.from({ length: v.scaleCount(22, 14, 30) }, (_, i) => {
+    const m = { a: r.U(0, TAU), spin: r.U(0.012, 0.044) * v.animSpeed * (i % 2 ? v.driftDir : -v.driftDir), d: r.U(0.24, 0.96), bob: r.U(0.25, 0.68) * v.animSpeed, amp: r.U(0.005, 0.016), size: r.U(0.0014, 0.0036), kind: r.R() };
+    if (m.kind >= 0.36) return { ...m, alpha: r.U(0.06, 0.18) };
+    return { ...m, star: true, tw: r.U(0.75, 2.2) * v.animSpeed, ph: r.U(0, TAU), alpha: r.U(0.32, 0.74) * v.glowScale, col: r.R() < 0.35 ? '#f8e6b8' : '#fffef8', glow: r.U(2.8, 4.6), glint: r.U(2.2, 3.6) };
+  }));
 }
-
-const solarFgCache = new Map();
-
-export function drawSolarForeground(ctx, cx, cy, R, alpha, t, key) {
-  if (alpha < 0.02) return;
-  const k = String(key || 'k');
-  let spec = solarFgCache.get(k);
-  if (!spec) {
-    const v = clusterVariation(k);
-    const r = rngf(hashStr('solfg:' + k));
-    const count = v.scaleCount(22, 14, 30);
-    const items = [];
-    for (let i = 0; i < count; i++) {
-      const a0 = r.U(0, TAU), aSpd = r.U(0.012, 0.044) * v.animSpeed * (i % 2 ? v.driftDir : -v.driftDir);
-      const d = r.U(0.24, 0.96), bobFreq = r.U(0.25, 0.68) * v.animSpeed, bobAmp = r.U(0.005, 0.016);
-      const sN = r.U(0.0014, 0.0036), kind = r.R();
-      if (kind < 0.36) {
-        items.push({
-          star: true, a0, aSpd, d, bobFreq, bobAmp, sN, kind,
-          twFreq: r.U(0.75, 2.2) * v.animSpeed, twPh: r.U(0, TAU),
-          baseA: r.U(0.32, 0.74) * v.glowScale,
-          glowCol: r.R() < 0.35 ? '#f8e6b8' : '#fffef8',
-          glowMul: r.U(2.8, 4.6), glintF: r.U(2.2, 3.6),
-        });
-      } else {
-        items.push({ star: false, a0, aSpd, d, bobFreq, bobAmp, sN, dustA: r.U(0.06, 0.18) });
-      }
-    }
-    spec = { v, items };
-    if (solarFgCache.size > 64) solarFgCache.delete(solarFgCache.keys().next().value);
-    solarFgCache.set(k, spec);
-  }
-  const { v, items } = spec;
+function paintGlow(x, col) {
+  const g = x.createRadialGradient(0, 0, 0, 0, 0, 1);
+  g.addColorStop(0, rgba(col, 0.72)); g.addColorStop(1, rgba(col, 0));
+  x.fillStyle = g; x.fillRect(-1, -1, 2, 2);
+}
+function drawDust({ ctx, t, px, sprite }, c) {
+  const { R } = c, phase = clusterVariation(c.key).phase, near = clamp(R * px / 60 - 0.5, 0, 1); // de lejos no llega a un píxel
+  if (!near) return;
   ctx.save();
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    const a = it.a0 + t * it.aSpd;
-    const d = it.d * R;
-    const px = cx + Math.cos(a) * d;
-    const py = cy + Math.sin(a) * d * 0.72 + Math.sin(t * it.bobFreq + i * 1.9 + v.phase) * R * it.bobAmp;
-    const s = Math.max(0.7, R * it.sN);
-    if (it.star) {
-      const tw = 0.40 + 0.60 * (0.5 + 0.5 * Math.sin(t * it.twFreq + it.twPh));
-      const baseA = it.baseA * tw * alpha;
-      const glowR = s * it.glowMul;
-      const sp = getStarGlow(it.glowCol);
-      ctx.globalAlpha = clamp(baseA, 0, 1);
-      ctx.drawImage(sp, px - glowR, py - glowR, glowR * 2, glowR * 2);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = rgba(it.glowCol, baseA);
-      ctx.beginPath();
-      ctx.arc(px, py, s * 1.25, 0, TAU);
-      ctx.fill();
-      if (it.kind < 0.14 && tw > 0.72) {
-        const cr = s * it.glintF * tw;
-        ctx.strokeStyle = rgba('#fffef8', baseA * 0.72);
-        ctx.lineWidth = Math.max(0.6, s * 0.42);
-        ctx.beginPath();
-        ctx.moveTo(px - cr, py); ctx.lineTo(px + cr, py);
-        ctx.moveTo(px, py - cr); ctx.lineTo(px, py + cr);
-        ctx.stroke();
-      }
-    } else {
-      ctx.fillStyle = rgba('#221f1c', it.dustA * alpha);
-      ctx.beginPath();
-      ctx.arc(px, py, s, 0, TAU);
-      ctx.fill();
+  dustOf(c).forEach((m, i) => {
+    const a = m.a + t * m.spin, x = c.x + Math.cos(a) * m.d * R, y = c.y + Math.sin(a) * m.d * R * 0.72 + Math.sin(t * m.bob + i * 1.9 + phase) * R * m.amp, s = Math.max(0.7, R * m.size);
+    const light = m.star ? 0.70 + 0.30 * Math.sin(t * m.tw + m.ph) : 1;
+    ctx.globalAlpha = clamp(m.alpha * light, 0, 1) * near;
+    if (m.star) {
+      const g = sprite(`solar:glow:${m.col}`, 2, 2, (q) => paintGlow(q, m.col), 48, s * m.glow);
+      if (g) ctx.drawImage(g, x - s * m.glow, y - s * m.glow, s * m.glow * 2, s * m.glow * 2);
     }
-  }
+    ctx.fillStyle = m.star ? m.col : '#221f1c';
+    ctx.beginPath(); ctx.arc(x, y, m.star ? s * 1.25 : s, 0, TAU); ctx.fill();
+    if (m.star && m.kind < 0.14 && light > 0.86) {
+      const l = s * m.glint * light;
+      ctx.strokeStyle = '#fffef8'; ctx.lineWidth = Math.max(0.6, s * 0.42); ctx.globalAlpha *= 0.72;
+      ctx.beginPath(); ctx.moveTo(x - l, y); ctx.lineTo(x + l, y); ctx.moveTo(x, y - l); ctx.lineTo(x, y + l); ctx.stroke();
+    }
+  });
   ctx.restore();
 }
+
+/* ───────── planeta y escena ───────── */
+
+const isMajor = (e) => e.level === 0 || hashStr(e.id) % 3 === 0; // los agentes y uno de cada tres hilos: más grandes y con anillo
+function drawPlanet(view, e, u, a) {
+  const { ctx, sprite } = view, c = e.cluster, tint = SOLAR_COLOR[e.paint], rad = c.solar.orbits.get(e.id).rNorm * c.R;
+  const bin = Math.round(Math.log2(rad) * 4), r0 = 2 ** (bin / 4), k = rad / r0;
+  e.hit = [0, 0, rad * 1.12, rad * 1.12];
+  // anillo por detrás, planeta y anillo por delante, en un solo dibujo
+  const body = sprite(`solar:planet:${e.id}:${e.paint}:${bin}`, r0 * 6, r0 * 6, (x) => {
+    const h = hashStr(e.id), ringed = isMajor(e), tilt = -0.14 - (h % 32) / 100;
+    if (ringed) drawRingHalf(x, r0, tint, tilt, e.hid, true);
+    paintPlanet(x, rngf(h + 17), r0, tint, e.level === 0);
+    filmGrain(x, 0.67);
+    if (ringed) drawRingHalf(x, r0, tint, tilt, e.hid, false);
+  }, 6, k);
+  if (!body) return false;
+  stamp(ctx, body, e.x, e.y, a, k);
+  // la cara contraria al sol, en sombra
+  const shade = sprite(`solar:shade:${e.paint}:${bin}`, r0 * 2.2, r0 * 2.2, (x) => paintShadow(x, rngf(hashStr(e.paint) + 89), r0, tint), 6, k);
+  if (shade) stamp(ctx, shade, e.x, e.y, a, k, Math.atan2(e.y - (c.y + c.solar.sunY * c.R), e.x - (c.x + c.solar.sunX * c.R)));
+  return true;
+}
+function drawSun({ ctx, sprite }, c) {
+  const { R, Rt, solar: s } = c, r0 = s.sunR * Rt;
+  const sun = sprite(`solar:sun:${c.key}:${Math.round(r0)}`, r0 * 4.2, r0 * 4.2, (x) => { paintSun(x, rngf(hashStr(c.key) + 31), r0); filmGrain(x, 0.67); }, 4, R / Rt);
+  if (sun) stamp(ctx, sun, c.x + s.sunX * R, c.y + s.sunY * R, 1, R / Rt);
+}
+
+export const solar = {
+  scale: 1,
+  colors: SOLAR_COLOR,
+  rim: 'rgba(38,84,92,0.30)',
+  fallback: 'rgba(84,132,140,0.22)',
+  clip: true,
+  arrange(c) {
+    const items = c.items.map((e) => ({ id: e.id, u: e.u, isMajor: isMajor(e), parentId: e.parent?.cluster === c ? e.parent.id : null }));
+    return (c.solar = solveSolarOrbits({ edt: c.edt, items, key: c.key, Rt: c.Rt }));
+  },
+  place(e, t) {
+    const o = e.cluster.solar.orbits.get(e.id), a = o.ang0 + t * o.omega;
+    e.depth = Math.sin(a); // por detrás o por delante del sol
+    return solarOrbitPoint(o.sunX, o.sunY, o.rx, o.ry, o.tilt, a);
+  },
+  reach: (e) => e.cluster.solar.orbits.get(e.id).rNorm * e.cluster.R * 3,
+  paintStain,
+  drawItem: drawPlanet,
+  drawScene(view, c, item) {
+    const items = c.items.slice().sort((a, b) => a.depth - b.depth);
+    drawOrbits(view, c, true);
+    for (const e of items) if (e.depth < 0) item(e);
+    drawSun(view, c);
+    drawOrbits(view, c, false);
+    drawComet(view, c);
+    for (const e of items) if (e.depth >= 0) item(e);
+    drawDust(view, c);
+  },
+};

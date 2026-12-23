@@ -1,7 +1,6 @@
 // Flora del estilo Jardín: una cabeza de flor por especie, teñida solo con el color de estado del agente.
 import { TAU, rgba, mix, BRUSH, wc as wash } from './math-art.js';
-
-const ITEM_OPACITY = 1.15;
+import { ITEM_OPACITY } from './palette.js';
 
 const PETAL = { ...BRUSH, layers: 18, max: 9, alpha: 0.05, maxAlpha: 0.62, ir: 0.28 };
 const QUICK = { ...PETAL, min: 3, max: 5, verts: 8, subdiv: 1 }; // para lo menudo: hojas y brotes

@@ -10,7 +10,7 @@ import { createConfig } from '../lib/config.mjs';
 import { openInEditor, openPlan } from '../lib/editor.mjs';
 import { createGitMonitor, parseGitStatus } from '../lib/git.mjs';
 import { createHitlQueue } from '../lib/hitl.mjs';
-import { readLayout, writeLayout } from '../lib/layout.mjs';
+import { patchLayout, readLayout } from '../lib/layout.mjs';
 import { normalizeLocalUrl } from '../lib/local.mjs';
 import { createProjectResolver, matchProjectFocus } from '../lib/projects.mjs';
 import { calledApis, configuredApis } from '../lib/providers.mjs';
@@ -129,12 +129,18 @@ test('ajustes y disposición: solo lo que se entiende, sin perder las posiciones
   fs.writeFileSync(path.join(dir, 'canvas.config.json'), '{roto');
   assert.equal(cfg.get().editor, 'auto');
 
-  assert.equal(writeLayout(dir, { 'pos2:dir:/a': [120.04, -340], 'rt5:dir:/a': [500, 0] }), 2);
-  writeLayout(dir, { 'dir:/a': [-9999, 9999], 'rt5:dir:/a': [510, 0] });
-  assert.deepEqual(readLayout(dir), { 'rt5:dir:/a': [510, 0], 'pos2:dir:/a': [120, -340] }, 'una vista sin colocar no borra las posiciones');
-  writeLayout(dir, JSON.parse('{"pos2:dir:/a":[450,220],"__proto__":[1,2],"pos2:x":["a",1],"pos2:y":[1],"pos2:z":[1e9,1]}'));
-  assert.deepEqual(Object.keys(readLayout(dir)), ['pos2:dir:/a']);
-  assert.deepEqual([writeLayout(dir, null), writeLayout(dir, [1]), writeLayout(dir, 'x')], [null, null, null]);
+  assert.equal(patchLayout(dir, { 'pos2:dir:/a': [120.04, -340], 'rt5:dir:/a': [500, 0], 'meadow1:s': [12.3, 45] }), 3);
+  assert.equal(patchLayout(dir, { 'dir:/a': [-9999, 9999], 'rt5:dir:/a': [510, 0], 'meadow1:s': null, 'item5:nada': null }), 2);
+  assert.deepEqual(readLayout(dir), { 'pos2:dir:/a': [120, -340], 'rt5:dir:/a': [510, 0] }, 'lo que no viene no se toca, y null lo olvida');
+  assert.equal(patchLayout(dir, JSON.parse('{"__proto__":[1,2],"pos2:x":["a",1],"pos2:y":[1],"pos2:z":[1e9,1],"otra:x":[1,1]}')), 0);
+  assert.deepEqual(Object.keys(readLayout(dir)), ['pos2:dir:/a', 'rt5:dir:/a']);
+  assert.deepEqual([patchLayout(dir, null), patchLayout(dir, [1]), patchLayout(dir, 'x')], [null, null, null]);
+  patchLayout(dir, Object.fromEntries(Array.from({ length: 6000 }, (_, i) => [`item5:${i}`, [1, i]])));
+  assert.equal(Object.keys(readLayout(dir)).length, 5000, 'con un tope');
+  patchLayout(dir, { 'pos2:dir:/a': [1, 1] });
+  assert.deepEqual(readLayout(dir)['pos2:dir:/a'], [1, 1], 'lleno, lo que ya estaba se sigue pudiendo cambiar');
+  fs.writeFileSync(path.join(dir, 'canvas.layout.json'), '{"pos2:dir:/a":[1,1],"vieja:dir:/a":[1,1],"rt5:dir:/a":"x"}');
+  assert.deepEqual(readLayout(dir), { 'pos2:dir:/a': [1, 1] }, 'lo que ya no se entiende se ignora');
 });
 
 test('compactación: ajustes de Claude Code y Codex, y lo que de verdad hizo', () => {

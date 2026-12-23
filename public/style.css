@@ -15,7 +15,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 :where(#detail,#dbg,.office) button:where(:hover){background:rgba(48,40,32,.13)}
 
 /* ── lienzo, tinta de la interfaz y etiquetas ── */
-#stage{position:fixed;inset:0;width:100%;height:100%;cursor:grab;display:block;z-index:1}
+#stage{position:fixed;inset:0;width:100%;height:100%;cursor:grab;display:block;z-index:1;touch-action:none}
 #stage.drag{cursor:grabbing}
 #art-layer{position:fixed;inset:0;pointer-events:none;z-index:4}
 .atlas-corners{position:fixed;inset:12px;pointer-events:none;z-index:4}

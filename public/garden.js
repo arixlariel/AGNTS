@@ -1,6 +1,8 @@
-// Jardín: cielo de hora dorada, tres colinas, dientes de león y senderos de musgo entre cada hilo y su agente.
-import { gardenHillY } from './item-layout.js';
-import { TAU, clamp, rgba, mix, hashStr, rngf, mkCanvas, wcBlob as bloom, lightShaft, clusterVariation } from './math-art.js';
+// Jardín: cielo de hora dorada, tres colinas y dientes de león. Cada agente es una mata en flor y un sendero de musgo la une a sus hilos.
+import { gardenHillY, gardenStemHeightFactor, sampleDist, solveGardenItems } from './item-layout.js';
+import { FLORA_META, drawSpeciesHead, drawBaseLeaf } from './flora.js';
+import { TAU, clamp, lerp, sstep, hexLum, rgba, mix, hashStr, rngf, mkCanvas, wc, wcBlob as bloom, stamp, softly, lightShaft, clusterVariation } from './math-art.js';
+import { GARDEN_COLOR, ITEM_OPACITY } from './palette.js';
 
 const MEADOW = [0.035, 0.045, 0.34, 0.26, 0.14];
 const wcBlob = (x, r, cx, cy, rx, ry, col, layers, alpha, ir) => bloom(x, r, cx, cy, rx, ry, col, layers, alpha, ir, MEADOW);
@@ -31,13 +33,13 @@ function drawMeadowRidge(x, r, R, yFn, colTop, colBot, rimCol, rimAlpha, blurPx)
     lg.addColorStop(0.55, rgba(rimCol, rimAlpha));
     lg.addColorStop(0.85, rgba(rimCol, rimAlpha * 0.72));
     lg.addColorStop(1, rgba(rimCol, 0));
-    x.strokeStyle = lg;
-    x.lineWidth = Math.max(1.8, R * 0.014);
-    x.filter = `blur(${blurPx.toFixed(1)}px)`;
-    x.beginPath();
-    pts.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])));
-    x.stroke();
-    x.filter = 'none';
+    softly(x, blurPx, (g) => {
+      g.strokeStyle = lg;
+      g.lineWidth = Math.max(1.8, R * 0.014);
+      g.beginPath();
+      pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+      g.stroke();
+    });
   }
   x.restore();
 }
@@ -266,23 +268,16 @@ function drawDandelionCuppedBell(ctx, r, rk, alpha, windDir) {
   ctx.fill();
 }
 
-function drawFeatheryDandelionSeed(ctx, px, py, rk, rot, alpha, seedId, windDir = 1) {
-  const r = rngf(seedId);
-  const styleRoll = r.R();
-  ctx.save();
-  ctx.translate(px, py);
-  ctx.rotate(rot);
-  ctx.lineCap = 'round';
-  if (styleRoll < 0.36) drawDandelionGossamer(ctx, r, rk, alpha, windDir);
-  else if (styleRoll < 0.70) drawDandelionGoldenSilk(ctx, r, rk, alpha, windDir);
-  else drawDandelionCuppedBell(ctx, r, rk, alpha, windDir);
-  ctx.restore();
+const SEED_KINDS = [drawDandelionGossamer, drawDandelionGoldenSilk, drawDandelionCuppedBell];
+const SEED_RK = 18, SEED_BOX = SEED_RK * 4;
+function paintSeed(x, kind, windDir) {
+  const r = rngf(1009 + kind * 131);
+  x.lineCap = 'round';
+  SEED_KINDS[kind](x, r, SEED_RK, 1, windDir);
 }
 
-export function paintGardenStain(x, r, R, size, bgOpacity, opts) {
-  // Convert normalized blur ratios into true offscreen canvas pixels (ctx.filter blur does not scale with ctx.scale).
-  const pxR = R * opts.SC;
-  const op = Math.min(1.15, bgOpacity);
+function* paintStain(x, r, R, size, op, q) {
+  const pxR = R * q;
 
   // 1. Luminous Golden Hour sky wash
   const sky = x.createLinearGradient(-R * 0.50, -R * 1.18, R * 0.48, R * 0.44);
@@ -302,6 +297,7 @@ export function paintGardenStain(x, r, R, size, bgOpacity, opts) {
   x.fillStyle = sg;
   x.fillRect(-size / 2, -size / 2, size, size);
 
+  yield;
   // 3. Soft sky pigment blooms and sunlit cumulus wisps
   wcBlob(x, r, -R * 0.48, -R * 0.58, R * 0.62, R * 0.42, '#82b1be', 9, 0.044 * op, 0.45);
   wcBlob(x, r, -R * 0.50, -R * 0.06, R * 0.54, R * 0.34, '#e6b8a6', 8, 0.043 * op, 0.45);
@@ -310,6 +306,7 @@ export function paintGardenStain(x, r, R, size, bgOpacity, opts) {
   wcBlob(x, r, R * 0.14, -R * 0.64, R * 0.46, R * 0.15, '#fffaf0', 7, 0.060 * op, 0.44);
   wcBlob(x, r, -R * 0.58, -R * 0.22, R * 0.32, R * 0.12, '#fff5e4', 6, 0.050 * op, 0.42);
 
+  yield;
   // 4. Volumetric converging morning sunbeams (soft halo + core shafts)
   x.save();
   x.globalCompositeOperation = 'screen';
@@ -339,6 +336,7 @@ export function paintGardenStain(x, r, R, size, bgOpacity, opts) {
   }
   x.restore();
 
+  yield;
   // 5. Three sculpted rolling watercolor hills (midground locked to exact gardenHillY horizon)
   const ridgeBlur = clamp(pxR * 0.009, 1.2, 6);
   drawMeadowRidge(
@@ -357,11 +355,13 @@ export function paintGardenStain(x, r, R, size, bgOpacity, opts) {
     '#829f6a', '#648254', '#e2e89c', 0.30, ridgeBlur,
   );
 
+  yield;
   // 6. Sun-dappled watercolor pools on meadow slope
   wcBlob(x, r, R * 0.24, R * 0.44, R * 0.58, R * 0.26, '#cde088', 7, 0.054 * op, 0.42);
   wcBlob(x, r, -R * 0.44, R * 0.62, R * 0.52, R * 0.28, '#54754c', 7, 0.054 * op, 0.40);
   wcBlob(x, r, R * 0.05, R * 0.84, R * 0.64, R * 0.28, '#4a6b44', 6, 0.048 * op, 0.40);
 
+  yield;
   // 7. Flank ferns, feathered reeds, meadow grass sweep, and distant cream flecks
   for (const [bx, hF, arch] of [[-0.74, 0.36, 0.48], [-0.62, 0.42, 0.34], [0.64, 0.40, -0.38], [0.76, 0.32, -0.48]]) {
     drawArchedFern(x, bx * R, (gardenHillY(bx) + 0.22) * R, R * hF, arch, '#55784e', '#adc47c', 0.44);
@@ -388,6 +388,7 @@ export function paintGardenStain(x, r, R, size, bgOpacity, opts) {
   }
   x.restore();
 
+  yield;
   // 8. Sunlit golden pollen bokeh and beam motes
   x.save();
   x.globalCompositeOperation = 'screen';
@@ -409,6 +410,7 @@ export function paintGardenStain(x, r, R, size, bgOpacity, opts) {
   }
   x.restore();
 
+  yield;
   // 9. Fine watercolor paper granulation
   const grainSz = Math.max(1.2, R * 0.0028);
   for (let i = 0; i < 720; i++) {
@@ -419,204 +421,288 @@ export function paintGardenStain(x, r, R, size, bgOpacity, opts) {
   }
 }
 
-const seedSprites = new Map();
-function getDandelionSprite(variant, driftDir) {
-  const k = `${variant}:${driftDir}`;
-  let sp = seedSprites.get(k);
-  if (sp) return sp;
-  const S = 72, half = S * 0.5, rk = 18;
-  sp = mkCanvas(S, S);
-  drawFeatheryDandelionSeed(sp.getContext('2d'), half, half, rk, 0, 1, 1009 + variant * 131, driftDir);
-  sp.rk = rk;
-  seedSprites.set(k, sp);
-  return sp;
-}
+/* ───────── semillas de diente de león ─────────
+   Todo en radios de la mancha. Cada semilla cae lo más lejos posible de las demás: reparto parejo, sin grupos ni huecos. */
 
-const seedMetaCache = new Map();
-const fgGrassCache = new Map();
-
-export function drawGardenSkyAmbiance(ctx, cx, cy, R, w2, t, key, seeds) {
-  if (!seeds || !seeds.length) return;
-  const baseKey = String(key || 'garden');
-  const cacheKey = `${baseKey}:${seeds.length}`;
-  let meta = seedMetaCache.get(cacheKey);
-  if (!meta) {
-    const v = clusterVariation(baseKey);
-    const items = seeds.map((_, i) => {
-      const seedId = hashStr(`${baseKey}:dand:${i}`);
-      const sr = rngf(seedId + 101);
-      return {
-        fx: sr.U(0.16, 0.28) * v.animSpeed, px: sr.U(0, TAU), ax: sr.U(0.010, 0.020) * v.driftDir,
-        fy: sr.U(0.12, 0.24) * v.animSpeed, py: sr.U(0, TAU), ay: sr.U(0.008, 0.016),
-        rkF: sr.U(0.020, 0.038), rot0: sr.U(-0.38, 0.38), rf: sr.U(0.26, 0.44) * v.animSpeed,
-        alphaBase: clamp(sr.U(0.56, 0.94) * v.glowScale, 0.42, 1.0),
-        variant: i % 3,
-      };
+const SEED_R = 0.021, SEED_ROOM = 0.084; // radio de una semilla y cielo que le toca a cada una
+function seedsOf(c) {
+  const grown = c.items.reduce((n, e) => n + growthStep(e), 0);
+  if (c.sky && c.sky.meadow === c.meadow && c.sky.grown === grown) return c.sky;
+  const pad = SEED_R * 1.15 + 0.012, edge = SEED_R * 2.3 + 0.02 + 0.019, top = c.profile.minTopY + SEED_R * 8; // arriba va el nombre
+  const flora = c.items.map((e) => { const [hw, h] = reachOf(e, c.Rt); return [e.lg[0], e.lg[1] - h / 2, hw * 0.92 + pad, h * 0.46 + pad]; });
+  const free = (x, y) => y > top && y < gardenHillY(x) - SEED_R * 2.2 && sampleDist(c.edt, x, y) >= edge
+    && flora.every(([fx, fy, rx, ry]) => ((x - fx) / rx) ** 2 + ((y - fy) / ry) ** 2 >= 1);
+  const CELL = 3 / 96, cells = [];
+  for (let y = -1.5; y < 1.5; y += CELL) for (let x = -1.5; x < 1.5; x += CELL) if (free(x, y)) cells.push([x, y]);
+  const v = clusterVariation(c.key), r = rngf(hashStr(c.key)), n = Math.min(22, Math.round(cells.length * CELL * CELL / SEED_ROOM)), seeds = [];
+  for (let k = 0; k < n; k++) {
+    let best = null, far = SEED_R * 5;
+    for (let i = 0; i < 24; i++) {
+      const [cx, cy] = cells[Math.floor(r.R() * cells.length)], x = cx + (r.R() - 0.5) * CELL, y = cy + (r.R() - 0.5) * CELL;
+      if (!free(x, y)) continue;
+      const d = Math.min(9, ...seeds.map((s) => Math.hypot(s.x - x, s.y - y)));
+      if (d > far) { far = d; best = [x, y]; }
+    }
+    if (!best) continue;
+    const q = rngf(hashStr(`${c.key}:dand:${k}`) + 101);
+    seeds.push({
+      x: best[0], y: best[1], kind: k % 3,
+      fx: q.U(0.16, 0.28) * v.animSpeed, px: q.U(0, TAU), ax: q.U(0.010, 0.020) * v.driftDir,
+      fy: q.U(0.12, 0.24) * v.animSpeed, py: q.U(0, TAU), ay: q.U(0.008, 0.016),
+      size: q.U(0.020, 0.038), turn: q.U(-0.38, 0.38), sway: q.U(0.26, 0.44) * v.animSpeed, alpha: clamp(q.U(0.56, 0.94) * v.glowScale, 0.42, 1),
     });
-    meta = { v, items };
-    if (seedMetaCache.size > 64) seedMetaCache.delete(seedMetaCache.keys().next().value);
-    seedMetaCache.set(cacheKey, meta);
   }
-  const { v, items } = meta;
-  ctx.save();
-  for (let i = 0; i < seeds.length; i++) {
-    const q = seeds[i], m = items[i];
-    const px = cx + q[0] + Math.sin(t * m.fx + m.px) * R * m.ax;
-    const py = cy + q[1] + Math.cos(t * m.fy + m.py) * R * m.ay;
-    const sp = getDandelionSprite(m.variant, v.driftDir);
-    const sc = (R * m.rkF) / sp.rk;
-    const rot = m.rot0 + Math.sin(t * m.rf + i * 1.3 + v.phase) * 0.09;
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(rot);
-    ctx.globalAlpha = m.alphaBase * w2;
-    const drawS = sp.width * sc;
-    ctx.drawImage(sp, -drawS * 0.5, -drawS * 0.5, drawS, drawS);
-    ctx.restore();
-  }
-  ctx.restore();
+  return (c.sky = { meadow: c.meadow, grown, seeds, before: c.sky?.seeds, born: null });
+}
+function drawSeeds({ ctx, t, sprite }, c) {
+  const sky = seedsOf(c), v = clusterVariation(c.key);
+  sky.born ??= t;
+  const shown = sstep(clamp((t - sky.born) / 1.6, 0, 1)); // si cambia el reparto, unas se van mientras llegan las otras
+  if (shown === 1) sky.before = null;
+  const draw = (m, i, alpha) => {
+    const scale = c.R * m.size / SEED_RK, s = sprite(`garden:seed:${m.kind}:${v.driftDir}`, SEED_BOX, SEED_BOX, (x) => paintSeed(x, m.kind, v.driftDir), 16, scale);
+    if (s) stamp(ctx, s, c.x + (m.x + Math.sin(t * m.fx + m.px) * m.ax) * c.R, c.y + (m.y + Math.cos(t * m.fy + m.py) * m.ay) * c.R, m.alpha * alpha, scale, m.turn + Math.sin(t * m.sway + i * 1.3 + v.phase) * 0.09);
+  };
+  sky.before?.forEach((m, i) => draw(m, i, 1 - shown));
+  sky.seeds.forEach((m, i) => draw(m, i, shown));
 }
 
-// Blended F1+F2 moss ground trail: airy stepping tufts, clovers & dew over a whisper-light watercolor shadow wash.
-export function drawGardenMossTrail(ctx, x1, y1, x2, y2, cc, ck, R, w2, t, hid, importance = 0.68) {
-  const dx = x2 - x1, dy = y2 - y1;
-  const dist = Math.hypot(dx, dy) || 1;
-  if (dist < 4) return;
-  const seed = Math.round((hid || 0) * 100000) ^ (Math.round(dist) * 31);
-  const r = rngf(seed >>> 0);
-  const sag = Math.min(R * 0.13, Math.max(R * 0.032, dist * 0.15));
-  const wobble = r.U(-0.28, 0.28) * sag;
-  const c1x = x1 + dx * 0.30 + wobble;
-  const c1y = y1 + dy * 0.30 + sag * 0.72 + R * 0.010;
-  const c2x = x1 + dx * 0.70 - wobble * 0.65;
-  const c2y = y1 + dy * 0.70 + sag * 0.62 + R * 0.010;
+/* ───────── sendero de musgo: matas sueltas, tréboles y rocío sobre una sombra muy leve ───────── */
 
-  const pt = (f) => {
-    const u = 1 - f;
-    return [
-      u * u * u * x1 + 3 * u * u * f * c1x + 3 * u * f * f * c2x + f * f * f * x2,
-      u * u * u * y1 + 3 * u * u * f * c1y + 3 * u * f * f * c2y + f * f * f * y2,
-    ];
+function paintMoss(x, dx, dy, R, seed) {
+  const dist = Math.hypot(dx, dy), r = rngf(seed), sag = clamp(dist * 0.15, R * 0.032, R * 0.13), wobble = r.U(-0.28, 0.28) * sag;
+  const x1 = -dx / 2, y1 = -dy / 2, x2 = dx / 2, y2 = dy / 2;
+  const c1x = x1 + dx * 0.30 + wobble, c1y = y1 + dy * 0.30 + sag * 0.72 + R * 0.010, c2x = x1 + dx * 0.70 - wobble * 0.65, c2y = y1 + dy * 0.70 + sag * 0.62 + R * 0.010;
+  const at = (f) => {
+    const u = 1 - f, a = u * u * u, b = 3 * u * u * f, c = 3 * u * f * f, d = f * f * f;
+    return [a * x1 + b * c1x + c * c2x + d * x2, a * y1 + b * c1y + c * c2y + d * y2];
   };
-  const tan = (f) => {
-    const u = 1 - f;
-    const tx = 3 * u * u * (c1x - x1) + 6 * u * f * (c2x - c1x) + 3 * f * f * (x2 - c2x);
-    const ty = 3 * u * u * (c1y - y1) + 6 * u * f * (c2y - c1y) + 3 * f * f * (y2 - c2y);
-    const l = Math.hypot(tx, ty) || 1;
+  const along = (f) => {
+    const u = 1 - f, tx = u * u * (c1x - x1) + 2 * u * f * (c2x - c1x) + f * f * (x2 - c2x), ty = u * u * (c1y - y1) + 2 * u * f * (c2y - c1y) + f * f * (y2 - c2y), l = Math.hypot(tx, ty) || 1;
     return [tx / l, ty / l];
   };
-
-  const alpha = clamp(w2 * (0.70 + importance * 0.30), 0, 1);
-  const steps = Math.max(11, Math.min(36, Math.round(dist / (R * 0.052))));
-
-  ctx.save();
-  // F2: whisper-light continuous watercolor ground wash (no rope edge)
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = rgba('#3b522e', 0.08 * alpha);
-  ctx.lineWidth = R * 0.024;
-  ctx.beginPath();
-  for (let i = 0; i <= 28; i++) {
-    const [x, y] = pt(i / 28);
-    i ? ctx.lineTo(x, y + R * 0.003) : ctx.moveTo(x, y + R * 0.003);
-  }
-  ctx.stroke();
-
-  // F1: soft radial soil blooms beneath stepping patches (zoom-safe)
+  const blot = (cx, cy, rx, ry, rot, style) => { x.fillStyle = style; x.beginPath(); x.ellipse(cx, cy, rx, ry, rot, 0, TAU); x.fill(); };
+  const steps = clamp(Math.round(dist / (R * 0.052)), 11, 36);
+  x.lineCap = 'round'; x.strokeStyle = rgba('#3b522e', 0.08); x.lineWidth = R * 0.024;
+  x.beginPath();
+  for (let i = 0; i <= 28; i++) { const [px, py] = at(i / 28); if (i) x.lineTo(px, py + R * 0.003); else x.moveTo(px, py + R * 0.003); }
+  x.stroke();
   for (let i = 0; i <= steps; i++) {
-    const f = i / steps;
-    const [bx, by] = pt(f);
-    const rad = R * (0.042 - 0.013 * f);
-    const g = ctx.createRadialGradient(bx, by + rad * 0.12, 0, bx, by + rad * 0.12, rad);
-    g.addColorStop(0, rgba('#3b522e', 0.09 * alpha));
-    g.addColorStop(1, 'rgba(59,82,46,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(bx, by + rad * 0.12, rad * 1.15, rad * 0.56, 0, 0, TAU);
-    ctx.fill();
+    const f = i / steps, [bx, by] = at(f), rad = R * (0.042 - 0.013 * f), g = x.createRadialGradient(bx, by + rad * 0.12, 0, bx, by + rad * 0.12, rad);
+    g.addColorStop(0, rgba('#3b522e', 0.09)); g.addColorStop(1, 'rgba(59,82,46,0)');
+    blot(bx, by + rad * 0.12, rad * 1.15, rad * 0.56, 0, g);
   }
-
-  // Balanced moss tufts, 3-leaf clovers & shimmering cream dew specks
   for (let i = 1; i < steps; i++) {
-    const f = i / steps;
-    const [bx, by] = pt(f);
-    const [tx, ty] = tan(f);
-    const off = r.U(-1, 1) * R * 0.012 * Math.sin(Math.PI * f);
-    const px = bx - ty * off, py = by + tx * off;
-    const sz = R * (0.0155 - 0.0045 * f) * r.U(0.78, 1.22) * (0.90 + importance * 0.14);
-
-    ctx.fillStyle = rgba(i % 2 === 0 ? '#4b6c39' : '#658949', 0.43 * alpha);
-    ctx.beginPath();
-    ctx.ellipse(px, py + sz * 0.21, sz * 1.40, sz * 0.61, r.U(-0.24, 0.24), 0, TAU);
-    ctx.fill();
-
-    if (i % 2 === 1) {
-      for (let k = 0; k < 3; k++) {
-        const ang = -Math.PI / 2 + (k - 1) * 0.9 + r.U(-0.2, 0.2);
-        const lx = px + Math.cos(ang) * sz * 0.70;
-        const ly = py + Math.sin(ang) * sz * 0.42 - sz * 0.10;
-        ctx.fillStyle = rgba(k === 1 ? '#92b660' : '#557b40', 0.69 * alpha);
-        ctx.beginPath();
-        ctx.ellipse(lx, ly, sz * 0.38, sz * 0.27, ang, 0, TAU);
-        ctx.fill();
-      }
-    } else {
-      const shimmer = 0.88 + 0.12 * Math.sin(t * 0.9 + (hid || 0) * 8 + i * 1.4);
-      ctx.fillStyle = rgba('#f8f3d4', 0.77 * alpha * shimmer);
-      ctx.beginPath();
-      ctx.arc(px + r.U(-sz * 0.35, sz * 0.35), py - sz * 0.14, Math.max(0.9, sz * 0.20), 0, TAU);
-      ctx.fill();
-    }
+    const f = i / steps, [bx, by] = at(f), [tx, ty] = along(f), off = r.U(-1, 1) * R * 0.012 * Math.sin(Math.PI * f);
+    const px = bx - ty * off, py = by + tx * off, sz = R * (0.0155 - 0.0045 * f) * r.U(0.78, 1.22);
+    blot(px, py + sz * 0.21, sz * 1.40, sz * 0.61, r.U(-0.24, 0.24), rgba(i % 2 ? '#658949' : '#4b6c39', 0.43));
+    if (i % 2) for (let k = 0; k < 3; k++) {
+      const an = -Math.PI / 2 + (k - 1) * 0.9 + r.U(-0.2, 0.2);
+      blot(px + Math.cos(an) * sz * 0.70, py + Math.sin(an) * sz * 0.42 - sz * 0.10, sz * 0.38, sz * 0.27, an, rgba(k === 1 ? '#92b660' : '#557b40', 0.69));
+    } else { const d = Math.max(0.9, sz * 0.20); blot(px + r.U(-sz * 0.35, sz * 0.35), py - sz * 0.14, d, d, 0, rgba('#f8f3d4', 0.72)); }
   }
-  ctx.restore();
+}
+function drawMoss({ ctx, sprite }, x1, y1, x2, y2, e, importance) {
+  const { R, Rt } = e.cluster, k = Rt / R, dx = Math.round((x2 - x1) * k / 4) * 4, dy = Math.round((y2 - y1) * k / 4) * 4;
+  if (Math.hypot(dx, dy) < 8) return;
+  const pad = Rt * 0.2, seed = Math.round(e.hid * 1e5);
+  const s = sprite(`garden:moss:${seed}:${dx}:${dy}:${Rt}`, Math.abs(dx) + pad, Math.abs(dy) + pad * 1.6, (x) => paintMoss(x, dx, dy, Rt, seed), 1.6, R / Rt);
+  if (s) stamp(ctx, s, (x1 + x2) / 2, (y1 + y2) / 2, 0.86 + 0.14 * importance, R / Rt);
 }
 
-export function drawGardenForeground(ctx, cx, cy, R, w2, t, key) {
-  const k = String(key || 'garden');
-  let blades = fgGrassCache.get(k);
-  if (!blades) {
-    const r = rngf(hashStr(k) + 888);
-    blades = [];
-    for (let i = 0; i < 40; i++) {
-      const gyN = r.U(0.56, 0.86);
-      const maxW = Math.sqrt(Math.max(0.05, 0.82 - gyN * gyN * 0.92)) * 0.82;
-      blades.push({
-        gxN: r.U(-maxW, maxW),
-        gyN,
-        ghN: r.U(0.08, 0.18),
-        lean0: r.U(-0.30, 0.30),
-        col: i % 3 === 0 ? '#8eb064' : i % 2 ? '#4d7044' : '#3d5e38',
-        lwN: r.U(0.0030, 0.0062),
-      });
-    }
-    if (fgGrassCache.size > 64) fgGrassCache.delete(fgGrassCache.keys().next().value);
-    fgGrassCache.set(k, blades);
-  }
+/* ───────── mata ───────── */
 
+const ITEM_SCALE = 1.28, U0 = 192; // hojas y flores se pintan a tamaño de agente y luego se escalan
+const HEAD_BOX = U0 * 4.4;
+
+// Lo que distingue a cada mata: tallos, hojas y briznas, en unidades de su tamaño
+function plantOf(e) {
+  if (e.plant?.species === e.species) return e.plant;
+  const h = hashStr(e.id), n = FLORA_META[e.species].stemCounts[Math.min(3, e.level)], gap = e.species === 'iris' ? 0.68 : 0.72, wide = 1.2 + n * 0.42;
+  const stems = Array.from({ length: n }, (_, k) => {
+    const r = rngf(h + 40 + k), off = (k - (n - 1) / 2) * gap + r.G() * 0.1, tall = 0.76 + 0.40 * r.R(), turns = [0.42 + r.R() * 0.2, 0.72 + r.R() * 0.2];
+    return {
+      off, tall, turns, open: 0.85 + 0.25 * r.R(), side: k % 2 ? 1 : -1, leaf: (h + k) % 4, head: (h + k) % 3, solid: e.species !== 'cosmos' || k % 2 === 0,
+      pairs: [0, 1, 2].map((p) => { const q = rngf(h + 95 + k * 11 + p); return [-q.U(0.68, 1.08), q.U(0.68, 1.08)]; }),
+    };
+  });
+  const r = rngf(h + 501);
+  const blades = Array.from({ length: 6 }, (_, i) => ({ x: (i / 5 - 0.5) * wide * 1.12 + r.G() * 0.14, h: r.U(0.50, 1.05), lean: r.U(-0.42, 0.42) }));
+  return (e.plant = { species: e.species, stems, blades, wide });
+}
+const nearness = (e) => lerp(0.88, 1.05, clamp(0.32 + (e.lg[1] - gardenHillY(e.lg[0])) * 1.12, 0.32, 1));
+const stemHeight = (e, s, g) => gardenStemHeightFactor(g, FLORA_META[e.species].heightMul) * s.tall * nearness(e);
+// Sitio que llega a ocupar, en radios de la mancha: medio ancho y alto. Crece a saltos para que el cielo no baile
+const growthStep = (e) => Math.ceil(e.g * 4);
+function reachOf(e, Rt) {
+  const u = e.u * ITEM_SCALE / Rt, near = nearness(e);
+  let hw = 0, top = 0;
+  for (const s of plantOf(e).stems) {
+    hw = Math.max(hw, Math.abs(s.off) * 1.3 + 0.12 + 2.2 * near * s.open);
+    top = Math.max(top, stemHeight(e, s, growthStep(e) / 4) + 1.9 * near * s.open);
+  }
+  return [hw * u, top * u];
+}
+function paintHead(x, species, kind, solid, tint) {
+  const r = rngf(900 + kind * 89 + (solid ? 0 : 17));
+  if (hexLum(tint) > 0.78) wc(x, r, 0, 0, U0 * 1.22, '#8b9db4', { layers: 5, alpha: 0.055, ir: 0.26 });
+  drawSpeciesHead(x, r, U0, species, { tint, solid });
+}
+// Lo que ocupa cada flor, para saber dónde se puede pulsar. Se mide una vez en un lienzo diminuto
+const headBoxes = new Map();
+function headBox(species, kind, solid) {
+  const key = `${species}:${kind}:${solid}`;
+  let b = headBoxes.get(key);
+  if (b) return b;
+  const N = 48, x = mkCanvas(N, N).getContext('2d', { willReadFrequently: true });
+  x.scale(N / HEAD_BOX, N / HEAD_BOX); x.translate(HEAD_BOX / 2, HEAD_BOX / 2);
+  paintHead(x, species, kind, solid, '#000000');
+  const d = x.getImageData(0, 0, N, N).data;
+  let x0 = N, x1 = 0, y0 = N, y1 = 0;
+  for (let i = 0; i < N * N; i++) if (d[i * 4 + 3] >= 60) { const cx = i % N, cy = (i / N) | 0; x0 = Math.min(x0, cx); x1 = Math.max(x1, cx + 1); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy + 1); }
+  const k = 4.4 / N;
+  headBoxes.set(key, b = [((x0 + x1) / 2 - N / 2) * k, ((y0 + y1) / 2 - N / 2) * k, (x1 - x0) / 2 * k, (y1 - y0) / 2 * k]);
+  return b;
+}
+
+function drawPlant(view, e, u, a) {
+  const { ctx, t, px, sprite } = view, { x, y, g } = e, { stems, blades, wide } = plantOf(e), tint = GARDEN_COLOR[e.paint], k0 = u / U0;
+  const open = (0.38 + 0.62 * e.bloom) * nearness(e);
+  const leaves = [0, 1, 2, 3].map((v) => sprite(`garden:leaf:${v}`, U0 * 4.4, U0 * 1.6, (c) => drawBaseLeaf(c, rngf(700 + v * 37), U0), 1.4, k0));
+  let ready = leaves.every(Boolean), tall = 0, x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+  const drawn = stems.map((s, k) => {
+    const H = u * stemHeight(e, s, g), off = s.off * u, sway = Math.sin(t * 0.7 + e.hid * 6 + k * 1.3) * u * 0.12, spread = off * 0.30, f = open * s.open;
+    const bx = x + off, tx = bx + sway + spread, ty = y - H, box = headBox(e.species, s.head, s.solid);
+    const head = sprite(`garden:head:${e.species}:${e.paint}:${s.head}:${s.solid}`, HEAD_BOX, HEAD_BOX, (c) => paintHead(c, e.species, s.head, s.solid, tint), 2.4, k0 * f);
+    if (!head) ready = false;
+    tall = Math.max(tall, H);
+    x0 = Math.min(x0, off, tx - x + (box[0] - box[2]) * u * f); x1 = Math.max(x1, off, tx - x + (box[0] + box[2]) * u * f);
+    y0 = Math.min(y0, ty - y + (box[1] - box[3]) * u * f * 0.86); y1 = Math.max(y1, ty - y + (box[1] + box[3]) * u * f * 0.86);
+    return { s, H, bx, tx, ty, head, f, cx: bx + sway * 0.22 + spread * 0.24, cy: y - H * 0.55 };
+  });
+  e.hit = [(x0 + x1) / 2, (y0 + y1) / 2, Math.max(u * 0.9, (x1 - x0) / 2), Math.max(u * 0.9, (y1 - y0) / 2)];
+  if (!ready) return false;
+
+  const shade = sprite('garden:shade', 2, 2, paintShade, 96, u * wide);
+  if (shade) { ctx.save(); ctx.translate(x, y + u * 0.08); ctx.scale(1, 0.2); stamp(ctx, shade, 0, 0, a, u * wide); ctx.restore(); }
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.lineCap = 'round';
-  for (let i = 0; i < blades.length; i++) {
-    const b = blades[i];
-    const gx = b.gxN * R, gy = b.gyN * R, gh = b.ghN * R;
-    const lean = (b.lean0 + Math.sin(t * 0.65 + i * 0.7) * 0.05) * gh;
-    ctx.strokeStyle = rgba(b.col, 0.58 * w2);
-    ctx.lineWidth = Math.max(1.1, R * b.lwN);
-    ctx.beginPath();
-    ctx.moveTo(gx, gy);
-    ctx.quadraticCurveTo(gx + lean * 0.45, gy - gh * 0.56, gx + lean, gy - gh);
+  ctx.globalAlpha = a;
+  const leaf = (s, lx, ly, ang, sc) => {
+    const w = leaves[s].w * k0 * sc, h = leaves[s].h * k0 * sc;
+    ctx.save(); ctx.translate(lx, ly); ctx.rotate(ang - Math.PI / 2); ctx.drawImage(leaves[s], -w / 2, -h / 2, w, h); ctx.restore();
+  };
+  for (const { s, bx } of drawn) s.turns.forEach((turn, i) => leaf(s.leaf, bx, y, (i ? -s.side : s.side) * turn, 0.92 + 0.3 * g));
+  drawStems(ctx, drawn, y, tall, Math.max(1.5, u * 0.062), a, px);
+  for (const { s, H, bx, cx, cy, tx, ty } of drawn) {
+    const n = H > u * 4.8 ? 3 : H > u * 2.9 ? 2 : 1;
+    for (let p = 0; p < n; p++) {
+      const f = n === 3 ? 0.26 + p * 0.22 : 0.36 + p * 0.24, m = 1 - f, lx = m * m * bx + 2 * m * f * cx + f * f * tx, ly = m * m * y + 2 * m * f * cy + f * f * ty;
+      for (const ang of s.pairs[p]) leaf(s.leaf, lx, ly, ang, (0.58 - p * 0.12) * (0.9 + 0.2 * g));
+    }
+  }
+  drawn.forEach(({ bx, tx, ty, H, head, f }, k) => {
+    const w = head.w * k0 * f;
+    ctx.save(); ctx.translate(tx, ty); ctx.rotate(((tx - bx) / Math.max(1, H)) * 0.28 + Math.sin(t * 0.8 + e.hid + k) * 0.05); ctx.scale(1, 0.86);
+    ctx.drawImage(head, -w / 2, -w / 2, w, w);
+    ctx.restore();
+  });
+  ctx.lineCap = 'round'; ctx.lineWidth = Math.max(0.9, u * 0.034); ctx.globalAlpha = 0.68 * a;
+  ['#4f7846', '#7ea460'].forEach((col, odd) => {
+    ctx.strokeStyle = col; ctx.beginPath();
+    blades.forEach((b, i) => {
+      if (i % 2 !== odd) return;
+      const gx = x + b.x * u, gh = b.h * u, lean = (b.lean + Math.sin(t * 0.75 + e.hid * 5 + i) * 0.08) * gh;
+      ctx.moveTo(gx, y + u * 0.06); ctx.quadraticCurveTo(gx + lean * 0.4, y - gh * 0.55, gx + lean, y - gh);
+    });
     ctx.stroke();
+  });
+  ctx.restore();
+  return true;
+}
+function paintShade(x) {
+  const g = x.createRadialGradient(0, 0, 0.03, 0, 0, 1);
+  g.addColorStop(0, 'rgba(46,66,40,0.36)'); g.addColorStop(0.55, 'rgba(70,94,56,0.14)'); g.addColorStop(1, 'rgba(70,94,56,0)');
+  x.fillStyle = g; x.fillRect(-1, -1, 2, 2);
+}
+// Todos los tallos de la mata de una vez, oscuros al pie y claros arriba; de lejos basta una línea
+function drawStems(ctx, stems, y, tall, w, a, px) {
+  const g = ctx.createLinearGradient(0, y, 0, y - tall);
+  g.addColorStop(0, '#2e4730'); g.addColorStop(0.5, '#4d6c4d'); g.addColorStop(1, '#6f8e6f');
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, a * 0.92 * ITEM_OPACITY);
+  ctx.beginPath();
+  if (w * px < 1.5) {
+    for (const s of stems) { ctx.moveTo(s.bx, y); ctx.quadraticCurveTo(s.cx, s.cy, s.tx, s.ty); }
+    ctx.strokeStyle = g; ctx.lineWidth = w * 0.84; ctx.stroke();
+  } else {
+    const n = clamp(Math.round(tall * px / 14), 6, 18);
+    for (const s of stems) {
+      const side = (sign, i) => {
+        const f = i / n, m = 1 - f, dx = m * (s.cx - s.bx) + f * (s.tx - s.cx), dy = m * (s.cy - y) + f * (s.ty - s.cy), l = Math.hypot(dx, dy) || 1, h = sign * w * (1 - 0.32 * f) / 2;
+        return [m * m * s.bx + 2 * m * f * s.cx + f * f * s.tx - dy / l * h, m * m * y + 2 * m * f * s.cy + f * f * s.ty + dx / l * h];
+      };
+      ctx.moveTo(...side(1, 0));
+      for (let i = 1; i <= n; i++) ctx.lineTo(...side(1, i));
+      for (let i = n; i >= 0; i--) ctx.lineTo(...side(-1, i));
+      ctx.closePath();
+    }
+    ctx.fillStyle = g; ctx.fill();
   }
   ctx.restore();
+}
 
-  // Soft sunlit foreground veil (Garden's daylight counterpart to drawReefForegroundRays)
+/* ───────── escena ───────── */
+
+// Hierba alta del primer plano y un velo de sol
+const GRASS = ['#8eb064', '#4d7044', '#3d5e38'];
+const grassOf = (c) => {
+  if (c.grass) return c.grass;
+  const r = rngf(hashStr(c.key) + 888);
+  return (c.grass = Array.from({ length: 40 }, (_, i) => {
+    const y = r.U(0.56, 0.86), half = Math.sqrt(Math.max(0.05, 0.82 - y * y * 0.92)) * 0.82;
+    return { x: r.U(-half, half), y, h: r.U(0.08, 0.18), lean: r.U(-0.30, 0.30), col: i % 3 === 0 ? 0 : i % 2 ? 1 : 2, w: r.U(0.0030, 0.0062) };
+  }));
+};
+function drawForeground({ ctx, t, px }, c) {
+  const { x, y, R } = c;
   ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  const pulse = 0.92 + 0.08 * Math.sin(t * 0.45);
-  const beam = ctx.createRadialGradient(cx + R * 0.28, cy - R * 0.44, R * 0.04, cx + R * 0.16, cy - R * 0.14, R * 0.90);
-  beam.addColorStop(0, `rgba(255,250,218,${(0.19 * w2 * pulse).toFixed(3)})`);
-  beam.addColorStop(0.52, `rgba(252,238,186,${(0.072 * w2 * pulse).toFixed(3)})`);
-  beam.addColorStop(1, 'rgba(252,238,186,0)');
-  ctx.fillStyle = beam;
-  ctx.beginPath(); ctx.arc(cx + R * 0.16, cy - R * 0.14, R * 0.90, 0, TAU); ctx.fill();
+  ctx.lineCap = 'round'; ctx.globalAlpha = 0.58 * clamp(R * px / 60 - 0.5, 0, 1); // de lejos no llega a un píxel
+  if (ctx.globalAlpha > 0) grassOf(c).forEach((b, i) => {
+    const gx = x + b.x * R, gy = y + b.y * R, h = b.h * R, lean = (b.lean + Math.sin(t * 0.65 + i * 0.7) * 0.05) * h;
+    ctx.strokeStyle = GRASS[b.col]; ctx.lineWidth = Math.max(1.1, R * b.w);
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.quadraticCurveTo(gx + lean * 0.45, gy - h * 0.56, gx + lean, gy - h); ctx.stroke();
+  });
+  const pulse = 0.92 + 0.08 * Math.sin(t * 0.45), beam = ctx.createRadialGradient(x + R * 0.28, y - R * 0.44, R * 0.04, x + R * 0.16, y - R * 0.14, R * 0.90);
+  beam.addColorStop(0, `rgba(255,250,218,${(0.19 * pulse).toFixed(3)})`); beam.addColorStop(0.52, `rgba(252,238,186,${(0.072 * pulse).toFixed(3)})`); beam.addColorStop(1, 'rgba(252,238,186,0)');
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = beam;
+  ctx.beginPath(); ctx.arc(x + R * 0.16, y - R * 0.14, R * 0.90, 0, TAU); ctx.fill();
   ctx.restore();
 }
+
+export const garden = {
+  scale: ITEM_SCALE,
+  colors: GARDEN_COLOR,
+  rim: 'rgba(122,144,104,0.28)',
+  fallback: 'rgba(130,174,116,0.22)',
+  clip: true,
+  flat: 0.52, // las ondas caen sobre el prado, visto en escorzo
+  spot: 'lg',
+  arrange(c, saved) {
+    const items = c.items.map((e) => ({ id: e.id, u: e.u, heightMul: FLORA_META[e.species].heightMul, ltX: e.lt[0] }));
+    return (c.meadow = solveGardenItems({ edt: c.edt, items, key: c.key, Rt: c.Rt, scale: ITEM_SCALE, saved }));
+  },
+  place: (e) => e.lg,
+  reach: (e) => Math.max(...reachOf(e, 1)),
+  paintStain,
+  drawItem: drawPlant,
+  drawLink(view, e, parent, importance) {
+    const foot = (k) => k.y + k.u * 0.06;
+    drawMoss(view, parent.x, foot(parent), e.x, foot(e), e, importance);
+  },
+  drawScene(view, c, item, link) {
+    drawSeeds(view, c);
+    link();
+    for (const e of c.items.slice().sort((a, b) => a.y - b.y)) item(e);
+    drawForeground(view, c);
+  },
+};

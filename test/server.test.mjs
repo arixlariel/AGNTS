@@ -71,8 +71,12 @@ test('acciones: piden la cabecera propia y rechazan lo que no entienden', async 
   assert.equal((await post('/api/open-editor', { cwd: '/etc' })).status, 403);
   assert.equal((await post('/api/open-editor', { cwd: app, file: '../../../etc/passwd' })).status, 400);
   assert.equal((await post('/api/config', 'no es json')).status, 400);
-  assert.equal((await post('/api/layout', `{"x":"${'a'.repeat(600_000)}"}`)).status, 413);
-  assert.equal((await post('/api/layout', [])).status, 400);
+  const patch = (body, headers = OWN) => call('/api/layout', { method: 'PATCH', body, headers });
+  assert.equal((await patch({ 'pos2:dir:/a': [1, 2] }, {})).status, 405);
+  assert.equal((await patch(`{"x":"${'a'.repeat(600_000)}"}`)).status, 413);
+  assert.equal((await patch([])).status, 400);
+  assert.equal((await patch({ 'pos2:dir:/a': [1, 2] })).json().n, 1);
+  assert.deepEqual((await call('/api/layout')).json(), { 'pos2:dir:/a': [1, 2] });
   assert.equal((await post('/api/state', {})).status, 405);
   assert.equal((await post('/api/hitl/resolve', { id: 'x', decision: 'allow' })).status, 404);
   const { opens, ...saved } = (await post('/api/config', { contextWarnTokens: 1, editor: 'rm -rf' })).json();

@@ -52,7 +52,6 @@ function applyPendingInlineFocus() {
   if (!pendingInlineFocus) return;
   const key = findClusterKey(focusTarget);
   if (key) {
-    scene.setInlineFocus?.(key);
     scene.focusCluster(key, true);
     pendingInlineFocus = false;
   }
@@ -104,7 +103,7 @@ function onLabels(list, ctx) {
   const seen = new Set();
   let selPt = null;
   for (const it of list) {
-    const s = it.e.s;
+    const { s } = it;
     const sel = it.id === ctx.selected, hov = it.id === ctx.hover;
     if (sel) selPt = { x: it.x, y: it.y, color: sessColor(s) };
     const key = it.id;
@@ -151,37 +150,11 @@ function onCanvasPick(id, x, y, clusterKey) {
 
 let scene;
 try {
-  scene = createScene(css('stage'), { onLabels, onPick: onCanvasPick, maxDpr: 1.5 });
+  scene = createScene(css('stage'), { onLabels, onPick: onCanvasPick });
 } catch (e) {
   document.body.insertAdjacentHTML('beforeend', `<div class="fatal">No se pudo inicializar el lienzo.<br><small>${esc(e.message).slice(0, 200)}</small></div>`);
   throw e;
 }
-
-/* ── pellizco del trackpad: siempre amplía el lienzo, nunca la página ──
-   Si la página llega a ampliarse, los elementos fijos (como el botón del menú) quedan fuera de la vista. */
-const pageZoomed = () => (window.visualViewport?.scale || 1) > 1.01;
-const zoomStage = (x, y, deltaY) => css('stage').dispatchEvent(new WheelEvent('wheel', { clientX: x, clientY: y, deltaY, cancelable: true }));
-// Chrome, Edge y Firefox envían el pellizco como rueda con Ctrl
-window.addEventListener('wheel', (e) => {
-  if (!e.ctrlKey) return;
-  e.stopImmediatePropagation();
-  if (pageZoomed() && e.deltaY > 0) return; // página ya ampliada: al alejar, el navegador la devuelve a su tamaño
-  e.preventDefault();
-  if (!pageZoomed()) zoomStage(e.clientX, e.clientY, e.deltaY * 6.25); // deltaY llega como 100·ln(escala): así el lienzo sigue a los dedos
-}, { capture: true, passive: false });
-// Safari usa eventos de gesto propios
-let pinch = 0;
-window.addEventListener('gesturestart', (e) => {
-  pinch = pageZoomed() ? 0 : 1;
-  if (pinch) e.preventDefault();
-});
-window.addEventListener('gesturechange', (e) => {
-  if (!pinch) return;
-  e.preventDefault();
-  zoomStage(e.clientX, e.clientY, -Math.log(e.scale / pinch) / 0.0016);
-  pinch = e.scale;
-});
-window.addEventListener('gestureend', (e) => { if (pinch) e.preventDefault(); });
 
 function fetchSessionDetail(id) {
   if (!id || id.startsWith('fake:')) return;
@@ -763,14 +736,14 @@ setInterval(() => {
       return;
     }
     if (!selectedId) return;
-    scene.setColor(selectedId, c === 'auto' ? null : c);
+    scene.setColors([[selectedId, c === 'auto' ? null : c]]);
     renderDetail();
     renderOffice();
   };
   $('dpul').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
-    if (a === 'rep') scene.pulse(selectedId, scene.colorOf(selectedId) && PULSES.includes(scene.colorOf(selectedId)) ? scene.colorOf(selectedId) : 'bermellon');
+    if (a === 'rep') scene.pulse(selectedId, [PULSES.includes(scene.colorOf(selectedId)) ? scene.colorOf(selectedId) : 'bermellon']);
     else if (a === 'all') scene.pulse(selectedId, PULSES);
-    else if (selectedId) { let i = 0; const id = selectedId; const iv = setInterval(() => { scene.setColor(id, ['indigo', ...PULSES][i % 7]); if (++i > 13) { clearInterval(iv); scene.setColor(id, null); } }, 420); } };
+    else if (selectedId) { let i = 0; const id = selectedId; const iv = setInterval(() => { scene.setColors([[id, ['indigo', ...PULSES][i % 7]]]); if (++i > 13) { clearInterval(iv); scene.setColors([[id, null]]); } }, 420); } };
   const makeFakeItem = (fc) => {
     const n = ++fakeItemSeq;
     const tools = ['claude', 'codex', 'antigravity'];
@@ -853,5 +826,5 @@ setInterval(() => {
 initOfficeMenu();
 wcUi.schedule();
 loadCfg().then(() => { renderDetail(); wcUi.schedule(); });
-connect();
+scene.ready.then(connect);
 window.__canvas = { scene, applyData, select, setOfficeOpen, wcUi, get data() { return data; } };
