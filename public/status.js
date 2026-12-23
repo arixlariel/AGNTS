@@ -1,16 +1,11 @@
-// Frase de estado de una sesión. Se usa en el navegador y en el servidor, sin DOM.
+// Frase de estado de un agente. Se usa en el navegador y en el servidor, sin DOM.
+import { ago } from './format.js';
+
 const SHELL = /^(bash|shell|exec|run_command|exec_command|local_shell|powershell|cmd|terminal)$/i;
 const CODE = /^(edit|write|multiedit|notebookedit|apply_patch|write_to_file|replace|replace_in_file|str_replace\w*|create_file|update_file)$/i;
 const READ = /^(read|grep|glob|ls|websearch|webfetch|search|view|read_file|view_file|list|list_dir|find|cat|task|browser\w*|fetch|plan|todo\w*|update_plan|codebase_search)$/i;
 const TEST = /\b(pytest|jest|vitest|mocha|playwright|cypress|npm\s+(run\s+)?test|pnpm\s+(run\s+)?test|yarn\s+test|go\s+test|cargo\s+test|rspec|phpunit|unittest|swift\s+test)\b/i;
 
-export const agoLong = (ms, now = Date.now()) => {
-  const s = Math.max(0, (now - ms) / 1000);
-  if (s < 45) return 'unos segundos';
-  if (s < 3600) { const m = Math.max(1, Math.round(s / 60)); return `${m} min`; }
-  if (s < 86400) return `${Math.floor(s / 3600)} h`;
-  return `${Math.floor(s / 86400)} d`;
-};
 // Resume un comando a lo esencial para que la frase quepa en una línea: programa, subcomando y objetivo, sin opciones.
 const firstCmd = (c) => {
   const parts = String(c).split(/\s*(?:&&|\|\||[|;])\s*/).map((x) => x.trim()).filter(Boolean);
@@ -56,19 +51,19 @@ function workPhrase(s, now = Date.now()) {
 }
 
 /** Avance hacia la compactación real de la conversación (0 a 1+). Sin dato de compactación, usa la ventana completa. */
-export const ctxRatio = (s) => { if (!s.ctx || !s.ctx.max) return 0; const d = s.compact && s.compact.at > 0 ? s.compact.at : s.ctx.max; return s.ctx.used / d; };
+const ctxRatio = (s) => { if (!s.ctx || !s.ctx.max) return 0; const d = s.compact && s.compact.at > 0 ? s.compact.at : s.ctx.max; return s.ctx.used / d; };
 export const DEFAULT_CONTEXT_WARN_TOKENS = 125_000;
 export const ctxWarnHit = (s, cfg = {}) => Boolean(s.ctx && s.ctx.used >= (cfg.contextWarnTokens ?? DEFAULT_CONTEXT_WARN_TOKENS));
 
-/** → { kind, text }  kind: waiting | quota | error | compact | context | working | done */
 // Acorta una frase quitando palabras del final hasta que quepa; nunca deja una preposición colgando.
-export function clipWords(text, max) {
+function clipWords(text, max) {
   if (!max || text.length <= max) return text;
   const w = text.split(' ');
   while (w.length > 1 && w.join(' ').length > max) w.pop();
   while (w.length > 1 && /^(de|en|con|del|a|la|el|los|las|y|por|para)$/i.test(w[w.length - 1])) w.pop();
   return w.join(' ');
 }
+/** → { kind, text }  kind: waiting | quota | loop | collision | error | compact | context | working | done */
 export function statusPhrase(s, cfg = {}, now = Date.now(), max = 0) {
   const r = phraseRaw(s, cfg, now); return max ? { ...r, text: clipWords(r.text, max) } : r;
 }
@@ -94,5 +89,6 @@ function phraseRaw(s, cfg, now) {
   if (ratio >= 0.95) return { kind: 'compact', text: 'Necesita compactación' };
   if (ctxWarnHit(s, cfg)) return { kind: 'context', text: (s.compact ? `Contexto al ${Math.round(ratio * 100)}% de compactar` : `Contexto en ${Math.round(s.ctx.used / 1000)}k tokens`) };
   if (s.state === 'working') return { kind: 'working', text: workPhrase(s, now) };
-  return { kind: 'done', text: `Terminó hace ${agoLong(s.lastActive, now)}` };
+  const t = ago(s.lastActive, now);
+  return { kind: 'done', text: t === 'ahora' ? 'Acaba de terminar' : `Terminó hace ${t}` };
 }

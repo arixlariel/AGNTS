@@ -1,21 +1,7 @@
-// Lienzo 2D de acuarela y tinta. Cada proyecto es una mancha; dentro, cada sesión es un ítem
-// que muta entre cuatro estilos (tinta → arrecife → jardín → sistema solar).
-// Misma API que life.js para que la interfaz y el menú de debug funcionen igual.
+// Lienzo 2D de acuarela y tinta. Cada proyecto es una mancha con su propio estilo (tinta, arrecife, jardín o sistema solar)
+// y dentro, cada sesión es un ítem.
 
-import {
-  FLORA_META,
-  drawFlowerHead,
-  drawBaseLeaf,
-  drawStem,
-  drawSunburstHead,
-  drawIrisHead,
-  drawAnemoneHead,
-  drawDahliaHead,
-  drawHibiscusHead,
-  drawDaffodilHead,
-  drawClematisHead,
-  drawOrchidHead,
-} from './flora.js';
+import { FLORA_META, FLOWER_POOL, drawSpeciesHead, drawBaseLeaf, drawStem } from './flora.js';
 import {
   paintReefStain,
   drawReefCurrent,
@@ -65,130 +51,21 @@ import {
   solarPlanetRadiusNorm,
   SOLAR_SUN_R,
   gardenStemHeightFactor,
-  extractSilhouetteContour,
   gardenHillY,
   GARDEN_BASE_Y,
   SIL_SIZE,
   SIL_ALPHA_THR,
 } from './item-layout.js';
-export const PHASES = ['Tinta', 'Arrecife', 'Jardín', 'Sistema solar'];
-export const TOOL_IDX = { claude: 0, codex: 1, antigravity: 2, local: 3 };
-const hash01 = (s) => (hashStr(s) % 1000) / 1000;
-const TAU = Math.PI * 2;
-const PAPER = '#e9e8e3';
-export const COLORS = { indigo: '#00b8ff', bermellon: '#ff0800', siena: '#2e3033', salvia: '#86b27a', ocre: '#ffc800', violeta: '#0000ff', garanza: '#ff0f99', plomo: '#f4f6fa' };
-export const COLOR_NAMES = { indigo: 'Celeste', bermellon: 'Bermellón', siena: 'Siena', salvia: 'Salvia', ocre: 'Ocre', violeta: 'Azul', garanza: 'Garanza', plomo: 'Plomo' };
-// Status-only pigments calibrated per style for contrast & legibility (never varied by harness/tool).
-const REEF_COLOR = { indigo: '#38ccff', bermellon: '#ff4236', siena: '#6c717a', salvia: '#74d68c', ocre: '#ffd43b', violeta: '#6478ff', garanza: '#ff4eb8', plomo: '#eef4ff' };
-const GARDEN_COLOR = { indigo: '#00b8ff', bermellon: '#ff0800', siena: '#2e3033', salvia: '#32c48c', ocre: '#f5be00', violeta: '#0000ff', garanza: '#ff0f99', plomo: '#eef2f7' };
-// Solar matches the exact hues configured in Tinta/Jardín/Arrecife (never varied by harness/tool).
-const SOLAR_COLOR = { indigo: '#00b8ff', bermellon: '#ff0800', siena: '#2e3033', salvia: '#63ab72', ocre: '#f5be00', violeta: '#0000ff', garanza: '#ff0f99', plomo: '#e6ecf3' };
-const PULSE = new Set(['bermellon', 'ocre', 'siena', 'violeta', 'garanza', 'plomo']);
-const STATUS_COLOR = { waiting: 'bermellon', error: 'siena', loop: 'siena', collision: 'siena', done: 'salvia', shipped: 'ocre', build: 'ocre', deploy: 'ocre', context: 'violeta', quota: 'garanza', debug: 'plomo', security: 'plomo', seo: 'plomo' };
-const CODE_RE = /^(edit|write|multiedit|bash|apply_patch|shell|run_command|write_to_file|replace|notebookedit|exec|npm|git|pytest|test|update_plan)/i;
-const RESEARCH_RE = /^(read|grep|glob|ls|websearch|webfetch|search|view|read_file|view_file|list|task|browser|fetch|find|cat|plan|todo|ask)/i;
-function codeFrac(s) {
-  const ev = (s.events || []).filter((x) => x.kind !== 'say').slice(-8); let a = 0, b = 0;
-  ev.forEach((x, i) => { const w = Math.pow(0.75, ev.length - 1 - i), t = String(x.text || ''); if (CODE_RE.test(t)) { a += w; b += w; } else if (RESEARCH_RE.test(t)) b += w; });
-  if (b) return a / b;
-  const t = String(s.activity || ''); return CODE_RE.test(t) ? 1 : RESEARCH_RE.test(t) ? 0 : 0.5;
-}
+import { TAU, clamp, lerp, sstep, hash01, hashStr, rngf, hexv, hexLum, rgba, mix, mkCanvas, wc } from './math-art.js';
+import { PAPER, COLORS, REEF_COLOR, GARDEN_COLOR, SOLAR_COLOR, PULSE, STATUS_COLOR, INK_STYLE } from './palette.js';
+
 const LEVEL = { agent: 0, thread: 1, api: 2, local: 3 };
 const SIZE = [150, 96, 58, 58];
 const LW = [1, 0.5, 0.28, 0.28];
 const CLUSTER_BG_OPACITY = 1.05;
 const ITEM_OPACITY = 1.15;
+const MORPH_SPEED = 0.18; // estilos por segundo al volver de un estilo fijado al propio de cada proyecto
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerp = (a, b, t) => a + (b - a) * t;
-const sstep = (t) => t * t * (3 - 2 * t);
-const hexv = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
-const hexLum = (h) => { const [r, g, b] = hexv(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
-const rgba = (h, a) => { const [r, g, b] = hexv(h); return `rgba(${r},${g},${b},${a})`; };
-const mix = (a, b, t) => { const A = hexv(a), B = hexv(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
-function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-function rngf(seed) {
-  let s = seed >>> 0;
-  const R = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  return { R, U: (a, b) => a + (b - a) * R(), G: () => { let u = 0, v = 0; while (!u) u = R(); while (!v) v = R(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); } };
-}
-
-/* ───────── técnicas de acuarela ───────── */
-function smoothClosedPath(x, pts) {
-  const n = pts.length;
-  x.beginPath();
-  x.moveTo((pts[n - 1][0] + pts[0][0]) * 0.5, (pts[n - 1][1] + pts[0][1]) * 0.5);
-  for (let i = 0; i < n; i++) {
-    const a = pts[i], b = pts[(i + 1) % n];
-    x.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5);
-  }
-  x.closePath();
-}
-function wcSmooth(x, r, cx, cy, rad, col, o = {}) {
-  const L0 = o.layers || 24, L = Math.max(4, Math.min(L0, 12)), al0 = o.alpha || 0.04, al = Math.min(0.55, 1 - Math.pow(1 - al0, L0 / L));
-  const ir = clamp(o.ir ?? 0.3, 0, 0.55), sx = o.sx || 1, sy = o.sy || 1, rot = o.rot || 0;
-  const amp = 0.05 + ir * 0.28, n = 32;
-  const harms = [
-    [2, r.U(0, TAU), amp * r.U(0.45, 0.85)],
-    [3, r.U(0, TAU), amp * r.U(0.4, 0.8)],
-    [5, r.U(0, TAU), amp * r.U(0.2, 0.45)],
-    [7, r.U(0, TAU), amp * r.U(0.08, 0.22)],
-  ];
-  x.save(); x.translate(cx, cy); x.rotate(rot); x.scale(sx, sy);
-  for (let l = 0; l < L; l++) {
-    const f = L > 1 ? l / (L - 1) : 0;
-    const sc = 1 + (0.5 - f) * 0.08 + r.G() * 0.025;
-    const ox = r.G() * rad * 0.028 * (0.4 + ir), oy = r.G() * rad * 0.028 * (0.4 + ir);
-    const pShift = l * 0.19, wAmp = amp * 0.38;
-    const p1 = r.U(0, TAU), p2 = r.U(0, TAU), p3 = r.U(0, TAU);
-    const pts = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU;
-      let m = 1;
-      for (const [k, ph, ha] of harms) m += Math.sin(a * k + ph + pShift * (k === 2 ? 0.5 : 1)) * ha;
-      m += (Math.sin(a * 3 + p1) * 0.45 + Math.sin(a * 5 + p2) * 0.32 + Math.sin(a * 7 + p3) * 0.14) * wAmp;
-      const rr = rad * sc * clamp(m, 0.58, 1.42);
-      pts.push([ox + Math.cos(a) * rr, oy + Math.sin(a) * rr]);
-    }
-    smoothClosedPath(x, pts);
-    x.fillStyle = rgba(col, al); x.fill();
-    if (l === L - 1 && o.edge) { x.strokeStyle = rgba(o.edgeCol || col, o.edge); x.lineWidth = o.edgeW || 2; x.lineJoin = 'round'; x.stroke(); }
-  }
-  x.restore();
-}
-function deformClamped(r, p, v, cap) {
-  const o = [];
-  for (let i = 0; i < p.length; i++) {
-    const a = p[i], b = p[(i + 1) % p.length];
-    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
-    const off = clamp(r.G(), -cap, cap) * v * l;
-    o.push(a, [(a[0] + b[0]) * 0.5 + (-dy / l) * off, (a[1] + b[1]) * 0.5 + (dx / l) * off]);
-  }
-  return o;
-}
-function wc(x, r, cx, cy, rad, col, o = {}) {
-  const L0 = o.layers || 24, L = Math.max(6, Math.min(L0, 12)), al0 = o.alpha || 0.04, al = Math.min(0.55, 1 - Math.pow(1 - al0, L0 / L));
-  const ir = Math.min(0.44, (o.ir ?? 0.25) * 1.25), sx = o.sx || 1, sy = o.sy || 1, rot = o.rot || 0;
-  const ph2 = r.U(0, TAU), ph3 = r.U(0, TAU), n = 14;
-  let base = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU;
-    const lobe = 1 + Math.sin(a * 2 + ph2) * 0.13 + Math.sin(a * 3 + ph3) * 0.09;
-    const rr = rad * lobe * (1 + clamp(r.G(), -1.35, 1.35) * 0.17);
-    base.push([Math.cos(a) * rr, Math.sin(a) * rr]);
-  }
-  for (let k = 0; k < 2; k++) base = deformClamped(r, base, ir * 0.58, 1.75);
-  x.save(); x.translate(cx, cy); x.rotate(rot); x.scale(sx, sy);
-  for (let l = 0; l < L; l++) {
-    const p = deformClamped(r, base, ir * 0.85, 1.75);
-    x.save(); x.translate(r.G() * rad * 0.032, r.G() * rad * 0.032); x.rotate(r.G() * 0.2);
-    smoothClosedPath(x, p);
-    x.fillStyle = rgba(col, al); x.fill();
-    if (l === L - 1 && o.edge) { x.strokeStyle = rgba(o.edgeCol || col, o.edge); x.lineWidth = o.edgeW || 2; x.lineJoin = 'round'; x.stroke(); }
-    x.restore();
-  }
-  x.restore();
-}
 function dome(x, r, cx, cy, rad, col, L = 22, al = 0.05, sy = 0.78) {
   for (let l = 0; l < L; l++) {
     x.beginPath(); const jr = () => 1 + r.G() * 0.035; const n = 26;
@@ -197,7 +74,6 @@ function dome(x, r, cx, cy, rad, col, L = 22, al = 0.05, sy = 0.78) {
     x.closePath(); x.fillStyle = rgba(col, al); x.fill();
   }
 }
-const INKC = { claude: '#ff4d6d', codex: '#17b6a0', antigravity: '#6a4cff', local: '#d89a14' };
 const inkNz = (a, b) => Math.sin(a * 0.006) * Math.cos(b * 0.007) + Math.sin((a + b) * 0.004) * 0.7 + Math.cos(a * 0.011 - b * 0.009) * 0.5;
 // gota de tinta en agua (misma técnica que el concepto): halo acuarela + miles de líneas finas de flujo en multiply
 function inkDrop(x, r, cx, cy, rad, col, n, lw = 1, maxR = rad * 2.24, opts = {}) {
@@ -246,13 +122,6 @@ function inkDrop(x, r, cx, cy, rad, col, n, lw = 1, maxR = rad * 2.24, opts = {}
   x.fillRect(cx - maxR, cy - maxR, maxR * 2, maxR * 2);
   x.restore();
 }
-function crSpline(p, t) { const n = p.length - 1, f = t * n, i = Math.min(n - 1, Math.floor(f)), u = f - i; const g = (k) => p[Math.max(0, Math.min(n, k))]; const a = g(i - 1), b = g(i), c = g(i + 1), d = g(i + 2); const q = (a, b, c, d) => 0.5 * ((2 * b) + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (-a + 3 * b - 3 * c + d) * u * u * u); return [q(a[0], b[0], c[0], d[0]), q(a[1], b[1], c[1], d[1])]; }
-function brushStroke(x, r, pts, w, col, al = 0.55) { // trazo de tinta con ancho variable
-  let len = 0, pp = crSpline(pts, 0); for (let i = 1; i <= 40; i++) { const q = crSpline(pts, i / 40); len += Math.hypot(q[0] - pp[0], q[1] - pp[1]); pp = q; }
-  const N = Math.max(30, Math.ceil(len / 1.6)); for (let i = 0; i <= N; i++) { const t = i / N, p = crSpline(pts, t), pr = Math.sin(Math.PI * Math.min(1, t * 1.1 + 0.05)) * 0.8 + 0.2, rr = w * pr * (1 + r.G() * 0.05); x.fillStyle = rgba(col, al * 0.18); x.beginPath(); x.arc(p[0] + r.G() * 0.4, p[1] + r.G() * 0.4, rr * 1.5, 0, TAU); x.fill(); x.fillStyle = rgba(col, al); x.beginPath(); x.arc(p[0], p[1], rr, 0, TAU); x.fill(); }
-}
-const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(2, Math.ceil(w)); c.height = Math.max(2, Math.ceil(h)); return c; };
-
 export function createScene(canvas, opts = {}) {
   let ctx = canvas.getContext('2d');
   let clipCv = null, clipCtx = null;
@@ -261,7 +130,6 @@ export function createScene(canvas, opts = {}) {
   let userMoved = false;
   const S = new Map();            // id -> ítem
   const C = new Map();            // clave de cluster -> cluster
-  const dbg2 = { timeScale: 1, speed: 0.18, g: null, wilt: null, bloom: null, act: null };
   let pinStyle = null; const dbgColor = new Map();
   let lastList = [], hover = null, selected = null, T = 0, angleT = 0;
   const labelsCb = opts.onLabels || (() => {});
@@ -295,15 +163,20 @@ export function createScene(canvas, opts = {}) {
   /* ───── clusters y manchas ───── */
   const STAIN_SCALE = 0.54;
   // Silueta común: la forma de la mancha de Tinta, binarizada y suavizada, recorta los demás estilos para que el cluster tenga siempre la misma forma
-  const stainKeyFor = (c, ph) => ph + ':' + Math.round((c.Rt || c.R) / 36) + ':' + c.mixSig;
+  const stainKeyFor = (c, ph) => ph + ':' + Math.round((c.Rt || c.R) / 36) + ':' + c.lobes;
+  // Uno o dos lóbulos según con cuántas herramientas nació el proyecto. Se guarda: la mancha no cambia de forma porque entre o salga una
+  function lobesFor(key, list) {
+    const side = hashStr(key) % 2 ? 'claude' : 'codex';
+    const kinds = new Set(list.map((s) => s.tool).filter((t) => t && t !== 'local').map((t) => (t === 'claude' || t === 'codex' ? t : side)));
+    return Math.max(1, kinds.size);
+  }
   function silhouette(c) {
-    // Normalized silhouette in [-1.5, +1.5] is scale-invariant, so it only depends on c.key and c.mixSig.
-    const key = c.mixSig; if (c.sil && c.silKey === key) return c.sil;
+    // En coordenadas normalizadas [-1.5, 1.5] no depende del tamaño del cluster
+    const key = c.lobes; if (c.sil && c.silKey === key) return c.sil;
     const R = c.Rt || c.R || 480, size = R * 3.0, N = 192, m = mkCanvas(N, N), g = m.getContext('2d', { willReadFrequently: true });
     const r = rngf(hashStr(c.key) + 17);
-    const cols = [...new Set((c.tools.length ? c.tools : ['codex']).map((t) => (t === 'claude' || t === 'codex' ? t : (hashStr(c.key) % 2 ? 'claude' : 'codex'))))];
     g.save(); g.scale(N / size, N / size); g.translate(size / 2, size / 2);
-    cols.forEach((t, i) => { const a = (i / cols.length) * TAU + 0.6; wc(g, r, Math.cos(a) * R * 0.22, Math.sin(a) * R * 0.2, R * 0.94, '#000000', { layers: 20, alpha: 0.055, ir: 0.26 }); });
+    for (let i = 0; i < c.lobes; i++) { const a = (i / c.lobes) * TAU + 0.6; wc(g, r, Math.cos(a) * R * 0.22, Math.sin(a) * R * 0.2, R * 0.94, '#000000', { layers: 20, alpha: 0.055, ir: 0.26 }); }
     g.restore();
     const im = g.getImageData(0, 0, N, N), d = im.data, alpha = new Uint8Array(N * N);
     for (let i = 0; i < N * N; i++) {
@@ -314,7 +187,7 @@ export function createScene(canvas, opts = {}) {
     }
     g.putImageData(im, 0, 0);
     c.silKey = key; c.silAlpha = alpha; c.silN = N;
-    c.edt = null; c.edtKey = ''; c.profile = null; c.profileKey = ''; c.silPathUnit = null; c.silPathKey = '';
+    c.edt = null; c.edtKey = ''; c.profile = null; c.profileKey = '';
     return (c.sil = m);
   }
   function clusterProfile(c) {
@@ -323,22 +196,6 @@ export function createScene(canvas, opts = {}) {
     c.profile = buildSilhouetteProfile(c.silAlpha, c.silN, SIL_SIZE, 44);
     c.profileKey = c.silKey;
     return c.profile;
-  }
-  function clusterClipPath(c) {
-    silhouette(c);
-    if (c.silPathUnit && c.silPathKey === c.silKey) return c.silPathUnit;
-    const pts = extractSilhouetteContour(c.silAlpha, c.silN, SIL_SIZE, 88, 96);
-    const p = new Path2D();
-    const n = pts.length;
-    p.moveTo((pts[n - 1][0] + pts[0][0]) * 0.5, (pts[n - 1][1] + pts[0][1]) * 0.5);
-    for (let i = 0; i < n; i++) {
-      const a = pts[i], b = pts[(i + 1) % n];
-      p.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5);
-    }
-    p.closePath();
-    c.silPathUnit = p;
-    c.silPathKey = c.silKey;
-    return p;
   }
   function clusterEDT(c) {
     silhouette(c);
@@ -435,10 +292,9 @@ export function createScene(canvas, opts = {}) {
       lutS[i] += a * Math.sin(ph);
     }
   }
-  function rgb3(c) { const n = parseInt(String(c).slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
   // Pinta la superficie calculada: brillo en la ladera que mira a la luz, sombra en la otra y el pigmento en las crestas
   function paintWater(cx, cy, R, sy, col, dark, strength) {
-    const g = waterGrid(R * cam.z * DPR > 110 ? 240 : 96), px = g.img.data, [cr, cg, cb] = rgb3(col);
+    const g = waterGrid(R * cam.z * DPR > 110 ? 240 : 96), px = g.img.data, [cr, cg, cb] = hexv(col);
     const kr = cr * 0.4 + 6, kg = cg * 0.4 + 12, kb = cb * 0.4 + 20;
     const wL = (dark ? 0.5 : 0.8) * strength, wS = (dark ? 0.42 : 0.3) * strength, wC = (dark ? 0.34 : 0.3) * strength;
     for (let n = 0, o = 0; n < g.dist.length; n++, o += 4) {
@@ -542,7 +398,6 @@ export function createScene(canvas, opts = {}) {
   const ITEM_PREFIX = 'item5:';
   const RT_PREFIX = 'rt5:';
   const SPECIES_PREFIX = 'species6:';
-  const FLOWER_POOL = ['cosmos', 'sunburst', 'iris', 'anemone', 'dahlia', 'hibiscus', 'daffodil', 'clematis', 'orchid'];
   const speciesFromSaved = (saved, id) => {
     const sq = !isTempItem(id) && saved[SPECIES_PREFIX + id];
     if (!Array.isArray(sq) || !Number.isInteger(sq[0])) return null;
@@ -598,6 +453,7 @@ export function createScene(canvas, opts = {}) {
           changed = true;
         }
       }
+      if (rq && rq[1] > 0 && c.lobes !== rq[1]) { c.lobes = rq[1]; c.laySig = ''; changed = true; }
     }
     for (const e of S.values()) {
       if (isTempItem(e.id)) continue;
@@ -638,7 +494,7 @@ export function createScene(canvas, opts = {}) {
             c.styleSeq = Number.isFinite(sq[1]) && sq[1] >= 0 ? Math.floor(sq[1]) : c.styleSeq;
             if (pinStyle == null) {
               c.w = [0, 1, 2, 3].map((j) => (j === c.style ? 1 : 0));
-              for (const e of c.items) { e.tp = c.style; e.p = c.style; e.hold = 0; }
+              for (const e of c.items) { e.tp = c.style; e.p = c.style; }
             }
           }
         }
@@ -679,7 +535,7 @@ export function createScene(canvas, opts = {}) {
       const x = Number.isFinite(c.tx) ? c.tx : c.x;
       const y = Number.isFinite(c.ty) ? c.ty : c.y;
       o[POS_PREFIX + c.key] = [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
-      if (c.layRt) o[RT_PREFIX + c.key] = [Math.round(c.layRt), 0];
+      if (c.layRt) o[RT_PREFIX + c.key] = [Math.round(c.layRt), c.lobes];
       if (Number.isInteger(c.style)) o[STYLE_PREFIX + c.key] = [c.style, Number.isFinite(c.styleSeq) ? c.styleSeq : c.style];
     }
     for (const e of S.values()) {
@@ -731,7 +587,7 @@ export function createScene(canvas, opts = {}) {
   // Organic Garden meadow layout constrained strictly below the hill crest and inside the silhouette EDT.
   function layoutGarden(c, tops, edt) {
     const gItems = tops.map((e) => {
-      const meta = FLORA_META[e.forceSpecies || e.species || 'cosmos'] || FLORA_META.cosmos;
+      const meta = FLORA_META[e.species] || FLORA_META.cosmos;
       return { id: e.id, u: e.u, g: e.g ?? 0.55, heightMul: meta.heightMul, ltX: e.lt ? e.lt[0] : 0 };
     });
     const res = solveGardenItems({ edt, items: gItems, key: c.key, Rt: c.Rt, scale: SCALE[2] });
@@ -755,7 +611,7 @@ export function createScene(canvas, opts = {}) {
   // Organic scatter constrained to the exact silhouette EDT for Ink, Reef, Garden, and Solar footprints.
   function layoutCluster(c) {
     const tops = c.items.slice().sort((a, b) => (a.id < b.id ? -1 : 1));
-    const sig = c.mixSig + '|' + tops.map((e) => e.id + ':' + e.u + ':' + (e.species || '') + ':' + (e.link || '')).join(',');
+    const sig = c.lobes + '|' + tops.map((e) => e.id + ':' + e.u + ':' + (e.species || '') + ':' + (e.link || '')).join(',');
     if (c.laySig === sig) { if (c.layRt) c.Rt = c.layRt; return; }
     c.laySig = sig;
     const n = tops.length; if (!n) return;
@@ -816,7 +672,7 @@ export function createScene(canvas, opts = {}) {
     }
   }
   function setSessions(list) {
-    lastList = list; const nowMs = Date.now(), seen = new Set();
+    lastList = list; const nowMs = Date.now(), seen = new Set(), saved = savedPosMap();
     // clusters
     for (const c of C.values()) { c.items = []; }
     const groups = new Map();
@@ -826,16 +682,16 @@ export function createScene(canvas, opts = {}) {
     }
     for (const [key, arr] of groups) {
       let c = C.get(key);
-      if (!c) { c = { key, x: 0, y: 0, tx: 0, ty: 0, R: 120, placed: false, anchored: false, stain: [], stainKey: [], w: pinStyle != null ? [0, 1, 2, 3].map((j) => (j === pinStyle ? 1 : 0)) : [0.25, 0.25, 0.25, 0.25], items: [], tools: [], mixSig: '', firstSeen: Infinity }; C.set(key, c); }
+      if (!c) { c = { key, x: 0, y: 0, tx: 0, ty: 0, R: 120, placed: false, anchored: false, stain: [], stainKey: [], w: pinStyle != null ? [0, 1, 2, 3].map((j) => (j === pinStyle ? 1 : 0)) : [0.25, 0.25, 0.25, 0.25], items: [], lobes: 0, firstSeen: Infinity }; C.set(key, c); }
       c.name = arr[0].cwd ? (arr[0].project || arr[0].cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop()) : 'Conversación suelta';
-      c.solo = !arr[0].cwd; c.live = true;
+      c.solo = !arr[0].cwd;
       for (const s of arr) { const ts = s.firstActive || s.lastActive || 0; if (ts && ts < c.firstSeen) c.firstSeen = ts; }
       if (!Number.isFinite(c.firstSeen)) c.firstSeen = nowMs;
       c.Rt = c.layRt || (c.solo ? 440 : 480);
       if (!c.R || !c.placed) c.R = c.Rt;
-      const tl = [...new Set(arr.map((s) => (s.tool === 'local' ? null : s.tool)).filter(Boolean))]; c.tools = tl.slice(0, 3); c.mixSig = c.tools.join('');
+      if (!c.lobes) { c.lobes = saved[RT_PREFIX + key]?.[1] || lobesFor(key, arr); layoutDirty = true; }
     }
-    if (assignClusterStyles(C.values(), savedPosMap(), isTempKey)) layoutDirty = true;
+    if (assignClusterStyles(C.values(), saved, isTempKey)) layoutDirty = true;
     for (const [key, arr] of groups) {
       const c = C.get(key);
       if (pinStyle != null) c.w = [0, 1, 2, 3].map((j) => (j === pinStyle ? 1 : 0));
@@ -845,7 +701,7 @@ export function createScene(canvas, opts = {}) {
     for (const e of S.values()) e.link = e.s && e.s.parentId && S.has(e.s.parentId) && e.s.parentId !== e.id ? e.s.parentId : null;
     for (const [k, c] of [...C]) if (!groups.has(k)) C.delete(k);
     for (const [id] of [...S]) if (!seen.has(id)) S.delete(id);
-    assignItemSpecies(savedPosMap());
+    assignItemSpecies(saved);
     for (const c of C.values()) layoutCluster(c);
     relayoutClusters();
   }
@@ -853,9 +709,9 @@ export function createScene(canvas, opts = {}) {
     seen.add(s.id);
     let e = S.get(s.id); const evT = s.events?.length ? s.events[s.events.length - 1].t : s.lastActive;
     const basePhase = Number.isInteger(c.style) ? c.style : 0;
-    if (!e) { const h = hashStr(s.id); e = { id: s.id, p: pinStyle != null ? pinStyle : basePhase, hold: 0, act: 0, burst: 9, drop: 9, reefT: 0, pulT: 0, reefSpd: 0.78 + ((h * 31) % 100) / 100 * 0.46, pulSpd: 0.82 + ((h * 57) % 100) / 100 * 0.38, lastEv: evT, hid: (h % 1000) / 1000, vis: 0, x: undefined, y: undefined, g: 0.3, wilt: 0, bloom: 0.2 }; S.set(s.id, e); if (pinStyle != null) { e.force = pinStyle; e.vis = 1; } }
+    if (!e) { const h = hashStr(s.id); e = { id: s.id, p: pinStyle != null ? pinStyle : basePhase, act: 0, burst: 9, drop: 9, reefT: 0, pulT: 0, reefSpd: 0.78 + ((h * 31) % 100) / 100 * 0.46, pulSpd: 0.82 + ((h * 57) % 100) / 100 * 0.38, lastEv: evT, hid: (h % 1000) / 1000, vis: 0, x: undefined, y: undefined, g: 0.3, bloom: 0.2 }; S.set(s.id, e); if (pinStyle != null) { e.force = pinStyle; e.vis = 1; } }
     else if (evT > e.lastEv + 50) { e.burst = 0; e.lastEv = evT; }
-    e.s = s; e.cluster = c; c.items.push(e); e.state = s.state; e.tool = s.tool; e.level = LEVEL[s.kind] ?? 0; e.u = SIZE[e.level];
+    e.s = s; e.cluster = c; c.items.push(e); e.state = s.state; e.level = LEVEL[s.kind] ?? 0; e.u = SIZE[e.level];
     e.tp = basePhase;
     // el color dura lo que dura su causa: al resolverse vuelve a verde
     const nm = dbgColor.get(s.id) || STATUS_COLOR[s.status] || (s.state === 'working' ? 'indigo' : 'salvia');
@@ -863,9 +719,8 @@ export function createScene(canvas, opts = {}) {
     if (!e.cn) { e.cn = e.cprev = nm; e.ct = 1; }
     else if (nm !== e.cn) { e.cprev = e.cn; e.cn = nm; e.ct = 0; e.drop = 0; if (PULSE.has(nm)) spawnWave(c, COLORS[nm], Number.isFinite(e.x) ? e : null); }
     e.slot = i; e.n = n;
-    e.g = dbg2.g ?? clamp(0.3 + (s.steps || 0) / 260, 0.3, 1);
-    e.wilt = dbg2.wilt ?? 0;
-    e.bloom = dbg2.bloom ?? clamp(0.15 + (s.events?.length || 0) / 14 * 0.85, 0.15, 1);
+    e.g = clamp(0.3 + (s.steps || 0) / 260, 0.3, 1);
+    e.bloom = clamp(0.15 + (s.events?.length || 0) / 14 * 0.85, 0.15, 1);
     e.ring = hashStr(s.id) % 3 === 0;
   }
 
@@ -874,8 +729,7 @@ export function createScene(canvas, opts = {}) {
     const c = e.cluster, R = c.R, n = Math.max(1, e.n), a = e.slot * 2.39996 + e.hid;
     const rr = Math.sqrt((e.slot + 0.5) / n);
     const lf = e.lf || [Math.cos(a) * 0.5 * rr, Math.sin(a) * 0.5 * rr];
-    if (ph === 0) { const lt = e.lt || lf; return [lt[0] * R, lt[1] * R]; }
-    if (ph === 1) { const lt = e.lt || lf; return [lt[0] * R, lt[1] * R]; }
+    if (ph < 2) { const lt = e.lt || lf; return [lt[0] * R, lt[1] * R]; }
     if (ph === 2) { const lg = e.lg || [((e.slot + 0.5) / n - 0.5) * 1.2, 0]; return [lg[0] * R, R * GARDEN_BASE_Y + lg[1] * R]; }
     const sol = c.solarLayout, orb = sol?.orbits?.get(e.id);
     if (orb) {
@@ -900,12 +754,11 @@ export function createScene(canvas, opts = {}) {
   function step(dt) {
     angleT += dt;
     for (const e of S.values()) {
-      if (e.hold > 0) e.hold -= dt;
-      const tp = e.force != null ? e.force : e.hold > 0 ? 0 : e.tp;
-      const dp = tp - e.p, mv = dbg2.speed * dt; e.p += Math.abs(dp) < mv ? dp : Math.sign(dp) * mv;
+      const tp = e.force != null ? e.force : e.tp;
+      const dp = tp - e.p, mv = MORPH_SPEED * dt; e.p += Math.abs(dp) < mv ? dp : Math.sign(dp) * mv;
       const goal = e.state === 'working' ? 1 : 0.25;
       if (e.ct < 1) e.ct = Math.min(1, e.ct + dt / 2.2);
-      e.act = lerp(e.act, dbg2.act ?? goal, 1 - Math.exp(-dt * 1.2)); e.vis = lerp(e.vis, 1, 1 - Math.exp(-dt * 1.1)); e.burst += dt; e.drop += dt;
+      e.act = lerp(e.act, goal, 1 - Math.exp(-dt * 1.2)); e.vis = lerp(e.vis, 1, 1 - Math.exp(-dt * 1.1)); e.burst += dt; e.drop += dt;
       e.reefT = (e.reefT || 0) + dt * (0.9 + e.act * 1.4) * (e.reefSpd || 1);
       e.pulT = (e.pulT || 0) + dt * (1.2 + e.act * 1.6) * (e.pulSpd || 1);
     }
@@ -941,17 +794,6 @@ export function createScene(canvas, opts = {}) {
   const reefCol = (e) => REEF_COLOR[e._cn] || col(e);
   const gardenCol = (e) => GARDEN_COLOR[e._cn] || col(e);
   const solarCol = (e) => SOLAR_COLOR[e._cn] || col(e);
-  // Airy single-hue ink parameters faithful to tinta-en-agua.png, with 5% iterative nudges.
-  const INK_STYLE = {
-    siena:     { col: '#2e3033', innerCol: '#222426', lineCol: '#141517', washMul: 0.9, innerMul: 0.88, lineMul: 0.9, lwMul: 0.95, dotMul: 0.88 },
-    indigo:    { col: '#00b8ff', innerCol: '#00a1f0', lineCol: '#0082d1', washMul: 1.26, innerMul: 1.26, lineMul: 1.37, lwMul: 1.0, dotMul: 1.05 },
-    bermellon: { col: '#ff0800', innerCol: '#e00000', lineCol: '#bd0000', washMul: 1.0, innerMul: 1.0, lineMul: 1.02, lwMul: 0.98, dotMul: 1.0 },
-    salvia:    { col: '#63ab72', innerCol: '#529a62', lineCol: '#3f834f', washMul: 1.2, innerMul: 1.18, lineMul: 1.26, lwMul: 0.98, dotMul: 1.0 },
-    ocre:      { col: '#f2ba12', innerCol: '#e6a806', lineCol: '#d18e00', washMul: 1.34, innerMul: 1.3, lineMul: 1.48, lwMul: 1.02, dotMul: 1.1 },
-    violeta:   { col: '#0000ff', innerCol: '#0000d9', lineCol: '#0000a8', washMul: 0.96, innerMul: 0.96, lineMul: 1.0, lwMul: 0.96, dotMul: 0.94 },
-    garanza:   { col: '#ff0f99', innerCol: '#f20089', lineCol: '#d40074', washMul: 0.94, innerMul: 0.92, lineMul: 0.94, lwMul: 0.96, dotMul: 0.92 },
-    plomo:     { col: '#e6ecf3', innerCol: '#c6d0dc', lineCol: '#68768a', blend: 'source-over', washMul: 1.75, innerMul: 1.25, lineMul: 1.75, lwMul: 1.06, dotMul: 1.2 },
-  };
   function spriteHit(sp, thr = 72) {
     if (!sp || sp === PH) return null;
     if (sp._hb !== undefined) return sp._hb;
@@ -1011,7 +853,7 @@ export function createScene(canvas, opts = {}) {
   }
   // Caja geométrica aproximada de cada mata sin parchear ctx.drawImage.
   function updateGardenBounds(e, hw, top) {
-    const sig = [e.level || 0, Math.round((e.g || 0) * 4), Math.round((e.wilt || 0) * 4), Math.round(e.u || 0)].join(':');
+    const sig = [e.level || 0, Math.round((e.g || 0) * 4), Math.round(e.u || 0)].join(':');
     const tol = e.u * 0.25;
     if (e.gsig !== sig || !e.gb) {
       e.gsig = sig; e.fTop = top; e.fHw = hw;
@@ -1053,7 +895,7 @@ export function createScene(canvas, opts = {}) {
     const spread = (cand, n, ok, minSep = 0) => { const out = []; if (!cand.length) return out; for (let k = 0; k < n; k++) { let best = null, bd = -1; for (let t = 0; t < 10; t++) { const q = cand[Math.floor(rnd() * cand.length)], px = q[0] + (rnd() - 0.5) * cell, py = q[1] + (rnd() - 0.5) * cell; if (!ok(px, py)) continue; let m = 1e9; for (const o of out) m = Math.min(m, Math.hypot(o[0] - px, o[1] - py)); if (m < minSep) continue; if (m > bd) { bd = m; best = [px, py]; } } if (best) out.push(best); } return out; };
     const areaS = candS.length * cell * cell, spS = Rm * 0.21, nS = Math.max(0, Math.min(22, Math.round(areaS / (spS * spS * 1.4))));
     const seeds = spread(candS, nS, (px, py) => room(px, py) >= mS && skyOk(px, py), rr * 5.0);
-    return (c.sky = { key, seeds, candS, spS });
+    return (c.sky = { key, seeds });
   }
   // grano de película cacheado (128×128) para no generar ruido por píxel en cada sprite
   let filmPat = null;
@@ -1154,14 +996,14 @@ export function createScene(canvas, opts = {}) {
     ctx.restore();
   }
   function formGarden(e, x, y, u, a, t) {
-    const species = e.forceSpecies || e.species || 'cosmos';
+    const species = e.species || 'cosmos';
     const meta = FLORA_META[species] || FLORA_META.cosmos;
-    const g = e.g, wilt = e.wilt, level = Math.min(3, e.level || 0), nst = meta.stemCounts[level];
+    const g = e.g, level = Math.min(3, e.level || 0), nst = meta.stemCounts[level];
     const yRel = e.lg ? (GARDEN_BASE_Y + e.lg[1]) - gardenHillY(e.lg[0]) : 0.4;
     const depth = clamp(0.32 + yRel * 1.12, 0.32, 1.0);
     const depthScale = lerp(0.88, 1.05, depth);
-    const open = (0.38 + 0.62 * e.bloom) * (1 - 0.45 * wilt) * depthScale;
-    const c1 = gardenCol(e), dryOn = wilt > 0.04, isPlomo = hexLum(c1) > 0.78;
+    const open = (0.38 + 0.62 * e.bloom) * depthScale;
+    const c1 = gardenCol(e), isPlomo = hexLum(c1) > 0.78;
     const idHash = hashStr(e.id);
     ctx.save();
     const rootW = u * (1.2 + nst * 0.42);
@@ -1177,25 +1019,23 @@ export function createScene(canvas, opts = {}) {
     for (let k = 0; k < nst; k++) {
       const hk = rngf(idHash + 40 + k), off = (k - (nst - 1) / 2) * u * gapMul + hk.G() * u * 0.1;
       const H = u * gardenStemHeightFactor(g, meta.heightMul) * (0.76 + 0.40 * hk.U(0, 1)) * depthScale;
-      const sway = Math.sin(t * 0.7 + e.hid * 6 + k * 1.3) * u * 0.12 + wilt * u * 0.5, bx = x + off, by = y;
+      const sway = Math.sin(t * 0.7 + e.hid * 6 + k * 1.3) * u * 0.12, bx = x + off, by = y;
       const spread = off * 0.30;
       st.push({ k, hk, bx, by, tx: bx + sway + spread, ty: by - H, cx: bx + sway * 0.22 + spread * 0.24, cy: by - H * 0.55, H });
     }
     const uB = Math.round(u / 12);
     for (const s of st) {
       const lv = (idHash + s.k) % 4;
-      const lf = spr(`bl2:${uB}:${lv}:g`, u * 4.4, u * 1.6, (gg) => drawBaseLeaf(gg, rngf(700 + lv * 37), u, 0));
-      const lb = dryOn ? spr(`bl2:${uB}:${lv}:b`, u * 4.4, u * 1.6, (gg) => drawBaseLeaf(gg, rngf(700 + lv * 37), u, 1)) : null;
+      const lf = spr(`bl2:${uB}:${lv}`, u * 4.4, u * 1.6, (gg) => drawBaseLeaf(gg, rngf(700 + lv * 37), u));
       if (lf !== PH) for (let q = 0; q < 2; q++) {
         const side = (q + s.k) % 2 ? 1 : -1;
-        const ang = -Math.PI / 2 + side * (0.42 + q * 0.30 + (s.hk.R() * 0.2) + wilt * 0.35);
+        const ang = -Math.PI / 2 + side * (0.42 + q * 0.30 + (s.hk.R() * 0.2));
         const sc = 0.92 + 0.3 * g;
         ctx.save(); ctx.translate(s.bx, s.by); ctx.rotate(ang); ctx.scale(sc, sc);
-        ctx.globalAlpha = a * (1 - wilt); ctx.drawImage(lf, -lf.w / 2, -lf.h / 2, lf.w, lf.h);
-        if (lb && lb !== PH) { ctx.globalAlpha = a * wilt; ctx.drawImage(lb, -lb.w / 2, -lb.h / 2, lb.w, lb.h); }
+        ctx.globalAlpha = a; ctx.drawImage(lf, -lf.w / 2, -lf.h / 2, lf.w, lf.h);
         ctx.restore();
       }
-      ctx.globalAlpha = a; drawStem(ctx, s.bx, s.by, s.cx, s.cy, s.tx, s.ty, Math.max(1.5, u * 0.062), wilt);
+      ctx.globalAlpha = a; drawStem(ctx, s.bx, s.by, s.cx, s.cy, s.tx, s.ty, Math.max(1.5, u * 0.062));
       if (lf !== PH) {
         const nPairs = s.H > u * 4.8 ? 3 : s.H > u * 2.9 ? 2 : 1;
         for (let p = 0; p < nPairs; p++) {
@@ -1205,9 +1045,8 @@ export function createScene(canvas, opts = {}) {
           const rl = rngf(idHash + 95 + s.k * 11 + p);
           const sc = (0.58 - p * 0.12) * (0.9 + 0.2 * g);
           for (const sd of [-1, 1]) {
-            ctx.save(); ctx.translate(lx, ly); ctx.rotate(-Math.PI / 2 + sd * rl.U(0.68, 1.08) + wilt * 0.3); ctx.scale(sc, sc);
-            ctx.globalAlpha = a * (1 - wilt); ctx.drawImage(lf, -lf.w / 2, -lf.h / 2, lf.w, lf.h);
-            if (lb && lb !== PH) { ctx.globalAlpha = a * wilt; ctx.drawImage(lb, -lb.w / 2, -lb.h / 2, lb.w, lb.h); }
+            ctx.save(); ctx.translate(lx, ly); ctx.rotate(-Math.PI / 2 + sd * rl.U(0.68, 1.08)); ctx.scale(sc, sc);
+            ctx.globalAlpha = a; ctx.drawImage(lf, -lf.w / 2, -lf.h / 2, lf.w, lf.h);
             ctx.restore();
           }
         }
@@ -1220,25 +1059,16 @@ export function createScene(canvas, opts = {}) {
       const sw = u * 4.4;
       const fv = (idHash + s.k) % 3;
       const solidBit = species === 'cosmos' ? (s.k % 2) : 0;
-      const mk = (dry) => spr(`flov8:${species}:${dry ? 'B' : 'G'}:${e._cn}:${uB}:${fv}:${solidBit}`, sw, sw, (gg) => {
+      const fl = spr(`flov8:${species}:${e._cn}:${uB}:${fv}:${solidBit}`, sw, sw, (gg) => {
         const rr = rngf(900 + fv * 89 + solidBit * 17);
-        if (isPlomo && !dry) wc(gg, rr, 0, 0, u * 1.22, '#8b9db4', { layers: 5, alpha: 0.055, ir: 0.26 });
-        if (species === 'sunburst') drawSunburstHead(gg, rr, u, { dry, tint: c1, R: u * 1.62 });
-        else if (species === 'iris') drawIrisHead(gg, rr, u, { dry, tint: c1, R: u * 1.48 });
-        else if (species === 'anemone') drawAnemoneHead(gg, rr, u, { dry, tint: c1, R: u * 1.48 });
-        else if (species === 'dahlia') drawDahliaHead(gg, rr, u, { dry, tint: c1, R: u * 1.56 });
-        else if (species === 'hibiscus') drawHibiscusHead(gg, rr, u, { dry, tint: c1, R: u * 1.62 });
-        else if (species === 'daffodil') drawDaffodilHead(gg, rr, u, { dry, tint: c1, R: u * 1.54 });
-        else if (species === 'clematis') drawClematisHead(gg, rr, u, { dry, tint: c1, R: u * 1.6 });
-        else if (species === 'orchid') drawOrchidHead(gg, rr, u, { dry, tint: c1, R: u * 1.52 });
-        else drawFlowerHead(gg, rr, u, { dry, tint: c1, solid: solidBit === 0 });
+        if (isPlomo) wc(gg, rr, 0, 0, u * 1.22, '#8b9db4', { layers: 5, alpha: 0.055, ir: 0.26 });
+        drawSpeciesHead(gg, rr, u, species, { tint: c1, solid: solidBit === 0 });
       });
-      const fl = mk(0), fb = dryOn ? mk(1) : null; if (fl === PH) continue;
+      if (fl === PH) continue;
       const tilt = ((s.tx - s.bx) / Math.max(1, s.H)) * 0.28;
-      ctx.save(); ctx.translate(s.tx, s.ty); ctx.rotate(wilt * 0.7 + tilt + Math.sin(t * 0.8 + e.hid + s.k) * 0.05);
+      ctx.save(); ctx.translate(s.tx, s.ty); ctx.rotate(tilt + Math.sin(t * 0.8 + e.hid + s.k) * 0.05);
       ctx.scale(1, 0.86);
-      ctx.globalAlpha = a * (1 - wilt); ctx.drawImage(fl, -fl.w * fo / 2, -fl.h * fo / 2, fl.w * fo, fl.h * fo);
-      if (fb && fb !== PH) { ctx.globalAlpha = a * wilt; ctx.drawImage(fb, -fb.w * fo / 2, -fb.h * fo / 2, fb.w * fo, fb.h * fo); }
+      ctx.globalAlpha = a; ctx.drawImage(fl, -fl.w * fo / 2, -fl.h * fo / 2, fl.w * fo, fl.h * fo);
       top = Math.max(top, s.by - s.ty + sw * 0.5 * fo * 0.86);
       hw = Math.max(hw, Math.abs(s.tx - x) + sw * 0.5 * fo);
       const fh = spriteHit(fl, 60);
@@ -1594,9 +1424,9 @@ export function createScene(canvas, opts = {}) {
       if (sx < -80 || sx > W + 80 || sy < -80 || sy > H + 80) continue;
       const near = (cam.z > 0.95 && e.state === 'working') || cam.z > 1.5 || e.id === selected || e.id === hover;
       if (!near) continue;
-      out.push({ id: e.id, x: sx, y: sy, w: 1, R: hr * cam.z, e });
+      out.push({ id: e.id, x: sx, y: sy, R: hr * cam.z, e });
     }
-    labelsCb(out, { phases: PHASES, hover, selected, pxPerUnit: 1 });
+    labelsCb(out, { hover, selected });
   }
 
   /* ───── cámara y puntero ───── */
@@ -1726,10 +1556,10 @@ export function createScene(canvas, opts = {}) {
   canvas.addEventListener('dblclick', (e) => { const r = canvas.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top; if (!pick(mx, my) && pickLabel(mx, my)) return; const nz = e.shiftKey ? cam.tz / 1.9 : cam.tz * 1.9; zoomAt(mx, my, clamp(nz, ABS_MIN_ZOOM, MAX_ZOOM)); wake(); });
   window.addEventListener('resize', () => { resize(); wake(); });
 
-  let last = performance.now(), lastDrawMs = 0, lastActiveMs = last, running = true, rafId = 0;
+  let last = performance.now(), lastDrawMs = 0, lastActiveMs = last, rafId = 0;
   function wake() {
     lastActiveMs = performance.now();
-    if (running && !document.hidden && !rafId) {
+    if (!document.hidden && !rafId) {
       last = lastActiveMs;
       lastDrawMs = 0;
       scheduleNext();
@@ -1750,22 +1580,22 @@ export function createScene(canvas, opts = {}) {
     return false;
   }
   function scheduleNext() {
-    if (!running || document.hidden) { rafId = 0; return; }
+    if (document.hidden) { rafId = 0; return; }
     rafId = requestAnimationFrame(frame);
   }
   const MAX_FPS_INTERVAL = 1000 / 120;
   const IDLE_SLEEP_MS = 1200;
   function frame(ms) {
     rafId = 0;
-    if (!running || document.hidden) return;
+    if (document.hidden) return;
     const busy = isSceneBusy();
     const active = busy || hasWorkingSession();
     if (busy) lastActiveMs = ms;
     const minInterval = busy ? MAX_FPS_INTERVAL : 44; // hasta 120 fps en actividad, ~22 fps con agentes trabajando, 0 fps en reposo
     if (lastDrawMs && ms - lastDrawMs < minInterval - 0.5) { scheduleNext(); return; }
     const rdt = Math.min(0.06, Math.max(0.004, (ms - last) / 1000)); last = ms; lastDrawMs = ms;
-    const dt = rdt * dbg2.timeScale; T += dt;
-    step(dt);
+    T += rdt;
+    step(rdt);
     if (keys.size) { const sp = 760 * rdt; const dx = (keys.has('a') || keys.has('arrowleft') ? 1 : 0) - (keys.has('d') || keys.has('arrowright') ? 1 : 0), dy = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0); panBy(dx * sp, dy * sp); }
     if ((vx || vy) && !drag?.moved) { panBy(vx * rdt, vy * rdt); const dc = Math.exp(-rdt * 4.2); vx *= dc; vy *= dc; if (Math.hypot(vx, vy) < 8) vx = vy = 0; }
     if (followSelected && !drag?.moved && !keys.size) {
@@ -1812,28 +1642,14 @@ export function createScene(canvas, opts = {}) {
       centerOn(hx, hy);
       wake();
     },
-    focusHub(k) { const tool = ['claude', 'codex', 'antigravity'][k]; userMoved = true; userInteracted = true; followSelected = false; fit(false, (c) => c.items.some((e) => e.tool === tool)); wake(); },
     reset() { userMoved = false; userInteracted = true; followSelected = false; fit(false); wake(); },
-    debug: dbg2,
-    setForce(id, p) { for (const e of S.values()) if (id == null || e.id === id) { e.force = p; if (p != null) e.hold = 0; } wake(); },
-    setStyle(i) { pinStyle = i; for (const e of S.values()) { e.force = i; if (i != null) { e.p = i; e.hold = 0; e.vis = 1; } } for (const c of C.values()) if (i != null) c.w = [0, 1, 2, 3].map((j) => (j === i ? 1 : 0)); wake(); },
-    relayout() { setSessions(lastList); wake(); },
-    burst(id) { for (const e of S.values()) if (id == null || e.id === id) e.burst = 0; wake(); },
-    replayBirth() { for (const e of S.values()) { e.force = null; e.p = 0; e.hold = 2.2 + Math.random() * 3.0; e.vis = 0; e.burst = 0; } wake(); },
-    advance(sec) { for (let i = 0; i < sec * 20; i++) { T += 0.05; step(0.05); } wake(); },
-    clusters() { return [...C.values()].map((c) => ({ key: c.key, name: c.name, n: c.items.length, tools: c.tools })).sort((a, b) => b.n - a.n); },
+    setStyle(i) { pinStyle = i; for (const e of S.values()) { e.force = i; if (i != null) { e.p = i; e.vis = 1; } } for (const c of C.values()) if (i != null) c.w = [0, 1, 2, 3].map((j) => (j === i ? 1 : 0)); wake(); },
+    clusters() { return [...C.values()].map((c) => ({ key: c.key, name: c.name, n: c.items.length })).sort((a, b) => b.n - a.n); },
     focusCluster(key, snap = false) { const c = C.get(key); userMoved = true; followSelected = false; if (c) fit(snap, (o) => o === c, true); else fit(snap, null, true); wake(); },
     setColor(id, name) { if (!id) return; if (name) dbgColor.set(id, name); else dbgColor.delete(id); setSessions(lastList); wake(); },
-    setSpecies(key, species) {
-      const list = key ? (C.get(key)?.items || []) : [...S.values()];
-      for (const e of list) { e.forceSpecies = species || null; if (species) e.species = species; }
-      wake();
-    },
     setColors(entries) { dbgColor.clear(); if (entries) for (const [id, name] of entries) if (name) dbgColor.set(id, name); setSessions(lastList); wake(); },
     pulse(id, names) { const list = Array.isArray(names) ? names : [names]; const e = id ? S.get(id) : null; const cs = id ? [e?.cluster].filter(Boolean) : [...C.values()]; for (const c of cs) for (const n of list) spawnWave(c, COLORS[n] || n, id ? e : null); wake(); },
     colorOf(id) { return S.get(id)?.cn || null; },
-    setHover(id) { hover = id; wake(); },
-    stop() { running = false; },
-    hubs: [], _S: S, _C: C, _cam: cam,
+    _S: S, _C: C, _cam: cam, // para las comprobaciones con el navegador sin ventana
   };
 }

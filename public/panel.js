@@ -1,9 +1,8 @@
-// Panel de detalle sincronizado para todos los harnesses. Estilo papel y acuarela.
+// Panel de detalle de un agente, igual para todos los editores.
 import { statusPhrase, DEFAULT_CONTEXT_WARN_TOKENS } from './status.js';
+import { TOOL_NAME } from './palette.js';
+import { esc, fmtTok, ago, agoText, capital } from './format.js';
 const PHRASE_MAX = 44;
-
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-export const KIND_COLOR = { waiting: '#ff0800', quota: '#ff0f99', error: '#2e3033', loop: '#2e3033', collision: '#2e3033', compact: '#0000ff', context: '#0000ff', working: '#00b8ff', done: '#86b27a' };
 
 // Marcas vectoriales monocromo de cada harness (heredan currentColor).
 export const TOOL_ICON = {
@@ -12,15 +11,6 @@ export const TOOL_ICON = {
   antigravity: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z"/></svg>',
   local: '<svg viewBox="2.4 2.4 19.2 19.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" fill-opacity=".14"/><rect x="9.5" y="9.5" width="5" height="5" rx="1" fill="currentColor" stroke="none"/><path d="M9.5 3.5V6M14.5 3.5V6M9.5 18v2.5M14.5 18v2.5M3.5 9.5H6M3.5 14.5H6M18 9.5h2.5M18 14.5h2.5"/></svg>',
 };
-
-const fmtTok = (n) => {
-  if (n == null || !Number.isFinite(n)) return '—';
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1) + 'M';
-  if (n >= 1000) return Math.round(n / 1000) + 'k';
-  return String(Math.round(n));
-};
-
-export function phraseOf(s, cfg) { return statusPhrase(s, cfg, Date.now(), PHRASE_MAX); }
 
 function gitBadgeHTML(s) {
   const g = s.git;
@@ -91,38 +81,25 @@ function contextHTML(s, cfg) {
   </div>`;
 }
 
-function treeHTML(s, parent, children, colorOf) {
-  if (!parent && !children.length) return '';
-  const rows = [];
-  if (parent) {
-    rows.push(`<button class="treerow" data-jump-id="${esc(parent.id)}"><i class="swdot" style="--sw:${esc(colorOf(parent.id))}"></i><span class="ttit">${esc(parent.title)}</span></button>`);
-  }
-  for (const ch of children) {
-    rows.push(`<button class="treerow kid" data-jump-id="${esc(ch.id)}"><i class="swdot" style="--sw:${esc(colorOf(ch.id))}"></i><span class="ttit">${esc(ch.title)}</span></button>`);
-  }
-  return `<h4>Jerarquía</h4><div class="tree">${rows.join('')}</div>`;
-}
-
 function claimsHTML(claims) {
   if (!claims || !claims.length) return '';
   return `<div class="dclaims">${claims.map((c) => `
     <div class="dclaim"><b>Reserva · ${esc(c.agent)}</b><span>${esc(c.scope || '*')}${c.note ? ` — ${esc(c.note)}` : ''} · ${c.expiresInMin ?? 0}m</span></div>`).join('')}</div>`;
 }
 
-export function detailHTML(s, { cfg, tool, color, ago, parent = null, children = [], colorOf = () => color, detail = null, claims = [], expandedTimeline = false, demo = false, openText = '' }) {
-  const ph = phraseOf(s, cfg);
-  const c = KIND_COLOR[ph.kind] || color;
-  const meta = [s.model, s.steps ? `${s.steps} pasos` : '', (ago(s.lastActive) === 'ahora' ? 'Ahora' : `Hace ${ago(s.lastActive)}`)].filter(Boolean).map(esc).join(' · ');
+// `color`: el del agente en el lienzo; la pincelada de la frase usa el mismo.
+export function detailHTML(s, { cfg, color, detail = null, claims = [], expandedTimeline = false, demo = false, openText = '' }) {
+  const text = statusPhrase(s, cfg, Date.now(), PHRASE_MAX).text;
+  const meta = [s.model, s.steps ? `${s.steps} pasos` : '', capital(agoText(s.lastActive))].filter(Boolean).map(esc).join(' · ');
   const hasDir = Boolean(s.cwd && !/^local:/.test(s.cwd) && !s.fake);
   const canOpen = hasDir && !demo; // las carpetas de la demo no existen
-  const since = (t) => { const a = ago(t); return a[0].toUpperCase() + a.slice(1); };
   const allEvents = (detail?.events && detail.events.length >= (s.events?.length || 0)) ? detail.events : (s.events || []);
   const shown = expandedTimeline ? allEvents.slice().reverse() : allEvents.slice(-14).reverse();
   const hasMore = allEvents.length > 14;
   return `<div class="dhead"><span class="tico">${TOOL_ICON[s.tool] || TOOL_ICON.local}</span>
-      <div><div class="tname">${esc(tool.name)}</div></div></div>
+      <div class="tname">${esc(TOOL_NAME[s.tool] || s.tool)}</div></div>
     <h3>${esc(s.title)}</h3>
-    <div class="phrase" style="--c:${c}"><span>${esc(ph.text)}</span></div>
+    <div class="phrase" style="--c:${color}"><span>${esc(text)}</span></div>
     ${hitlHTML(s)}
     ${alertsHTML(s)}
     ${claimsHTML(claims)}
@@ -132,5 +109,5 @@ export function detailHTML(s, { cfg, tool, color, ago, parent = null, children =
     ${hasDir ? `<div class="dacts"><button class="actbtn" id="openEditorBtn" data-cwd="${esc(s.cwd)}"${demo ? ' disabled title="En la demostración las carpetas no existen"' : openText ? ' disabled' : ''}>${esc(demo ? 'Sin carpeta en la demo' : openText || 'Abrir en editor')}</button></div>` : ''}
     ${contextHTML(s, cfg)}
     <div class="evhead"><h4>Actividad</h4>${hasMore ? `<button class="linkbtn" id="toggleTl">${expandedTimeline ? 'Ver menos' : `Ver todo (${allEvents.length})`}</button>` : ''}</div>
-    ${shown.map((e) => `<div class="ev ${e.kind}${canOpen && e.file ? ' openable' : ''}"${canOpen && e.file ? ` data-open-file="${esc(e.file)}" data-cwd="${esc(s.cwd)}" title="Abrir en el editor"` : ''}><time>${e.t ? since(e.t) : '—'}</time><span>${esc(e.text)}</span></div>`).join('') || '<div class="meta">Sin eventos recientes.</div>'}`;
+    ${shown.map((e) => `<div class="ev ${e.kind}${canOpen && e.file ? ' openable' : ''}"${canOpen && e.file ? ` data-open-file="${esc(e.file)}" data-cwd="${esc(s.cwd)}" title="Abrir en el editor"` : ''}><time>${e.t ? capital(ago(e.t)) : '—'}</time><span>${esc(e.text)}</span></div>`).join('') || '<div class="meta">Sin eventos recientes.</div>'}`;
 }

@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import {
   buildEDT,
   sampleDist,
@@ -191,20 +190,4 @@ test('solveSolarOrbits keeps 50 items (44 roots, 6 children) on at most SOLAR_MA
     const ratio = omegasByRing.get(k) / omegasByRing.get(k - 1);
     assert.ok(ratio <= 0.78 || ratio >= 1.28, `adjacent orbits ${k - 1}/${k} share nearly identical period (ratio=${ratio.toFixed(3)})`);
   }
-});
-
-test('SOLAR_COLOR preserves configured status hues from COLORS/INK_STYLE/GARDEN_COLOR', () => {
-  const src = fs.readFileSync(new URL('../public/canvas.js', import.meta.url), 'utf8');
-  const solarMatch = src.match(/const SOLAR_COLOR = \{([^}]+)\}/);
-  const gardenMatch = src.match(/const GARDEN_COLOR = \{([^}]+)\}/);
-  assert.ok(solarMatch && gardenMatch, 'missing SOLAR_COLOR or GARDEN_COLOR');
-  const parse = (body) => Object.fromEntries([...body.matchAll(/(\w+):\s*'(#[\da-f]{6})'/gi)].map((m) => [m[1], m[2].toLowerCase()]));
-  const solar = parse(solarMatch[1]);
-  const garden = parse(gardenMatch[1]);
-  for (const k of ['indigo', 'bermellon', 'siena', 'ocre', 'violeta', 'garanza']) {
-    assert.equal(solar[k], garden[k], `SOLAR_COLOR.${k} drifted from GARDEN_COLOR.${k}`);
-  }
-  assert.equal(solar.salvia, '#63ab72');
-  assert.equal(solar.plomo, '#e6ecf3');
-  assert.ok(!/e\.tool/.test(src.match(/function formSolar[\s\S]*?\n  \}/)?.[0] || ''), 'formSolar must never branch on e.tool');
 });

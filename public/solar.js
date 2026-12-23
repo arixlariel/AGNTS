@@ -1,45 +1,8 @@
-import { TAU, clamp, lerp, frac, hexLum, rgba, mix, hashStr, rngf, mkCanvas, smoothClosedPath, deformClamped, clusterBackdropVariation, clusterAnimVariation } from './math-art.js';
+// Solar: cielo diurno de acuarela y tinta, sol con ensō, órbitas a plumilla, planetas y cometa.
+import { TAU, clamp, lerp, frac, hexLum, rgba, mix, hashStr, rngf, mkCanvas, smoothClosedPath, BRUSH, wc as wash, basinMetrics, clusterVariation } from './math-art.js';
 
-function wc(x, r, cx, cy, rad, col, o = {}) {
-  const L0 = o.layers || 16, L = Math.max(4, Math.min(L0, 12));
-  const al0 = o.alpha || 0.04, al = Math.min(0.65, 1 - Math.pow(1 - al0, L0 / L));
-  const ir = Math.min(0.46, (o.ir ?? 0.28) * 1.22);
-  const sx = o.sx || 1, sy = o.sy || 1, rot = o.rot || 0;
-  const n = o.verts || 14;
-  const ph2 = r.U(0, TAU), ph3 = r.U(0, TAU);
-  let base = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU;
-    const lobe = 1 + Math.sin(a * 2 + ph2) * 0.14 + Math.sin(a * 3 + ph3) * 0.09;
-    const rr = rad * lobe * (1 + clamp(r.G(), -1.35, 1.35) * (o.jitter ?? 0.16));
-    base.push([Math.cos(a) * rr, Math.sin(a) * rr]);
-  }
-  for (let k = 0; k < (o.subdiv ?? 2); k++) base = deformClamped(r, base, ir * 0.56, 1.75);
-  let lastPts = base;
-  x.save();
-  x.translate(cx, cy);
-  x.rotate(rot);
-  x.scale(sx, sy);
-  for (let l = 0; l < L; l++) {
-    const p = deformClamped(r, base, ir * 0.78, 1.75);
-    lastPts = p;
-    x.save();
-    x.translate(r.G() * rad * 0.032, r.G() * rad * 0.032);
-    x.rotate(r.G() * 0.16);
-    smoothClosedPath(x, p);
-    x.fillStyle = rgba(col, al);
-    x.fill();
-    if (l === L - 1 && o.edge) {
-      x.strokeStyle = rgba(o.edgeCol || mix(col, '#1c1816', 0.4), o.edge);
-      x.lineWidth = o.edgeW || 1.3;
-      x.lineJoin = 'round';
-      x.stroke();
-    }
-    x.restore();
-  }
-  x.restore();
-  return lastPts;
-}
+const PIGMENT = { ...BRUSH, layers: 16, min: 4, maxAlpha: 0.65, ir: 0.28, irMul: 1.22, irMax: 0.46, lobe: 0.14, jitter: 0.16, rough: 0.56, fringe: 0.78, spin: 0.16 };
+const wc = (x, r, cx, cy, rad, col, o) => wash(x, r, cx, cy, rad, col, o, PIGMENT);
 
 function pigmentGranulation(x, r, cx, cy, rx, ry, col, count, minA = 0.08, maxA = 0.28, minS = 0.5, maxS = 1.6) {
   x.save();
@@ -390,18 +353,9 @@ function drawSunRays(x, r, cx, cy, rayR, col, alpha, rayCount = 18) {
   x.restore();
 }
 
-export function solarMetrics(R, profile) {
-  if (!profile) return { bx: 0, by: 0, rx: R * 0.96, ry: R * 0.88 };
-  const bx = ((profile.minX + profile.maxX) * 0.5) * R;
-  const by = ((profile.minTopY + profile.maxBotY) * 0.5) * R;
-  const rx = Math.max(0.55, (profile.maxX - profile.minX) * 0.5) * R;
-  const ry = Math.max(0.55, (profile.maxBotY - profile.minTopY) * 0.5) * R;
-  return { bx, by, rx, ry };
-}
-
-export function paintSolarStain(x, r, R, size, bgOpacity = 1, opts = {}) {
-  const { bx, by, rx, ry } = solarMetrics(R, opts.profile);
-  const v = clusterBackdropVariation(opts.clusterKey, r);
+export function paintSolarStain(x, r, R, size, bgOpacity, opts) {
+  const { bx, by, rx, ry } = basinMetrics(R, opts.profile, 0.96);
+  const v = clusterVariation(opts.clusterKey);
   const op = Math.min(1.18, bgOpacity);
   const gOp = op * v.glowScale;
   const refR = (rx + ry) * 0.5;
@@ -864,11 +818,7 @@ export function drawSolarRingHalf(ctx, x, y, rad, ringTilt, baseCol, alpha, seed
   const a0 = half === 'back' ? Math.PI : 0;
   const a1 = half === 'back' ? TAU : Math.PI;
   const isBack = half === 'back';
-  const fract = (v) => v - Math.floor(v);
-  const f1 = fract(seed * 7.31);
-  const f2 = fract(seed * 11.17);
-  const f3 = fract(seed * 5.93);
-  const f4 = fract(seed * 17.41);
+  const f1 = frac(seed * 7.31), f2 = frac(seed * 11.17), f3 = frac(seed * 5.93), f4 = frac(seed * 17.41);
   const ph1 = (seed * 6.2831) % TAU;
   const ph2 = (seed * 13.71) % TAU;
   const gapPh = (seed * 9.13) % TAU;
@@ -957,7 +907,6 @@ export function drawSolarOrbits(ctx, cx, cy, rings, tilt, R, alpha, keySeed, hal
 export function drawSolarComet(ctx, cx, cy, R, cometSpec, alpha, t, seed) {
   if (alpha < 0.02 || !cometSpec) return;
   const [p0n, p1n, p2n] = cometSpec;
-  const frac = (v) => v - Math.floor(v);
   const breatheFreq = 0.26 + frac(seed * 3.7) * 0.24;
   const breatheAmp = 0.009 + frac(seed * 5.9) * 0.012;
   const breathe = Math.sin(t * breatheFreq + seed * TAU) * breatheAmp;
@@ -1076,7 +1025,7 @@ export function drawSolarForeground(ctx, cx, cy, R, alpha, t, key) {
   const k = String(key || 'k');
   let spec = solarFgCache.get(k);
   if (!spec) {
-    const v = clusterAnimVariation(k);
+    const v = clusterVariation(k);
     const r = rngf(hashStr('solfg:' + k));
     const count = v.scaleCount(22, 14, 30);
     const items = [];

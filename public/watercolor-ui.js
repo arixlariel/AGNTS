@@ -1,45 +1,9 @@
-// Procedural watercolor & cartographic chrome layer for Agent Canvas.
-// Zero external dependencies; renders C2 circular astrolabe quadrant blooming
-// from the bottom-left compass rose + C1 distinctive individual watercolor
-// brushstrokes, bottom-right style swatches, and live curved ink callout.
-
-const TAU = Math.PI * 2;
-
-function rng(seed) {
-  let s = seed >>> 0;
-  const R = () => {
-    s = (s + 0x6D2B79F5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  return {
-    R,
-    U: (a, b) => a + (b - a) * R(),
-    G: () => {
-      let u = 0; let v = 0;
-      while (!u) u = R();
-      while (!v) v = R();
-      return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v);
-    },
-  };
-}
-
-function hexv(h) {
-  const s = String(h || '#86b27a').replace('#', '');
-  const full = s.length === 3 ? s.split('').map((c) => c + c).join('') : s.slice(0, 6);
-  const n = parseInt(full, 16);
-  if (Number.isNaN(n)) return [134, 178, 122];
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-function rgba(h, a) {
-  const [r, g, b] = hexv(h);
-  return `rgba(${r},${g},${b},${a})`;
-}
+// Interfaz pintada: cuadrante del menú, pinceladas de cada fila, panel de detalle, muestras de estilo y el hilo de tinta
+// que une el panel con su agente. Todo va en un único lienzo por debajo de los textos.
+import { TAU, rngf, rgba, smoothClosedPath } from './math-art.js';
 
 function paintBrushStroke(ctx, x0, y0, x1, y1, width, color, opts = {}) {
-  const r = rng(opts.seed || 42);
+  const r = rngf(opts.seed || 42);
   const layers = opts.layers || 12;
   const baseAlpha = opts.alpha || 0.085;
   const dx = x1 - x0;
@@ -128,7 +92,7 @@ function paintBrushStroke(ctx, x0, y0, x1, y1, width, color, opts = {}) {
 }
 
 function paintStain(ctx, cx, cy, rx, ry, color, opts = {}) {
-  const r = rng(opts.seed || 77);
+  const r = rngf(opts.seed || 77);
   const layers = opts.layers || 11;
   const al = opts.alpha || 0.06;
   const rot = opts.rot || 0;
@@ -149,14 +113,7 @@ function paintStain(ctx, cx, cy, rx, ry, color, opts = {}) {
       const m = 1 + 0.12 * Math.sin(a * 2 + p1) + 0.09 * Math.sin(a * 3 + p2) + 0.05 * Math.sin(a * 5 + p3);
       pts.push([ox + Math.cos(a) * rx * sc * m, oy + Math.sin(a) * ry * sc * m]);
     }
-    ctx.beginPath();
-    ctx.moveTo((pts[n - 1][0] + pts[0][0]) * 0.5, (pts[n - 1][1] + pts[0][1]) * 0.5);
-    for (let i = 0; i < n; i++) {
-      const a = pts[i];
-      const b = pts[(i + 1) % n];
-      ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5);
-    }
-    ctx.closePath();
+    smoothClosedPath(ctx, pts);
     ctx.fillStyle = rgba(color, al);
     ctx.fill();
     if (l === layers - 1 && opts.edge) {
@@ -169,7 +126,7 @@ function paintStain(ctx, cx, cy, rx, ry, color, opts = {}) {
 }
 
 function inkLine(ctx, x0, y0, x1, y1, color = '#2a241e', alpha = 0.36, lw = 0.85, seed = 9) {
-  const r = rng(seed);
+  const r = rngf(seed);
   const steps = Math.max(10, Math.min(36, Math.round(Math.hypot(x1 - x0, y1 - y0) / 14)));
   ctx.save();
   ctx.strokeStyle = rgba(color, alpha);
@@ -232,10 +189,9 @@ function paintMenuIcon(ctx, cx, cy, R, urgentCount, turn = 0) {
   ctx.restore();
 }
 
-// C2 Quarter-circle astrolabe quadrant radiating from bottom-left compass rose
+// Velo de papel del cuadrante: el lienzo se intuye por detrás de las pinceladas
 function paintQuadrantVeil(ctx, ox, oy, R) {
   ctx.save();
-  // Soft cotton-rag atmospheric quarter-circle veil so canvas breathes softly behind brushstrokes
   ctx.beginPath();
   ctx.moveTo(-10, oy + 80);
   ctx.lineTo(-10, oy - R);
@@ -253,7 +209,7 @@ function paintQuadrantVeil(ctx, ox, oy, R) {
   ctx.restore();
 }
 
-// Concentric engraved astrolabe arcs + degree ticks. `t` (0..1) los va trazando, del interior al limbo.
+// Arcos y marcas de astrolabio. `t` (0..1) los va trazando, del interior al limbo.
 function paintQuadrantEngraving(ctx, ox, oy, R, t = 1) {
   const A0 = -Math.PI * 0.52;
   const A1 = 0.04;
@@ -271,7 +227,7 @@ function paintQuadrantEngraving(ctx, ox, oy, R, t = 1) {
   });
   ctx.setLineDash([]);
 
-  // every 5° / major every 15°; cada marca brota cuando la pluma ya ha pasado por ella
+  // cada 5°, más larga cada 15°; cada marca brota cuando la pluma ya ha pasado por ella
   const pen = A0 + (A1 - A0) * drawn(3);
   for (let deg = 0; deg <= 90; deg += 5) {
     const a = -(deg * Math.PI) / 180;
@@ -289,7 +245,7 @@ function paintQuadrantEngraving(ctx, ox, oy, R, t = 1) {
   ctx.restore();
 }
 
-// C1 distinctive individual brushstroke behind a single row or compact section
+// Pincelada propia de una fila o de un bloque pequeño
 function paintDistinctStroke(ctx, rect, color, edgeCol, seed, alpha = 0.075, tilt = -1.8) {
   const w = rect.width;
   const h = rect.height;
@@ -322,7 +278,7 @@ function paperNoise(w, h, px, seed, scales) {
     total += weight;
     const gw = Math.ceil((w * px) / size) + 2;
     const gh = Math.ceil((h * px) / size) + 2;
-    const { R } = rng(seed + o * 31);
+    const { R } = rngf(seed + o * 31);
     const g = Float32Array.from({ length: gw * gh }, () => R() * 2 - 1);
     for (let y = 0; y < h; y++) {
       const fy = (y * px) / size;
@@ -343,8 +299,6 @@ function paperNoise(w, h, px, seed, scales) {
   return out;
 }
 
-
-// Fila señalada, enfocada o elegida: la misma pincelada con más carga de pigmento.
 // Pigmento de cada harness, tomado de su marca: aguada, borde y carga
 const HARNESS_PIGMENT = {
   claude: ['#d97757', '#a84f32', 0.045],
@@ -393,12 +347,13 @@ export function paintEntry(canvas, el, id) {
   paintStateStroke(g, el, r, seed + 7, seed % 2 ? 1.2 : -1.2, el.classList.contains('lit') ? 1.5 : 1);
 }
 
+// Fila señalada, enfocada o elegida: la misma pincelada con más carga de pigmento
 function inkLoad(el) {
   if (el.matches(':hover, :focus-visible') || el.querySelector(':focus-visible')) return 2.3;
   return el.classList.contains('sel') ? 1.9 : 1;
 }
 
-function paintPaperPlate(ctx, rect, accentColor, seed) {
+function paintPaperPlate(ctx, rect, seed) {
   paintPlateStains(ctx, rect, seed);
   inkPlateEdge(ctx, rect, seed);
 }
@@ -445,7 +400,7 @@ function inkCalloutCurve(ctx, x0, y0, x1, y1, color, k = 1) {
   const land = easeOut(span(k, 0.8, 1));
   ctx.beginPath();
   ctx.arc(x0, y0, 6.5 * born, 0, TAU);
-  ctx.fillStyle = rgba(color || '#2a241e', 0.22);
+  ctx.fillStyle = rgba(color, 0.22);
   ctx.fill();
   ctx.beginPath();
   ctx.arc(x0, y0, 3.0 * born, 0, TAU);
@@ -465,14 +420,6 @@ const SWATCH_PALETTE = [
   { col: '#e2b254', edge: '#b88224' }, // Solar
 ];
 
-// Compute circular quadrant radius centered on the bottom-left compass rose
-export function getQuadrantMetrics(W, H) {
-  const ox = 55;
-  const oy = H - 51;
-  const R = Math.round(Math.min(540, Math.max(410, Math.min(W * 0.42, H * 0.68))));
-  return { ox, oy, R };
-}
-
 export function createWatercolorUI() {
   const cv = document.createElement('canvas');
   cv.id = 'art-layer';
@@ -490,12 +437,7 @@ export function createWatercolorUI() {
   let H = 0;
   let DPR = 1;
   let rafPending = false;
-  let state = {
-    urgent: 0,
-    hasWaiting: false,
-    pinnedStyle: null,
-    selectedPt: null,
-  };
+  const state = { urgent: 0, pinnedStyle: null, selectedPt: null };
 
   // Reloj de cada panel: `v` recorre 0→1 una coreografía única (aguada, grabado, pinceladas, texto) y la desanda al cerrar.
   // Se puede invertir a mitad de camino.
@@ -550,8 +492,19 @@ export function createWatercolorUI() {
     cv.style.height = `${H}px`;
   }
 
-  // Shape every item inside #office so its right edge follows the circular arc
-  // and its bottom-left clears the Compass Rose smoothly.
+  // Cuadrante del menú: arco con centro en su botón
+  function quadrant() {
+    const r = document.getElementById('officeBtn')?.getBoundingClientRect();
+    const on = r && r.width > 0 && r.height > 0;
+    return {
+      ox: on ? r.left + r.width * 0.5 : 55,
+      oy: on ? r.top + r.height * 0.5 : H - 51,
+      R: Math.round(Math.min(540, Math.max(410, Math.min(W * 0.42, H * 0.68)))),
+      icon: on ? Math.min(23, r.width * 0.44) : 0,
+    };
+  }
+
+  // Cada fila termina en el arco del cuadrante y, cerca del botón, deja sitio para el icono
   const KID_INDENT = 26; // sangría de los subagentes; en móvil la pone .orow.kid
   function shapeCircularRows(office, ox, oy, R) {
     if (W <= 700) {
@@ -773,7 +726,7 @@ export function createWatercolorUI() {
       settle(panelTexts(detail), t, (r) => panelAt(r.top + Math.min(r.height, 80) / 2, dr), 14);
     } else {
       if (panel.scene) { panel.scene = null; settle(panelTexts(detail), null); }
-      paintPaperPlate(ctx, dr, accent, 601);
+      paintPaperPlate(ctx, dr, 601);
       paintPhraseStroke(ctx, detail, dr, accent);
     }
 
@@ -853,14 +806,13 @@ export function createWatercolorUI() {
   }
 
   function paintMenuStrokes(ctx, office, ox, oy, quadR) {
-    // 2. Open Cuaderno (#office): circularly shaped rows + C1 distinctive individual brushstrokes
     if (office) {
       shapeCircularRows(office, ox, oy, quadR);
       const oRect = office.getBoundingClientRect();
       if (oRect.width > 0 && oRect.height > 0) {
         ctx.save();
         if (W > 700) {
-          // Clip watercolor washes strictly inside the circular quadrant arc!
+          // nada de pigmento fuera del arco
           ctx.beginPath();
           ctx.moveTo(0, H);
           ctx.lineTo(0, oy - quadR - 4);
@@ -874,7 +826,6 @@ export function createWatercolorUI() {
           ctx.clip();
         }
 
-        // Paint distinctive individual brushstrokes for each visible block/item
         const searchEl = office.querySelector('[data-wc-block="search"]');
         if (searchEl) {
           const sr = searchEl.getBoundingClientRect();
@@ -954,19 +905,7 @@ export function createWatercolorUI() {
       ctx.fillRect(0, 0, W, H);
     }
 
-    const { ox: defOx, oy: defOy, R: quadR } = getQuadrantMetrics(W, H);
-    let ox = defOx;
-    let oy = defOy;
-
-    // 1. Bottom-left Compass Rose & C2 Circular Astrolabe Quadrant
-    const btn = document.getElementById('officeBtn');
-    if (btn) {
-      const r = btn.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) {
-        ox = r.left + r.width * 0.5;
-        oy = r.top + r.height * 0.5;
-      }
-    }
+    const { ox, oy, R: quadR, icon } = quadrant();
 
     // Mientras se mueve, cada capa entra a su tiempo; quieto, se pinta directamente.
     const office = document.getElementById('office');
@@ -994,14 +933,9 @@ export function createWatercolorUI() {
     }
 
     // El icono va encima del origen del cuadrante
-    if (btn) {
-      const r = btn.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) {
-        paintMenuIcon(ctx, ox, oy, Math.min(23, r.width * 0.44), state.urgent, easeOut(menu.v));
-      }
-    }
+    if (icon) paintMenuIcon(ctx, ox, oy, icon, state.urgent, easeOut(menu.v));
 
-    // 3. Bottom-right Painter's Watercolor Style Swatches
+    // Muestras de estilo, abajo a la derecha
     const cycle = document.querySelector('.cycle');
     if (cycle && getComputedStyle(cycle).display !== 'none') {
       const spans = cycle.querySelectorAll('span[data-phase]');
@@ -1025,15 +959,13 @@ export function createWatercolorUI() {
       });
     }
 
-    // 4. Right Specimen Apunte (#detail) + Status Brushstroke + Live Callout Curve
     if (detail && !detail.classList.contains('hidden')) paintPanel(detail);
 
-    // 5. Taller / Debug (#dbg) watercolor wash
     const dbg = document.getElementById('dbg');
     if (dbg && !dbg.classList.contains('hidden')) {
       const gr = dbg.getBoundingClientRect();
       if (gr.width > 0 && gr.height > 0) {
-        paintPaperPlate(ctx, gr, '#b89d7a', 701);
+        paintPaperPlate(ctx, gr, 701);
       }
     }
     if (menu.p < 1 || panel.p < 1) schedule();
@@ -1052,24 +984,14 @@ export function createWatercolorUI() {
     const office = document.getElementById('office');
     if (!office || !document.body.classList.contains('office-open')) return;
     if (!W || !H) resize();
-    const { ox: defOx, oy: defOy, R: quadR } = getQuadrantMetrics(W, H);
-    let ox = defOx;
-    let oy = defOy;
-    const btn = document.getElementById('officeBtn');
-    if (btn) {
-      const r = btn.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) {
-        ox = r.left + r.width * 0.5;
-        oy = r.top + r.height * 0.5;
-      }
-    }
+    const { ox, oy, R: quadR } = quadrant();
     shapeCircularRows(office, ox, oy, quadR);
   }
 
   // ¿Cae el punto dentro del cuadrante dibujado? En estrecho el menú no es circular: solo cuentan sus controles.
   function insideMenu(x, y) {
     if (W <= 700) return false;
-    const { ox, oy, R } = getQuadrantMetrics(W, H);
+    const { ox, oy, R } = quadrant();
     return Math.hypot(x - ox, y - oy) <= R + 9;
   }
 
@@ -1079,10 +1001,9 @@ export function createWatercolorUI() {
     setMenu,
     setPanel,
     insideMenu,
-    setBadge(urgent, hasWaiting) {
-      if (state.urgent === urgent && state.hasWaiting === hasWaiting) return;
+    setBadge(urgent) {
+      if (state.urgent === urgent) return;
       state.urgent = urgent;
-      state.hasWaiting = hasWaiting;
       schedule();
     },
     setStyle(pinnedStyle) {

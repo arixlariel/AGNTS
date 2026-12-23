@@ -1,23 +1,12 @@
-// Agent Canvas — interfaz y datos. El lienzo 2D vive en canvas.js.
-import { createScene, PHASES, COLORS } from './canvas.js';
+// Interfaz y datos. El lienzo 2D vive en canvas.js.
+import { createScene } from './canvas.js';
 import { statusPhrase } from './status.js';
 import { detailHTML, TOOL_ICON } from './panel.js';
 import { createWatercolorUI, paintEntry } from './watercolor-ui.js';
+import { COLORS, COLOR_PRIORITY, ALERT_COLORS, PULSE, STYLES, TOOL_NAME } from './palette.js';
+import { esc, fmtTok, fmtReset, agoText } from './format.js';
 document.body.classList.add('mode-canvas');
 const wcUi = createWatercolorUI();
-const PH_COL = ['#b89d7a', '#4ca6c4', '#84b472', '#e2b254'];
-const PH_SHORT = ['Tinta', 'Arrecife', 'Jardín', 'Solar'];
-
-const TOOLS = {
-  claude:      { name: 'Claude Code', short: 'CC', c1: '#a9b1d6', c2: '#6f78a0', sub: 'Bloom' },
-  codex:       { name: 'Codex',       short: 'CX', c1: '#a9b1d6', c2: '#6f78a0', sub: 'Lattice' },
-  antigravity: { name: 'Antigravity', short: 'AG', c1: '#a9b1d6', c2: '#6f78a0', sub: 'Orbit' },
-  local:       { name: 'Local',       short: 'LC', c1: '#a9b1d6', c2: '#6f78a0', sub: 'Local' },
-};
-const ORDER = ['claude', 'codex', 'antigravity', 'local'];
-const ALERT_SET = new Set(['waiting', 'error', 'loop', 'collision', 'quota']);
-// Alertas del contador de cada tarjeta: solo rojo (espera), rosa (cuota), gris (error/bucle/colisión) y azul (contexto/compactación)
-const URGENT_KIND = new Set(['waiting', 'quota', 'error', 'loop', 'collision', 'compact', 'context']);
 
 let data = { sessions: [], sources: [], harnesses: [], git: {}, hitl: [], demo: false };
 let realSessions = [];
@@ -77,78 +66,48 @@ window.addEventListener('canvas-focus', (ev) => {
   }
 });
 
-const counts = {};
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const ago = (ms) => { const s = Math.max(0, (Date.now() - ms) / 1000); return s < 60 ? 'ahora' : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`; };
-const fmtTok = (n) => (n == null || !Number.isFinite(n) ? '—' : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.round(n)));
-const fmtReset = (ts) => {
-  if (!ts) return '';
-  const ms = (typeof ts === 'number' && ts < 1e12 ? ts * 1000 : Number(ts)) - Date.now();
-  if (!Number.isFinite(ms) || ms <= 0) return '';
-  const mins = Math.round(ms / 60000);
-  if (mins < 60) return `${mins}m`;
-  const h = Math.floor(mins / 60), m = mins % 60;
-  return h < 48 ? `${h}h${m ? ` ${m}m` : ''}` : `${Math.round(h / 24)}d`;
-};
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const css = (id) => document.getElementById(id);
 let CFG = { contextWarnTokens: 125_000, editor: 'auto', platform: '' };
 const loadCfg = () => fetch('/api/config').then((r) => r.json()).then((c) => { CFG = c; }).catch(() => {});
 const PHRASE_MAX = 32;
 const phrase = (s) => statusPhrase(s, CFG, Date.now(), PHRASE_MAX);
 
-/* ── badge dinámico en pestaña (título + favicon) ── */
-const FAV_BASE = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23e9e4d8'/><path d='M11 12Q19 5 22 18M11 12Q7 20 14 25' fill='none' stroke='%232a241e' stroke-width='1.6'/><circle cx='11' cy='12' r='6' fill='%232d7fa3'/><circle cx='22' cy='18' r='4.6' fill='%23cf6a48'/><circle cx='14' cy='25' r='3.4' fill='%236f9c62'/>";
-let lastBadgeSig = '';
-function updateTabBadge() {
-  let urgent = 0, hasWaiting = false;
-  for (const s of data.sessions) {
-    if (s.hitlPending || s.status === 'waiting') { urgent++; hasWaiting = true; }
-    else if (ALERT_SET.has(s.status) || s.loop || s.collision) urgent++;
-  }
-  const sig = `${urgent}:${hasWaiting ? 1 : 0}`;
-  if (sig === lastBadgeSig) return;
-  lastBadgeSig = sig;
-  document.title = urgent > 0 ? `(${urgent}) Agent Canvas` : 'Agent Canvas';
-  const link = document.querySelector('link[rel="icon"]');
-  if (link) {
-    const dot = urgent > 0
-      ? `<circle cx='25' cy='7' r='6.5' fill='%23e02a1c' stroke='%23e9e4d8' stroke-width='2'/>`
-      : '';
-    link.href = `data:image/svg+xml,${FAV_BASE}${dot}</svg>`;
-  }
-  const b = document.getElementById('officeBadge');
-  if (b) {
-    b.textContent = urgent > 0 ? String(urgent) : '';
-    b.classList.toggle('hidden', urgent === 0);
-    b.classList.toggle('hot', hasWaiting);
-  }
-  wcUi.setBadge(urgent, hasWaiting);
+/* ── alertas en la pestaña (título e icono) y sobre el botón del menú ── */
+const colorName = (s) => scene.colorOf(s.id) || 'salvia';
+const sessColor = (s) => COLORS[colorName(s)];
+const isAlert = (s) => ALERT_COLORS.includes(colorName(s));
+const favicon = document.querySelector('link[rel="icon"]');
+const FAVICON = favicon?.href || '';
+const FAVICON_DOT = "%3Ccircle cx='25' cy='7' r='6.5' fill='%23e02a1c' stroke='%23e9e4d8' stroke-width='2'/%3E";
+let shownAlerts = 0;
+function updateAlertBadge() {
+  const n = data.sessions.filter(isAlert).length;
+  if (n === shownAlerts) return;
+  shownAlerts = n;
+  document.title = n ? `(${n}) Agent Canvas` : 'Agent Canvas';
+  if (favicon) favicon.href = n ? FAVICON.replace(/(?=%3C\/svg%3E$)/i, FAVICON_DOT) : FAVICON;
+  const b = css('officeBadge');
+  if (b) b.textContent = n ? `${n} ${n === 1 ? 'alerta' : 'alertas'}` : '';
+  wcUi.setBadge(n);
 }
 
 /* ── etiquetas DOM proyectadas desde la escena (limpias: sin fase ni luz redundante) ── */
 const labelLayer = document.createElement('div'); labelLayer.id = 'labels'; css('stage').after(labelLayer);
-// Colores de estado, del más al menos urgente: manda el primero que tenga algún agente del proyecto
-const COLOR_PRIORITY = ['bermellon', 'garanza', 'siena', 'violeta', 'plomo', 'ocre', 'indigo', 'salvia'];
-const colorName = (s) => scene.colorOf(s.id) || 'salvia';
+// Color de un proyecto: el más urgente de los que tengan sus agentes
 const topColor = (list) => COLOR_PRIORITY.find((cn) => list.some((s) => colorName(s) === cn)) || 'salvia';
-const sessColor = (s) => (typeof scene !== 'undefined' && COLORS[scene.colorOf(s.id)]) || TOOLS[s.tool]?.c1 || '#a9b1d6';
 const isChild = (s) => Boolean(s.parentId || s.kind === 'thread');
 // Texto de un agente: el mismo en su fila del menú y sobre el lienzo
 // Con una búsqueda en marcha, la fila cuenta lo que coincide en vez del estado
-const hitText = (h) => `${h.text}, ${ago(h.t) === 'ahora' ? 'ahora' : `hace ${ago(h.t)}`}`;
+const hitText = (h) => `${h.text}, ${agoText(h.t)}`;
 const entryText = (s, withProject = true, hit = null) => `<b>${esc(s.title)}</b><small>${esc(hit ? hitText(hit) : [withProject && s.project, phrase(s).text].filter(Boolean).join(' · '))}</small>`;
 const pool = new Map();
 function onLabels(list, ctx) {
   const seen = new Set();
   let selPt = null;
   for (const it of list) {
-    if (it.hub != null) continue;
     const s = it.e.s;
-    const sel = it.id === ctx.selected, hov = it.id === ctx.hover, work = s.state === 'working';
+    const sel = it.id === ctx.selected, hov = it.id === ctx.hover;
     if (sel) selPt = { x: it.x, y: it.y, color: sessColor(s) };
-    const full = sel || hov || work;
-    if (!full) continue;
     const key = it.id;
     seen.add(key);
     let el = pool.get(key);
@@ -171,9 +130,7 @@ function onLabels(list, ctx) {
       el._w = el.offsetWidth;
       el._h = el.offsetHeight;
     }
-    const r = (it.R * 0.9) * ctx.pxPerUnit / it.w;
-    el.style.transform = `translate(${Math.round(it.x - el._w / 2)}px,${Math.round(it.y - r - 8 - el._h)}px)`;
-    el.style.opacity = clamp(1.4 - it.w / 90, 0.25, 1);
+    el.style.transform = `translate(${Math.round(it.x - el._w / 2)}px,${Math.round(it.y - it.R * 0.9 - 8 - el._h)}px)`;
   }
   for (const [k, el] of pool) if (!seen.has(k)) { el.remove(); pool.delete(k); }
   wcUi.setSelectedPoint(selPt);
@@ -397,7 +354,7 @@ function revealProjectAgents() {
 
 function quotaBarHTML(label, bucket) {
   if (!bucket || typeof bucket.pct !== 'number') return '';
-  const pct = clamp(Math.round(bucket.pct), 0, 100);
+  const pct = Math.max(0, Math.min(100, Math.round(bucket.pct)));
   const cls = pct >= 90 ? 'hot' : pct >= 70 ? 'warn' : '';
   const rst = fmtReset(bucket.resetsAt);
   return `<div class="qrow">
@@ -409,32 +366,23 @@ function quotaBarHTML(label, bucket) {
 function renderOfficeHitl() {
   const host = document.getElementById('officeHitl');
   if (!host) return;
-  const list = data.hitl || [];
-  if (!list.length) { host.innerHTML = ''; return; }
-  host.innerHTML = `<div class="osec" data-wc-block="hitl"><div class="ost c-arc">Aprobaciones HITL (${list.length})</div>${list.map((h) => `
+  const list = data.hitl;
+  setHTML(host, !list.length ? '' : `<div class="osec" data-wc-block="hitl"><div class="ost c-arc">Aprobaciones HITL (${list.length})</div>${list.map((h) => `
     <div class="hitlmini c-arc">
       <div class="hmtop"><button class="linkbtn" data-item-id="${esc(h.sessionId)}"><b>${esc(h.toolName)}</b></button><span>${esc(h.summary || '')}</span></div>
       <div class="hitlacts">
         <button class="hbtn allow" data-hitl-id="${esc(h.id)}" data-hitl-dec="allow">Aprobar</button>
         <button class="hbtn deny" data-hitl-id="${esc(h.id)}" data-hitl-dec="deny">Denegar</button>
       </div>
-    </div>`).join('')}</div>`;
+    </div>`).join('')}</div>`);
 }
 
 function renderOfficeClaims() {
   const host = document.getElementById('officeClaims');
   if (!host) return;
-  const list = data.claims || [];
-  if (!list.length) { host.innerHTML = ''; return; }
-  const cs = scene.clusters();
-  const findClusterKey = (cl) => {
-    const byCwd = cl.cwd && cs.find((c) => c.key.toLowerCase() === cl.cwd.toLowerCase());
-    if (byCwd) return byCwd.key;
-    const byName = cl.project && cs.find((c) => c.name.toLowerCase() === cl.project.toLowerCase());
-    return byName ? byName.key : null;
-  };
-  host.innerHTML = `<div class="osec" data-wc-block="claims"><div class="ost c-arc">Reservas activas (${list.length})</div><div class="claimlist">${list.map((cl) => {
-    const ck = findClusterKey(cl);
+  const list = data.claims;
+  setHTML(host, !list.length ? '' : `<div class="osec" data-wc-block="claims"><div class="ost c-arc">Reservas activas (${list.length})</div><div class="claimlist">${list.map((cl) => {
+    const ck = findClusterKey({ cwd: cl.cwd, project: cl.project });
     const label = `${cl.project || cl.cwd || 'Proyecto'} · ${cl.scope || '*'}`;
     return `<div class="claimrow c-arc">
       <button class="claimmain" ${ck ? `data-cluster-key="${esc(ck)}"` : ''}>
@@ -444,7 +392,7 @@ function renderOfficeClaims() {
       <em class="claimttl">${cl.expiresInMin ?? 0}m</em>
       <button class="claimx" data-release-claim="${esc(cl.id)}" title="Liberar reserva" aria-label="Liberar reserva">×</button>
     </div>`;
-  }).join('')}</div></div>`;
+  }).join('')}</div></div>`);
 }
 
 // Repintar solo lo que cambia: los datos llegan cada 2 s y no deben tragarse un clic a medias ni el foco del teclado
@@ -455,28 +403,28 @@ function setHTML(host, html) {
   if (host._html === html || (pressing && host._html)) return;
   host._html = html;
   const f = host.contains(document.activeElement) ? document.activeElement : null;
-  const key = f && ['data-tool', 'data-cluster-key', 'data-item-id'].find((k) => f.hasAttribute(k));
-  const val = key && f.getAttribute(key);
+  const key = f && Object.entries(f.dataset).filter(([k]) => k !== 'cn')
+    .map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`).join('');
   host.innerHTML = html;
-  if (key) host.querySelector(`[${key}="${CSS.escape(val)}"]`)?.focus({ preventScroll: true });
+  if (key) host.querySelector(key)?.focus({ preventScroll: true });
 }
 
 function renderOfficeHarnesses() {
   const host = document.getElementById('officeHarnesses');
   if (!host) return;
-  const list = (data.harnesses || []).filter((h) => h.active);
+  const list = data.harnesses.filter((h) => h.active);
   if (!list.length) { setHTML(host, '<div class="oempty">Sin harnesses activos</div>'); return; }
   setHTML(host, list.map((h) => {
     const metrics = [];
     if (h.tokens5h != null) metrics.push(`5h: ${fmtTok(h.tokens5h)}`);
     if (h.tokens7d != null) metrics.push(`7d: ${fmtTok(h.tokens7d)}`);
     if (h.cacheHitPct != null) metrics.push(`Caché ${h.cacheHitPct}%`);
-    const alertN = data.sessions.filter((s) => s.tool === h.id && s.kind !== 'api' && URGENT_KIND.has(phrase(s).kind)).length;
+    const alertN = data.sessions.filter((s) => s.tool === h.id && isAlert(s)).length;
     const bars = `${quotaBarHTML('Cuota 5h', h.quota5h)}${quotaBarHTML('Límite semanal', h.quotaWeek)}`;
     return `<button class="hcard c-arc" data-tool="${esc(h.id)}" aria-pressed="${!mutedTools.has(h.id)}" title="${mutedTools.has(h.id) ? 'Mostrar' : 'Ocultar'} sus proyectos y agentes">
       <div class="hhead">
         <span class="hico">${TOOL_ICON[h.id] || TOOL_ICON.local}</span>
-        <b>${esc(h.id === 'claude' ? 'Claude' : h.label)}</b>
+        <b>${esc(TOOL_NAME[h.id] || h.label)}</b>
         <span class="hcnt">${alertN ? `<em>${alertN}!</em>` : ''}</span>
       </div>
       ${bars}
@@ -512,11 +460,9 @@ function renderOfficeResults() {
   if (!host) return;
   const q = plainText(officeQuery.trim());
   const cs = scene.clusters();
-  const gitMap = data.git || {};
 
   if (officeProject && !cs.some((c) => c.key === officeProject)) officeProject = null;
 
-  const kinds = (data.harnesses || []).filter((h) => h.active && !mutedTools.has(h.id));
   const keyOf = (s) => (s.cwd ? 'dir:' + s.cwd : 'solo:' + s.id);
   const matchFilters = (s) => !mutedTools.has(s.tool)
     && (officeRel === 'all' || isChild(s) === (officeRel === 'children'));
@@ -524,11 +470,10 @@ function renderOfficeResults() {
   const matchSess = (s) => matchFilters(s) && (!q || hitOf(s)
     || [s.title, s.project, s.branch].some((v) => plainText(v).includes(q)));
 
-  const sorted = data.sessions.filter((s) => matchSess(s) && (!officeProject || keyOf(s) === officeProject)).sort((a, b) => {
-    const pa = (a.hitlPending || a.status === 'waiting') ? 3 : (ALERT_SET.has(a.status) || a.loop || a.collision) ? 2 : a.state === 'working' ? 1 : 0;
-    const pb = (b.hitlPending || b.status === 'waiting') ? 3 : (ALERT_SET.has(b.status) || b.loop || b.collision) ? 2 : b.state === 'working' ? 1 : 0;
-    return pb - pa || (b.lastActive || 0) - (a.lastActive || 0);
-  });
+  // primero las alertas, de la más a la menos urgente; luego quien está trabajando y, dentro de cada grupo, lo más reciente
+  const rank = (s) => { const k = ALERT_COLORS.indexOf(colorName(s)); return k >= 0 ? k : s.state === 'working' ? 8 : 9; };
+  const sorted = data.sessions.filter((s) => matchSess(s) && (!officeProject || keyOf(s) === officeProject))
+    .sort((a, b) => rank(a) - rank(b) || (b.lastActive || 0) - (a.lastActive || 0));
   // cada subagente va debajo de su padre; la familia ocupa el puesto de su miembro más urgente
   const byId = new Map(sorted.map((s) => [s.id, s]));
   const rootOf = (s) => {
@@ -561,7 +506,7 @@ function renderOfficeResults() {
   const projHTML = projects.length
     ? `<div class="ogrp" data-wc-block="projects"${chosen ? ' data-chosen' : ''}><div class="ost c-arc">Proyectos</div>${projects.map((c) => {
         const cwd = c.key.startsWith('dir:') ? c.key.slice(4) : '';
-        const g = cwd ? gitMap[cwd] : null;
+        const g = cwd ? data.git[cwd] : null;
         const projItems = byProject.get(c.key);
         const gitTag = g?.branch ? `${g.branch}${g.dirty ? ` · ${g.dirty} ${g.dirty === 1 ? 'cambio' : 'cambios'}` : ''}` : '';
         const sel = c === chosen;
@@ -573,7 +518,7 @@ function renderOfficeResults() {
     : '';
 
   const shownItems = chosen || q ? items : items.slice(0, 40);
-  const emptyText = !kinds.length ? 'Ningún editor activo'
+  const emptyText = !data.harnesses.some((h) => h.active && !mutedTools.has(h.id)) ? 'Ningún editor activo'
     : q && officeActivity.state === 'wait' ? 'Buscando…'
     : q && officeActivity.state === 'fail' ? 'No se pudo buscar en la actividad'
     : chosen ? `Nada en ${esc(chosen.name)} con estos filtros` : 'Sin resultados';
@@ -602,28 +547,31 @@ function renderOffice() {
   wcUi.schedule();
 }
 
-async function releaseOfficeClaim(id, btn) {
-  if (!id) return;
-  if (btn) btn.disabled = true;
+// Acción sobre el servidor. Devuelve lo que contesta; si falla, { error } con lo que ha pasado
+async function post(url, body) {
   try {
-    await fetch('/api/claims/release', {
+    const r = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-agent-canvas': '1' },
-      body: JSON.stringify({ id }),
+      headers: { 'Content-Type': 'application/json', 'X-Agent-Canvas': '1' },
+      body: JSON.stringify(body),
     });
-  } catch {}
+    const out = await r.json().catch(() => ({}));
+    return r.ok && out.ok !== false ? out : { error: out.error || 'No se pudo' };
+  } catch {
+    return { error: 'El servidor no responde' };
+  }
 }
-
-async function resolveHitl(id, decision, btn) {
-  if (btn) btn.disabled = true;
-  try {
-    await fetch('/api/hitl/resolve', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-agent-canvas': '1' },
-      body: JSON.stringify({ id, decision }),
-    });
-  } catch {}
+// Mientras contesta, el botón no admite otro clic; si falla, lo dice y se puede reintentar
+async function act(btn, url, body) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  const { error } = await post(url, body);
+  if (!error) return;
+  btn.textContent = 'Reintentar'; btn.title = error;
+  setTimeout(() => { btn.textContent = label; btn.disabled = false; }, 1800);
 }
+const releaseOfficeClaim = (id, btn) => act(btn, '/api/claims/release', { id });
+const resolveHitl = (id, decision, btn) => act(btn, '/api/hitl/resolve', { id, decision });
 
 // Lo que dice el botón mientras se abre; vive fuera del DOM porque el panel se repinta con cada dato
 let openNote = null; // { id, text }
@@ -638,24 +586,15 @@ async function openEditor(cwd, file = '') {
     renderDetail();
   };
   say('Abriendo…');
-  try {
-    const r = await fetch('/api/open-editor', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-agent-canvas': '1' },
-      body: JSON.stringify({ cwd, ...(file ? { file } : {}) }),
-    });
-    const out = await r.json().catch(() => ({}));
-    if (r.ok && out.ok) say(`Abierto en ${EDITOR_NAME[out.editor] || 'el explorador'}`, 2200);
-    else say(out.error || 'No se pudo abrir', 4000);
-  } catch {
-    say('El servidor no responde', 4000);
-  }
+  const out = await post('/api/open-editor', { cwd, ...(file ? { file } : {}) });
+  if (out.error) say(out.error, 4000);
+  else say(`Abierto en ${EDITOR_NAME[out.editor] || 'el explorador'}`, 2200);
 }
 const EDITOR_NAME = { antigravity: 'Antigravity', cursor: 'Cursor', code: 'VS Code' };
 
 let syncStyleUi = () => {};
 const lg = document.createElement('div'); lg.className = 'cycle';
-lg.innerHTML = PHASES.map((p, i) => `<span data-phase="${i}" title="${p}" style="--c:${PH_COL[i]}">${PH_SHORT[i] || p}</span>`).join('') + '<button class="auto on" data-s="auto" title="Ciclo automático">Auto</button>';
+lg.innerHTML = STYLES.map((name, i) => `<span data-phase="${i}" title="Ver todos los proyectos en ${name}">${name}</span>`).join('') + '<button class="auto on" title="Cada proyecto con su propio estilo">Auto</button>';
 document.body.appendChild(lg);
 {
   let pinned = null;
@@ -669,11 +608,6 @@ document.body.appendChild(lg);
   syncStyleUi = (val) => { pinned = val; scene.setStyle(pinned); mark(); };
   lg.querySelectorAll('span[data-phase]').forEach((el, i) => el.addEventListener('click', () => syncStyleUi(pinned === i ? null : i)));
   lg.querySelector('.auto').addEventListener('click', () => syncStyleUi(null));
-}
-
-function recount() {
-  for (const k of ORDER) counts[k] = { working: 0, idle: 0, away: 0, total: 0 };
-  for (const s of data.sessions) { const c = counts[s.tool]; if (!c) continue; c[s.state]++; c.total++; }
 }
 
 addEventListener('keydown', (e) => {
@@ -715,27 +649,15 @@ function renderDetail() {
   const el = css('detail'), s = data.sessions.find((x) => x.id === selectedId);
   wcUi.attachScroll(el);
   if (!s) { wcUi.setPanel(false); syncDockState(); return; }
-  const tl = TOOLS[s.tool] || TOOLS.local;
-  const parent = s.parentId ? data.sessions.find((x) => x.id === s.parentId) || null : null;
-  const children = data.sessions.filter((x) => x.parentId === s.id);
-  const det = detailCache.get(s.id) || null;
-  el.classList.remove('hidden'); wcUi.setPanel(true); syncDockState(); el.style.setProperty('--c1', sessColor(s)); el.style.setProperty('--c2', sessColor(s));
+  el.classList.remove('hidden'); wcUi.setPanel(true); syncDockState(); el.style.setProperty('--c1', sessColor(s));
   const keep = el.scrollTop;
   setHTML(el, detailHTML(s, {
     demo: Boolean(data.demo),
     openText: openNote?.id === s.id ? openNote.text : '',
     cfg: CFG,
-    tool: tl,
     color: sessColor(s),
-    ago,
-    parent,
-    children,
-    colorOf: (id) => {
-      const target = data.sessions.find((x) => x.id === id);
-      return target ? sessColor(target) : '#86b27a';
-    },
-    detail: det,
-    claims: (data.claims || []).filter((cl) =>
+    detail: detailCache.get(s.id) || null,
+    claims: data.claims.filter((cl) =>
       (cl.cwd && s.cwd && cl.cwd.toLowerCase() === s.cwd.toLowerCase())
       || (cl.project && s.project && cl.project.toLowerCase() === s.project.toLowerCase())
     ),
@@ -780,9 +702,8 @@ function applyData(d) {
     claims: Array.isArray(d.claims) ? d.claims : [],
     sessions: realSessions.concat(fakeList),
   };
-  recount(); scene.setSessions(data.sessions);
-  initOfficeMenu();
-  updateTabBadge();
+  scene.setSessions(data.sessions);
+  updateAlertBadge();
   renderOffice();
   applyPendingInlineFocus();
   renderDetail();
@@ -807,12 +728,11 @@ setInterval(() => {
 {
   const P = document.createElement('div'); P.id = 'dbg'; P.className = 'hidden';
   const CN = [['indigo', 'Celeste', 'trabaja'], ['bermellon', 'Bermellón', 'espera'], ['siena', 'Siena', 'error/bucle/colisión'], ['salvia', 'Salvia', 'terminó'], ['ocre', 'Ocre', 'publicó/build'], ['violeta', 'Azul', 'contexto'], ['garanza', 'Garanza', 'cuota'], ['plomo', 'Plomo', 'debug/seo']];
-  const CH = { indigo: '#00b8ff', bermellon: '#ff0800', siena: '#2e3033', salvia: '#86b27a', ocre: '#ffc800', violeta: '#0000ff', garanza: '#ff0f99', plomo: '#f4f6fa' };
   P.innerHTML = `<div class="dh"><b>Taller</b><span id="fps">— fps</span><button id="dx" aria-label="Cerrar taller">×</button></div>
   <h5>Fase de todos los clusters</h5>
-  <div class="btns" id="phb"><button data-p="auto" class="on">Auto</button><button data-p="0">Tinta</button><button data-p="1">Arrecife</button><button data-p="2">Jardín</button><button data-p="3">Sistema solar</button></div>
+  <div class="btns" id="phb"><button data-p="auto" class="on">Auto</button>${STYLES.map((name, i) => `<button data-p="${i}">${name}</button>`).join('')}</div>
   <h5>Color del item seleccionado: <i id="dsel">ninguno</i></h5>
-  <div class="btns sw" id="dcol">${CN.map(([k, n, h]) => `<button data-c="${k}" style="border-left:5px solid ${CH[k]}" title="${h}">${n}</button>`).join('')}<button data-c="auto">Real</button><button data-c="rand-all" title="Asigna un color aleatorio de la paleta a todos los ítems presentes">Todos random</button><button data-c="auto-all" title="Restaura el color real de todos los ítems">Todos real</button></div>
+  <div class="btns sw" id="dcol">${CN.map(([k, n, h]) => `<button data-c="${k}" style="border-left:5px solid ${COLORS[k]}" title="${h}">${n}</button>`).join('')}<button data-c="auto">Real</button><button data-c="rand-all" title="Asigna un color aleatorio de la paleta a todos los ítems presentes">Todos random</button><button data-c="auto-all" title="Restaura el color real de todos los ítems">Todos real</button></div>
   <h5>Pulsos</h5>
   <div class="btns" id="dpul"><button data-a="rep">Repetir pulso</button><button data-a="all">Los 6 a la vez</button><button data-a="rapid">Ráfaga de colores</button></div>
   <h5>Clusters de prueba: <i id="dfinfo">ninguno</i></h5>
@@ -839,7 +759,7 @@ setInterval(() => {
   addEventListener('keydown', (e) => { if (e.key === '`' && !/input|textarea/i.test(e.target.tagName)) toggle(); });
   $('dx').onclick = toggle;
   $('phb').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; syncStyleUi(b.dataset.p === 'auto' ? null : +b.dataset.p); };
-  const PULSES = ['bermellon', 'ocre', 'siena', 'violeta', 'garanza', 'plomo'];
+  const PULSES = [...PULSE];
   $('dcol').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const c = b.dataset.c;

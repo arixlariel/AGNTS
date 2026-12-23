@@ -1,29 +1,5 @@
-import { TAU, clamp, lerp, rgba, mix, det01, smoothClosedPath, clusterBackdropVariation, clusterAnimVariation, hashStr as hashSeed } from './math-art.js';
-
-function basinMetrics(R, profile) {
-  if (!profile) return { bx: 0, by: 0, rx: R * 1.0, ry: R * 0.88 };
-  const bx = ((profile.minX + profile.maxX) * 0.5) * R;
-  const by = ((profile.minTopY + profile.maxBotY) * 0.5) * R;
-  const rx = Math.max(0.55, (profile.maxX - profile.minX) * 0.5) * R;
-  const ry = Math.max(0.55, (profile.maxBotY - profile.minTopY) * 0.5) * R;
-  return { bx, by, rx, ry };
-}
-
-function wcBlob(g, r, cx, cy, rx, ry, col, layers, alpha, ir = 0.28) {
-  for (let l = 0; l < layers; l++) {
-    const n = 24, ph2 = r.U(0, TAU), ph3 = r.U(0, TAU), ph5 = r.U(0, TAU);
-    const sc = 1 + r.G() * 0.03, ox = r.G() * rx * 0.04, oy = r.G() * ry * 0.04;
-    const pts = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU;
-      const m = 1 + Math.sin(a * 2 + ph2) * ir * 0.32 + Math.sin(a * 3 + ph3) * ir * 0.28 + Math.sin(a * 5 + ph5) * ir * 0.16;
-      pts.push([cx + ox + Math.cos(a) * rx * sc * m, cy + oy + Math.sin(a) * ry * sc * m]);
-    }
-    smoothClosedPath(g, pts);
-    g.fillStyle = rgba(col, alpha);
-    g.fill();
-  }
-}
+// Arrecife: poza en penumbra con rayos de sol, crestas, algas y peces; las corrientes unen a cada hilo con su agente.
+import { TAU, clamp, lerp, smoothstep, rgba, mix, det01, hashStr, wcBlob, lightShaft, basinMetrics, clusterVariation } from './math-art.js';
 
 function drawRidge(g, r, bx, rx, ry, yBase, amp, freq, phase, col, rimCol, rimAlpha, blurPx) {
   g.save();
@@ -162,13 +138,12 @@ function drawFishSchool(g, r, cx, cy, count, col, rimCol, dirAng, spreadX, sprea
   g.restore();
 }
 
-export function paintReefStain(x, r, R, size, bgOpacity = 1, opts = {}) {
-  const SC = opts.SC || 1;
+export function paintReefStain(x, r, R, size, bgOpacity, opts) {
   const { bx, by, rx, ry } = basinMetrics(R, opts.profile);
-  const v = clusterBackdropVariation(opts.clusterKey, r);
+  const v = clusterVariation(opts.clusterKey);
   const refR = (rx + ry) * 0.5;
   // Convert normalized blur ratios into true device/canvas pixels (ctx.filter blur is NOT scaled by ctx.scale).
-  const pxR = refR * SC;
+  const pxR = refR * opts.SC;
   const op = Math.min(1.18, bgOpacity);
   const gOp = v.glowScale;
 
@@ -226,39 +201,18 @@ export function paintReefStain(x, r, R, size, bgOpacity = 1, opts = {}) {
     const centerBias = 1 - Math.abs(f - 0.52) * 1.15;
     const str = r.U(0.16, 0.34) * (0.72 + Math.max(0, centerBias) * 0.65) * gOp;
     const lenF = r.U(0.62, 0.98);
-    const a1 = Math.PI * 0.5 + ang - spread * 0.5;
-    const a2 = Math.PI * 0.5 + ang + spread * 0.5;
     const d0 = ry * 0.20, d1 = ry * 2.15 * lenF;
-    const x10 = sunX + Math.cos(a1) * d0, y10 = sunY + Math.sin(a1) * d0;
-    const x20 = sunX + Math.cos(a2) * d0, y20 = sunY + Math.sin(a2) * d0;
-    const x11 = sunX + Math.cos(a1) * d1, y11 = sunY + Math.sin(a1) * d1;
-    const x21 = sunX + Math.cos(a2) * d1, y21 = sunY + Math.sin(a2) * d1;
-
-    x.save();
-    x.filter = `blur(${rayBlur.toFixed(1)}px)`;
-    const lg = x.createLinearGradient((x10 + x20) * 0.5, (y10 + y20) * 0.5, (x11 + x21) * 0.5, (y11 + y21) * 0.5);
-    lg.addColorStop(0, `rgba(175,240,255,${clamp(str * 0.48, 0, 0.68).toFixed(3)})`);
-    lg.addColorStop(0.28, `rgba(145,228,248,${clamp(str * 0.36, 0, 0.52).toFixed(3)})`);
-    lg.addColorStop(0.68, `rgba(92,195,220,${clamp(str * 0.12, 0, 0.24).toFixed(3)})`);
-    lg.addColorStop(1, 'rgba(70,165,200,0)');
-    x.fillStyle = lg;
-    x.beginPath(); x.moveTo(x10, y10); x.lineTo(x20, y20); x.lineTo(x21, y21); x.lineTo(x11, y11); x.closePath(); x.fill();
-    x.restore();
-
-    x.save();
-    x.filter = `blur(${blurCore.toFixed(1)}px)`;
-    const ca = (a1 + a2) * 0.5, cs = spread * 0.20;
-    const cx10 = sunX + Math.cos(ca - cs) * d0, cy10 = sunY + Math.sin(ca - cs) * d0;
-    const cx20 = sunX + Math.cos(ca + cs) * d0, cy20 = sunY + Math.sin(ca + cs) * d0;
-    const cx11 = sunX + Math.cos(ca - cs) * (d1 * 0.85), cy11 = sunY + Math.sin(ca - cs) * (d1 * 0.85);
-    const cx21 = sunX + Math.cos(ca + cs) * (d1 * 0.85), cy21 = sunY + Math.sin(ca + cs) * (d1 * 0.85);
-    const lg2 = x.createLinearGradient((cx10 + cx20) * 0.5, (cy10 + cy20) * 0.5, (cx11 + cx21) * 0.5, (cy11 + cy21) * 0.5);
-    lg2.addColorStop(0, `rgba(226,250,255,${clamp(str * 0.62, 0, 0.78).toFixed(3)})`);
-    lg2.addColorStop(0.48, `rgba(160,235,250,${clamp(str * 0.20, 0, 0.36).toFixed(3)})`);
-    lg2.addColorStop(1, 'rgba(120,210,235,0)');
-    x.fillStyle = lg2;
-    x.beginPath(); x.moveTo(cx10, cy10); x.lineTo(cx20, cy20); x.lineTo(cx21, cy21); x.lineTo(cx11, cy11); x.closePath(); x.fill();
-    x.restore();
+    lightShaft(x, sunX, sunY, ang, spread, d0, d1, rayBlur, [
+      [0, `rgba(175,240,255,${clamp(str * 0.48, 0, 0.68).toFixed(3)})`],
+      [0.28, `rgba(145,228,248,${clamp(str * 0.36, 0, 0.52).toFixed(3)})`],
+      [0.68, `rgba(92,195,220,${clamp(str * 0.12, 0, 0.24).toFixed(3)})`],
+      [1, 'rgba(70,165,200,0)'],
+    ]);
+    lightShaft(x, sunX, sunY, ang, spread * 0.4, d0, d1 * 0.85, blurCore, [
+      [0, `rgba(226,250,255,${clamp(str * 0.62, 0, 0.78).toFixed(3)})`],
+      [0.48, `rgba(160,235,250,${clamp(str * 0.20, 0, 0.36).toFixed(3)})`],
+      [1, 'rgba(120,210,235,0)'],
+    ]);
   }
 
   // Surface caustic ripples along top water edge (variable count & shimmer)
@@ -447,10 +401,6 @@ export function drawReefCurrent(ctx, x1, y1, x2, y2, cc, ck, R, w1, t, hid, impo
   const count = 4, spacing = lerp(0.024, 0.044, det01(hid, 7)), pause = lerp(0.08, 0.28, det01(hid, 8));
   const cycle = 1 + (count - 1) * spacing + pause;
   const head = (t * dotSpd + hid * cycle) % cycle;
-  const smoothstep = (e0, e1, v) => {
-    const x = clamp((v - e0) / (e1 - e0), 0, 1);
-    return x * x * (3 - 2 * x);
-  };
   for (let k = 0; k < count; k++) {
     const ft = head - k * spacing;
     if (ft <= 0 || ft >= 1) continue;
@@ -474,10 +424,10 @@ export function drawReefCurrent(ctx, x1, y1, x2, y2, cc, ck, R, w1, t, hid, impo
   ctx.restore();
 }
 
-export function drawReefForegroundRays(ctx, cx, cy, R, w1, t, profile = null, seed = 0) {
+export function drawReefForegroundRays(ctx, cx, cy, R, w1, t, profile, key) {
   const { bx, by, rx, ry } = basinMetrics(R, profile);
-  const v = clusterAnimVariation(seed);
-  const numSeed = typeof seed === 'number' ? seed : hashSeed(seed) / 4294967296;
+  const v = clusterVariation(key);
+  const numSeed = hashStr(key) / 4294967296;
   const refR = (rx + ry) * 0.5;
   const driftSpd = lerp(0.18, 0.34, det01(numSeed, 1)) * v.animSpeed;
   const pulseSpd = lerp(0.32, 0.62, det01(numSeed, 2)) * v.animSpeed;

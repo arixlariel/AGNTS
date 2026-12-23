@@ -1,21 +1,9 @@
+// Jardín: cielo de hora dorada, tres colinas, dientes de león y senderos de musgo entre cada hilo y su agente.
 import { gardenHillY } from './item-layout.js';
-import { TAU, clamp, rgba, mix, hashStr, rngf, mkCanvas, smoothClosedPath, clusterAnimVariation } from './math-art.js';
+import { TAU, clamp, rgba, mix, hashStr, rngf, mkCanvas, wcBlob as bloom, lightShaft, clusterVariation } from './math-art.js';
 
-function wcBlob(g, r, cx, cy, rx, ry, col, layers, alpha, ir = 0.28) {
-  for (let l = 0; l < layers; l++) {
-    const n = 24, ph2 = r.U(0, TAU), ph3 = r.U(0, TAU), ph5 = r.U(0, TAU);
-    const sc = 1 + r.G() * 0.035, ox = r.G() * rx * 0.045, oy = r.G() * ry * 0.045;
-    const pts = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU;
-      const m = 1 + Math.sin(a * 2 + ph2) * ir * 0.34 + Math.sin(a * 3 + ph3) * ir * 0.26 + Math.sin(a * 5 + ph5) * ir * 0.14;
-      pts.push([cx + ox + Math.cos(a) * rx * sc * m, cy + oy + Math.sin(a) * ry * sc * m]);
-    }
-    smoothClosedPath(g, pts);
-    g.fillStyle = rgba(col, alpha);
-    g.fill();
-  }
-}
+const MEADOW = [0.035, 0.045, 0.34, 0.26, 0.14];
+const wcBlob = (x, r, cx, cy, rx, ry, col, layers, alpha, ir) => bloom(x, r, cx, cy, rx, ry, col, layers, alpha, ir, MEADOW);
 
 function drawMeadowRidge(x, r, R, yFn, colTop, colBot, rimCol, rimAlpha, blurPx) {
   x.save();
@@ -291,10 +279,9 @@ function drawFeatheryDandelionSeed(ctx, px, py, rk, rot, alpha, seedId, windDir 
   ctx.restore();
 }
 
-export function paintGardenStain(x, r, R, size, bgOpacity = 1, opts = {}) {
-  const SC = opts.SC || 1;
+export function paintGardenStain(x, r, R, size, bgOpacity, opts) {
   // Convert normalized blur ratios into true offscreen canvas pixels (ctx.filter blur does not scale with ctx.scale).
-  const pxR = R * SC;
+  const pxR = R * opts.SC;
   const op = Math.min(1.15, bgOpacity);
 
   // 1. Luminous Golden Hour sky wash
@@ -338,38 +325,17 @@ export function paintGardenStain(x, r, R, size, bgOpacity = 1, opts = {}) {
   const bRay = clamp(pxR * 0.014, 1.4, 9.5);
   const bCore = clamp(pxR * 0.005, 0.7, 3.8);
   for (const [ang, spread, str, lenF] of rays) {
-    const a1 = Math.PI * 0.5 + ang - spread * 0.5;
-    const a2 = Math.PI * 0.5 + ang + spread * 0.5;
     const d0 = R * 0.22, d1 = R * 2.35 * lenF;
-    const x10 = rSrcX + Math.cos(a1) * d0, y10 = rSrcY + Math.sin(a1) * d0;
-    const x20 = rSrcX + Math.cos(a2) * d0, y20 = rSrcY + Math.sin(a2) * d0;
-    const x11 = rSrcX + Math.cos(a1) * d1, y11 = rSrcY + Math.sin(a1) * d1;
-    const x21 = rSrcX + Math.cos(a2) * d1, y21 = rSrcY + Math.sin(a2) * d1;
-
-    x.save();
-    x.filter = `blur(${bRay.toFixed(1)}px)`;
-    const lg = x.createLinearGradient((x10 + x20) * 0.5, (y10 + y20) * 0.5, (x11 + x21) * 0.5, (y11 + y21) * 0.5);
-    lg.addColorStop(0, `rgba(255,252,226,${(str * 0.62).toFixed(3)})`);
-    lg.addColorStop(0.45, `rgba(255,242,196,${(str * 0.34).toFixed(3)})`);
-    lg.addColorStop(1, 'rgba(255,236,184,0)');
-    x.fillStyle = lg;
-    x.beginPath(); x.moveTo(x10, y10); x.lineTo(x20, y20); x.lineTo(x21, y21); x.lineTo(x11, y11); x.closePath(); x.fill();
-    x.restore();
-
-    x.save();
-    x.filter = `blur(${bCore.toFixed(1)}px)`;
-    const ca = (a1 + a2) * 0.5, cs = spread * 0.18;
-    const cx10 = rSrcX + Math.cos(ca - cs) * d0, cy10 = rSrcY + Math.sin(ca - cs) * d0;
-    const cx20 = rSrcX + Math.cos(ca + cs) * d0, cy20 = rSrcY + Math.sin(ca + cs) * d0;
-    const cx11 = rSrcX + Math.cos(ca - cs) * (d1 * 0.85), cy11 = rSrcY + Math.sin(ca - cs) * (d1 * 0.85);
-    const cx21 = rSrcX + Math.cos(ca + cs) * (d1 * 0.85), cy21 = rSrcY + Math.sin(ca + cs) * (d1 * 0.85);
-    const lg2 = x.createLinearGradient((cx10 + cx20) * 0.5, (cy10 + cy20) * 0.5, (cx11 + cx21) * 0.5, (cy11 + cy21) * 0.5);
-    lg2.addColorStop(0, `rgba(255,254,238,${(str * 0.52).toFixed(3)})`);
-    lg2.addColorStop(0.55, `rgba(255,244,204,${(str * 0.16).toFixed(3)})`);
-    lg2.addColorStop(1, 'rgba(255,240,190,0)');
-    x.fillStyle = lg2;
-    x.beginPath(); x.moveTo(cx10, cy10); x.lineTo(cx20, cy20); x.lineTo(cx21, cy21); x.lineTo(cx11, cy11); x.closePath(); x.fill();
-    x.restore();
+    lightShaft(x, rSrcX, rSrcY, ang, spread, d0, d1, bRay, [
+      [0, `rgba(255,252,226,${(str * 0.62).toFixed(3)})`],
+      [0.45, `rgba(255,242,196,${(str * 0.34).toFixed(3)})`],
+      [1, 'rgba(255,236,184,0)'],
+    ]);
+    lightShaft(x, rSrcX, rSrcY, ang, spread * 0.36, d0, d1 * 0.85, bCore, [
+      [0, `rgba(255,254,238,${(str * 0.52).toFixed(3)})`],
+      [0.55, `rgba(255,244,204,${(str * 0.16).toFixed(3)})`],
+      [1, 'rgba(255,240,190,0)'],
+    ]);
   }
   x.restore();
 
@@ -475,7 +441,7 @@ export function drawGardenSkyAmbiance(ctx, cx, cy, R, w2, t, key, seeds) {
   const cacheKey = `${baseKey}:${seeds.length}`;
   let meta = seedMetaCache.get(cacheKey);
   if (!meta) {
-    const v = clusterAnimVariation(baseKey);
+    const v = clusterVariation(baseKey);
     const items = seeds.map((_, i) => {
       const seedId = hashStr(`${baseKey}:dand:${i}`);
       const sr = rngf(seedId + 101);
