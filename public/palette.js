@@ -24,5 +24,6 @@ export const STATUS_COLOR = { waiting: 'bermellon', quota: 'garanza', error: 'si
 // Del más al menos urgente. Los cuatro primeros piden algo de ti: son los que cuentan como alerta
 export const COLOR_PRIORITY = ['bermellon', 'garanza', 'siena', 'violeta', 'plomo', 'ocre', 'indigo', 'salvia'];
 export const ALERT_COLORS = COLOR_PRIORITY.slice(0, 4);
+export const isAlertStatus = (status) => ALERT_COLORS.includes(STATUS_COLOR[status]);
 // Al pasar a uno de estos colores cae una gota sobre el agente
 export const PULSE = new Set(['bermellon', 'ocre', 'siena', 'violeta', 'garanza', 'plomo']);

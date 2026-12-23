@@ -3,17 +3,11 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { fmtTok } from './public/format.js';
 import { createConfig } from './lib/config.mjs';
+import { createOffice } from './lib/office.mjs';
 import { createSnapshot } from './lib/snapshot.mjs';
-import {
-  buildOfficeStatus,
-  buildProjectBrief,
-  buildSessionHandoff,
-  readClaims,
-  formatClaimPublic,
-  upsertClaim,
-  releaseClaim,
-} from './lib/office.mjs';
+import { dataDir } from './lib/storage.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -44,13 +38,6 @@ Options:
   -h, --help                     Show this help
 `;
 
-function fmtTokens(n) {
-  if (!Number.isFinite(n)) return '-';
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
-  return String(n);
-}
-
 function fmtGit(g) {
   if (!g) return '';
   const parts = [];
@@ -61,14 +48,9 @@ function fmtGit(g) {
   return parts.length ? `[${parts.join(' ')}]` : '';
 }
 
-function fmtAlert(s) {
-  const tags = [];
-  if (s.hitlPending) tags.push(`hitl:${s.hitlPending.toolName}`);
-  if (s.loop) tags.push('loop');
-  if (s.collision) tags.push('collision');
-  if (s.status && !tags.length) tags.push(s.status);
-  return tags.join(',');
-}
+const claimLine = (c, where = c.scope) => `  ${c.id} ${c.agent} -> ${where} (${c.expiresInMin}m)${c.note ? ` ${c.note}` : ''}`;
+const claimLines = (list, where) => (list.length ? ['Claims:', ...list.map((c) => claimLine(c, where?.(c)))] : []);
+const inProject = (c) => `${c.project}:${c.scope}`;
 
 function printStatus(st) {
   const t = st.totals;
@@ -79,7 +61,7 @@ function printStatus(st) {
       const extra = [];
       if (h.quota5h?.pct != null) extra.push(`5h:${h.quota5h.pct}%`);
       if (h.quotaWeek?.pct != null) extra.push(`wk:${h.quotaWeek.pct}%`);
-      if (h.tokens5h != null) extra.push(`tok5h:${fmtTokens(h.tokens5h)}`);
+      if (h.tokens5h != null) extra.push(`tok5h:${fmtTok(h.tokens5h)}`);
       if (h.cacheHitPct != null) extra.push(`cache:${h.cacheHitPct}%`);
       lines.push(`  ${h.id}: ${h.sessions} (${h.working}w/${h.alerts}a)${extra.length ? ' ' + extra.join(' ') : ''}`);
     }
@@ -99,47 +81,31 @@ function printStatus(st) {
   }
   if (st.alerts.length) {
     lines.push('Alerts:');
-    for (const a of st.alerts) lines.push(`  [${fmtAlert(a)}] ${a.tool}/${a.project}: ${a.title} (${a.id})`);
+    for (const a of st.alerts) lines.push(`  [${a.hitlPending ? `approve ${a.hitlPending.toolName}` : a.status}] ${a.tool}/${a.project}: ${a.title} (${a.id})`);
   }
-  if (st.claims.length) {
-    lines.push('Claims:');
-    for (const c of st.claims) lines.push(`  ${c.id} ${c.agent} -> ${c.project}:${c.scope} (${c.expiresInMin}m)${c.note ? ' ' + c.note : ''}`);
-  }
+  lines.push(...claimLines(st.claims, inProject));
   console.log(lines.join('\n'));
 }
 
 function printBrief(b) {
-  if (!b.found) {
-    console.log(`Project not found: ${b.project || b.cwd || '(empty)'}`);
-    return;
-  }
   const git = fmtGit(b.git);
   const lines = [`Project: ${b.project}${git ? ' ' + git : ''}${b.cwd ? ` (${b.cwd})` : ''}`];
   lines.push(`Sessions: ${b.counts.total} total, ${b.counts.working} working, ${b.counts.alerts} alerts, ${b.counts.claims} claims`);
   for (const s of b.sessions) {
-    const al = fmtAlert(s);
-    const ctx = s.ctx?.pct != null ? ` ctx:${s.ctx.pct}%` : '';
-    lines.push(`  ${s.state}${al ? '/' + al : ''} ${s.tool} ${s.id} - ${s.title}${ctx}`);
+    lines.push(`  ${s.state}${s.status ? `/${s.status}` : ''} ${s.tool} ${s.id} - ${s.title}${s.ctx ? ` ctx:${s.ctx.pct}%` : ''}`);
   }
   if (b.recentFiles.length) lines.push(`Recent files: ${b.recentFiles.slice(0, 12).join(', ')}`);
-  if (b.claims.length) {
-    lines.push('Claims:');
-    for (const c of b.claims) lines.push(`  ${c.id} ${c.agent} -> ${c.scope} (${c.expiresInMin}m)${c.note ? ' ' + c.note : ''}`);
-  }
+  lines.push(...claimLines(b.claims));
   console.log(lines.join('\n'));
 }
 
 function printHandoff(h) {
-  if (!h.found) {
-    console.log(h.error || 'Session not found');
-    return;
-  }
   const s = h.session;
   const git = fmtGit(h.git);
   const lines = [`Handoff: ${s.id} (${s.tool}, ${s.state}${s.status ? '/' + s.status : ''})`];
   lines.push(`Title: ${s.title}`);
   lines.push(`Project: ${s.project}${git ? ' ' + git : ''}${s.cwd ? ` (${s.cwd})` : ''}`);
-  if (s.ctx) lines.push(`Context: ${fmtTokens(s.ctx.used)}/${fmtTokens(s.ctx.max)}${s.ctx.pct != null ? ` (${s.ctx.pct}%)` : ''}${s.cacheHitPct != null ? ` cache:${s.cacheHitPct}%` : ''}`);
+  if (s.ctx) lines.push(`Context: ${fmtTok(s.ctx.used)}/${fmtTok(s.ctx.max)}${s.ctx.pct != null ? ` (${s.ctx.pct}%)` : ''}${s.cacheHitPct != null ? ` cache:${s.cacheHitPct}%` : ''}`);
   if (h.hierarchy.parent) lines.push(`Parent: ${h.hierarchy.parent.id} (${h.hierarchy.parent.title})`);
   if (h.hierarchy.children.length) lines.push(`Children: ${h.hierarchy.children.map((c) => `${c.id}:${c.state}`).join(', ')}`);
   if (h.claims.length) lines.push(`Claims: ${h.claims.map((c) => `${c.agent}:${c.scope}(${c.expiresInMin}m)`).join(', ')}`);
@@ -151,135 +117,33 @@ function printHandoff(h) {
   console.log(lines.join('\n'));
 }
 
-function printClaims(list) {
-  if (!list.length) { console.log('No active claims.'); return; }
-  for (const c of list) console.log(`${c.id} ${c.agent} -> ${c.project}:${c.scope} (${c.expiresInMin}m)${c.note ? ' ' + c.note : ''}`);
+function printClaim({ claim: c, conflicts }) {
+  console.log(`Claimed ${c.id}: ${c.agent} -> ${inProject(c)} (${c.expiresInMin}m)`);
+  if (conflicts.length) console.log([`Conflicts (${conflicts.length}):`, ...conflicts.map((x) => claimLine(x))].join('\n'));
 }
+const printClaims = ({ claims }) => console.log(claims.length ? claims.map((c) => claimLine(c, inProject(c)).trim()).join('\n') : 'No active claims.');
 
-const rawArgs = process.argv.slice(2);
-const firstIsFlag = !rawArgs[0] || rawArgs[0].startsWith('-');
-const cmd = firstIsFlag ? 'status' : rawArgs[0];
-const flagArgs = firstIsFlag ? rawArgs : rawArgs.slice(1);
-if (cmd === 'help' || rawArgs.includes('--help') || rawArgs.includes('-h')) {
-  console.log(HELP.trimEnd());
-  process.exit(0);
-}
-
-let parsed;
+const stop = (message) => { console.error(message); process.exit(1); };
+const argv = process.argv.slice(2), cmd = !argv[0] || argv[0].startsWith('-') ? 'status' : argv.shift();
+const string = { type: 'string' }, flag = { type: 'boolean' };
+let args;
 try {
-  parsed = parseArgs({
-    args: flagArgs,
-    allowPositionals: true,
-    options: {
-      tool: { type: 'string' },
-      project: { type: 'string' },
-      cwd: { type: 'string' },
-      active: { type: 'boolean', default: false },
-      id: { type: 'string' },
-      limit: { type: 'string' },
-      agent: { type: 'string' },
-      scope: { type: 'string' },
-      note: { type: 'string' },
-      ttl: { type: 'string' },
-      demo: { type: 'boolean', default: false },
-      json: { type: 'boolean', default: false },
-      help: { type: 'boolean', short: 'h', default: false },
-    },
-  });
-} catch (err) {
-  console.error(err.message);
-  process.exit(1);
-}
+  args = parseArgs({ args: argv, allowPositionals: true, options: { tool: string, project: string, cwd: string, active: flag, id: string, limit: string, agent: string, scope: string, note: string, ttl: string, demo: flag, json: flag, help: { ...flag, short: 'h' } } });
+} catch (e) { stop(e.message); }
 
-const { values: v, positionals } = parsed;
-if (v.help) {
-  console.log(HELP.trimEnd());
-  process.exit(0);
-}
-
-const config = createConfig(ROOT);
-const getSnap = () => createSnapshot({ root: ROOT, config, forceDemo: v.demo })();
-const out = (data, printer) => {
-  if (v.json) console.log(JSON.stringify(data, null, 2));
-  else printer(data);
+const { values: v, positionals: [first] } = args, dir = dataDir(ROOT);
+const office = createOffice({ dir, snapshot: createSnapshot({ dir, config: createConfig(dir), forceDemo: v.demo }) });
+const project = v.project || first;
+const COMMANDS = {
+  status: () => [office.status({ tool: v.tool, project, onlyActive: v.active }), printStatus],
+  brief: () => (project || v.cwd ? [office.brief({ project, cwd: v.cwd }), printBrief, 'Project not found'] : stop('Missing project name or --cwd')),
+  handoff: () => (v.id || first || v.project || v.cwd ? [office.handoff({ id: v.id || first, project: v.project, cwd: v.cwd, limit: v.limit }), printHandoff] : stop('Missing session id, --project, or --cwd')),
+  claim: () => [office.claim({ agent: v.agent, project, cwd: v.cwd, scope: v.scope, note: v.note, ttlMin: v.ttl }), printClaim],
+  release: () => [office.release({ id: v.id || first, agent: v.agent, project: v.project, cwd: v.cwd, scope: v.scope }), (r) => console.log(`Released ${r.released} claim(s). Remaining: ${r.remaining}`)],
+  claims: () => [office.claims(), printClaims],
 };
-
-switch (cmd) {
-  case 'status': {
-    const data = buildOfficeStatus(getSnap(), {
-      tool: v.tool,
-      project: v.project || positionals[0],
-      onlyActive: v.active,
-    });
-    out(data, printStatus);
-    break;
-  }
-  case 'brief': {
-    const project = v.project || positionals[0];
-    if (!project && !v.cwd) {
-      console.error('Missing project name or --cwd');
-      process.exit(1);
-    }
-    const data = buildProjectBrief(getSnap(), { project, cwd: v.cwd });
-    out(data, printBrief);
-    if (!data.found) process.exit(1);
-    break;
-  }
-  case 'handoff': {
-    const id = v.id || positionals[0];
-    if (!id && !v.project && !v.cwd) {
-      console.error('Missing session id, --project, or --cwd');
-      process.exit(1);
-    }
-    const limit = v.limit ? Number(v.limit) : 25;
-    const data = buildSessionHandoff(getSnap(), { id, project: v.project, cwd: v.cwd, limit });
-    out(data, printHandoff);
-    if (!data.found) process.exit(1);
-    break;
-  }
-  case 'claim': {
-    const res = upsertClaim(ROOT, {
-      agent: v.agent,
-      project: v.project || positionals[0],
-      cwd: v.cwd,
-      scope: v.scope,
-      note: v.note,
-      ttlMin: v.ttl ? Number(v.ttl) : undefined,
-    });
-    out(res, (r) => {
-      if (!r.ok) { console.error(r.error); return; }
-      const c = r.claim;
-      console.log(`Claimed ${c.id}: ${c.agent} -> ${c.project}:${c.scope} (${c.expiresInMin}m)`);
-      if (r.conflicts?.length) {
-        console.log(`Conflicts (${r.conflicts.length}):`);
-        for (const x of r.conflicts) console.log(`  ${x.id} ${x.agent} -> ${x.scope} (${x.expiresInMin}m)`);
-      }
-    });
-    if (!res.ok) process.exit(1);
-    break;
-  }
-  case 'release': {
-    const res = releaseClaim(ROOT, {
-      id: v.id || positionals[0],
-      agent: v.agent,
-      project: v.project,
-      cwd: v.cwd,
-      scope: v.scope,
-    });
-    out(res, (r) => {
-      if (!r.ok) { console.error(r.error); return; }
-      console.log(`Released ${r.released} claim(s). Remaining: ${r.remaining}`);
-    });
-    if (!res.ok) process.exit(1);
-    break;
-  }
-  case 'claims': {
-    const now = Date.now();
-    const list = readClaims(ROOT, now).map((c) => formatClaimPublic(c, now));
-    out({ ok: true, claims: list }, (r) => printClaims(r.claims));
-    break;
-  }
-  default:
-    console.error(`Unknown command: ${cmd}\nRun "agent-canvas help" for usage.`);
-    process.exit(1);
-}
+if (cmd === 'help' || v.help) { console.log(HELP.trimEnd()); process.exit(0); }
+if (!Object.hasOwn(COMMANDS, cmd)) stop(`Unknown command: ${cmd}\nRun "agent-canvas help" for usage.`);
+const [data, print, missing] = COMMANDS[cmd](), failed = data.ok === false || data.found === false;
+if (v.json) console.log(JSON.stringify(data, null, 2)); else if (failed) console.error(data.error || missing); else print(data);
+process.exitCode = failed ? 1 : 0;

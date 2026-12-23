@@ -16,10 +16,19 @@ export const ago = (t, now = Date.now()) => span(now - t)?.join('') || 'ahora';
 export const agoText = (t, now = Date.now()) => { const a = ago(t, now); return a === 'ahora' ? a : `hace ${a}`; };
 export const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// Lo que falta hasta una fecha (en segundos o milisegundos): '45m', '3h 20m', '4d'
+// Lo que falta hasta una fecha: '45m', '3h 20m', '4d'
 export const fmtReset = (t, now = Date.now()) => {
-  const ms = (typeof t === 'number' && t < 1e12 ? t * 1000 : Number(t)) - now;
-  if (!t || !Number.isFinite(ms) || ms <= 0) return '';
+  const ms = t - now;
+  if (!t || !(ms > 0)) return '';
   const min = Math.round(ms / 60_000), h = Math.floor(min / 60);
   return min < 60 ? `${min}m` : h < 48 ? `${h}h${min % 60 ? ` ${min % 60}m` : ''}` : `${Math.round(h / 24)}d`;
+};
+
+// Hora de una fecha próxima: 'las 4:10', 'mañana a las 9:00', 'el viernes', 'el 3 de enero'
+export const untilText = (t, now = Date.now()) => {
+  const d = new Date(t), day = new Date(now), time = `${d.getHours() === 1 ? 'la' : 'las'} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (d.toDateString() === day.toDateString()) return time;
+  day.setDate(day.getDate() + 1);
+  if (d.toDateString() === day.toDateString()) return `mañana a ${time}`;
+  return t - now < 6 * 86_400_000 ? `el ${d.toLocaleDateString('es', { weekday: 'long' })}` : `el ${d.getDate()} de ${d.toLocaleDateString('es', { month: 'long' })}`;
 };

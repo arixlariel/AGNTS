@@ -1,172 +1,120 @@
 #!/usr/bin/env node
-// Agent Canvas — servidor local (sin dependencias). Solo escucha en 127.0.0.1.
+// Agent Canvas: servidor local sin dependencias. Solo escucha en 127.0.0.1.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { createApi } from './lib/api.mjs';
 import { createConfig } from './lib/config.mjs';
-import { createSnapshot } from './lib/snapshot.mjs';
-import { handleLayout } from './lib/layout.mjs';
 import { createHitlQueue } from './lib/hitl.mjs';
-import { createApiDispatcher } from './lib/api.mjs';
-import { readJsonBody } from './lib/storage.mjs';
+import { createSnapshot } from './lib/snapshot.mjs';
+import { dataDir, readJsonBody } from './lib/storage.mjs';
+import { SEC, stat } from './lib/util.mjs';
 
-const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const PUB = path.join(ROOT, 'public');
-const args = new Set(process.argv.slice(2));
-const PORT = Number(process.env.PORT) || 4747;
-const forceDemo = args.has('--demo');
-const config = createConfig(ROOT);
+const ROOT = path.dirname(fileURLToPath(import.meta.url)), PUB = path.join(ROOT, 'public'), DIR = dataDir(ROOT);
+const args = new Set(process.argv.slice(2)), forceDemo = args.has('--demo');
+const PORT = Number(process.env.PORT || 4747);
+const EVERY = 2 * SEC;
+const MAX_LAG = 8 << 20; // una pestaña que no lee lo que se le manda no puede acumularlo sin fin
 
-const MIME = { '.mjs': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png' };
-const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json']);
-const staticCache = new Map(); // file -> { etag, raw, gz }
-
-let last = null, lastJson = '', lastSig = '', lastGz = null;
+/* ───────── estado ───────── */
+const config = createConfig(DIR), hitl = createHitlQueue({ onChange: () => refresh() });
+const snapshot = createSnapshot({ dir: DIR, config, forceDemo, hitl });
 const clients = new Set();
-const hitl = createHitlQueue({ onChange: () => refresh() });
-const snapshot = createSnapshot({ root: ROOT, config, forceDemo, hitl });
-const dispatchApi = createApiDispatcher({
-  root: ROOT,
-  config,
-  getState: () => last || snapshot(),
-  onMutate: () => refresh(),
-});
-
-function broadcast(chunk) {
-  for (const c of clients) {
-    try { c.write(chunk); } catch { clients.delete(c); }
-  }
-}
+let state, json, sig, readAt = 0;
 
 function refresh() {
   try {
-    last = snapshot();
-    const { now: _now, ...deterministic } = last;
-    const sig = JSON.stringify(deterministic);
-    if (sig !== lastSig) {
-      lastSig = sig;
-      lastJson = JSON.stringify(last);
-      lastGz = null;
-      broadcast(`data: ${lastJson}\n\n`);
-    }
-  } catch (e) { console.error('snapshot error', e); }
+    readAt = Date.now();
+    const next = snapshot(readAt), { now, ...rest } = next, nextSig = JSON.stringify(rest);
+    if (nextSig === sig) return;
+    state = next; sig = nextSig; json = JSON.stringify(next);
+    for (const c of clients) if (c.writableLength > MAX_LAG) c.destroy(); else c.write(`data: ${json}\n\n`);
+  } catch (e) { console.error('No se pudo leer el estado:', e); }
 }
-setInterval(refresh, 2000).unref();
-setInterval(() => { if (clients.size) broadcast(': keepalive\n\n'); }, 25_000).unref();
+/** Sin nadie mirando no se lee nada: se pone al día al preguntar. */
+const fresh = () => { if (Date.now() - readAt > EVERY) refresh(); };
+setInterval(() => { if (clients.size) refresh(); }, EVERY).unref();
+setInterval(() => { for (const c of clients) c.write(': sigo aquí\n\n'); }, 25 * SEC).unref();
 refresh();
 
-const HOST_OK = /^(127\.0\.0\.1|localhost)(:\d+)?$/;
-const wantsGzip = (req) => /\bgzip\b/i.test(req.headers['accept-encoding'] || '');
+const api = createApi({ dir: DIR, config, hitl, getState: () => { fresh(); return state; }, onChange: refresh });
+
+/* ───────── peticiones ───────── */
+const HEADERS = {
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin',
+  // los editores lo abren en un marco propio; ninguna web puede hacerlo
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' vscode-webview: vscode-file:",
+};
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8' };
+
+function send(req, res, status, type, body, headers = {}) {
+  const zip = body.length > 1400 && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  res.writeHead(status, { ...HEADERS, 'Content-Type': type, 'Cache-Control': 'no-store', ...headers, ...(zip && { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }) });
+  res.end(zip ? zlib.gzipSync(body, { level: 1 }) : body);
+}
+const sendJson = (req, res, { status, data }) => send(req, res, status, 'application/json', JSON.stringify(data));
+
+/** Una web abierta en el navegador también alcanza 127.0.0.1: solo se atiende a esta página y a programas de esta máquina. */
+function isForeign({ headers }) {
+  const { host = '', origin } = headers, site = headers['sec-fetch-site'];
+  return !/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) || (origin && origin !== `http://${host}`) || (site && !/^(same-origin|none)$/.test(site));
+}
+
+function openStream(req, res) {
+  fresh();
+  res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+  res.write(`data: ${json}\n\n`);
+  clients.add(res);
+  res.on('close', () => clients.delete(res));
+}
+
+/** El hook PermissionRequest de Claude Code se queda esperando hasta que alguien decide. */
+async function claudeHook(req, res) {
+  const { id, answer } = hitl.ask(await readJsonBody(req, 256_000));
+  res.on('close', () => hitl.cancel(id));
+  const data = await answer;
+  if (!res.destroyed) sendJson(req, res, { status: 200, data });
+}
+
+function sendFile(req, res, pathname) {
+  const [, name, ext] = pathname.match(/^\/([\w-]+)\.(html|js|css)$/) || (pathname === '/' ? [0, 'index', 'html'] : []);
+  const file = name && path.join(PUB, `${name}.${ext}`), st = file && stat(file);
+  if (!st) return send(req, res, 404, 'text/plain; charset=utf-8', 'No existe');
+  const headers = { ETag: `"${st.mtimeMs.toString(36)}-${st.size.toString(36)}"`, 'Cache-Control': 'no-cache' };
+  if (req.headers['if-none-match'] === headers.ETag) return res.writeHead(304, headers).end();
+  send(req, res, 200, TYPES[ext], fs.readFileSync(file), headers);
+}
+
+async function handle(req, res) {
+  if (isForeign(req)) return send(req, res, 403, 'text/plain; charset=utf-8', 'Solo desde esta máquina');
+  const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (pathname === '/events') return openStream(req, res);
+  if (pathname === '/api/hooks/claude' && req.method === 'POST') return claudeHook(req, res);
+  if (!pathname.startsWith('/api/')) return sendFile(req, res, pathname);
+  if (req.method === 'GET') return sendJson(req, res, api({ route: req.url }));
+  // esta cabecera obliga al navegador a pedir permiso antes de mandar nada desde otra web
+  if (req.headers['x-agent-canvas'] !== '1') return sendJson(req, res, { status: 405, data: { error: 'método no permitido' } });
+  sendJson(req, res, api({ route: req.url, method: req.method, body: await readJsonBody(req, 512 * 1024) }));
+}
 
 const server = http.createServer((req, res) => {
-  if (!HOST_OK.test(req.headers.host || '')) { res.writeHead(403); return res.end('forbidden'); }
-  const url = new URL(req.url, 'http://x');
-  const json = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
-  if (handleLayout(req, res, url, ROOT)) return;
-
-  if (url.pathname === '/events') {
-    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-    res.write(`data: ${lastJson}\n\n`);
-    clients.add(res);
-    req.on('close', () => clients.delete(res));
-    return;
-  }
-  if (url.pathname === '/api/state') {
-    const hdr = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
-    if (wantsGzip(req) && lastJson.length > 2048) {
-      if (!lastGz) lastGz = zlib.gzipSync(lastJson, { level: 1 });
-      res.writeHead(200, { ...hdr, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' });
-      return res.end(lastGz);
-    }
-    res.writeHead(200, hdr);
-    return res.end(lastJson);
-  }
-  if (url.pathname === '/api/session') {
-    const out = dispatchApi({ route: req.url, method: req.method });
-    return json(out.status, out.data);
-  }
-  if (url.pathname === '/api/activity') {
-    dispatchApi({ route: req.url, method: req.method })
-      .then((out) => json(out.status, out.data))
-      .catch((e) => json(500, { error: e.message }));
-    return;
-  }
-  if (url.pathname === '/api/config') {
-    if (req.method === 'GET') { const out = dispatchApi({ route: req.url, method: 'GET' }); return json(out.status, out.data); }
-    if (req.method === 'POST' && req.headers['x-agent-canvas'] === '1') {
-      readJsonBody(req, 10_000)
-        .then((b) => { const out = dispatchApi({ route: req.url, method: 'POST', body: b }); json(out.status, out.data); })
-        .catch((e) => json(e.status || 400, { error: e.message }));
-      return;
-    }
-    return json(405, { error: 'método no permitido' });
-  }
-  if (url.pathname === '/api/open-editor' || url.pathname === '/api/claims/release') {
-    if (req.method !== 'POST' || req.headers['x-agent-canvas'] !== '1') return json(405, { error: 'método no permitido' });
-    readJsonBody(req, 8_000)
-      .then((b) => { const out = dispatchApi({ route: req.url, method: 'POST', body: b }); json(out.status, out.data); })
-      .catch((e) => json(e.status || 400, { error: e.message }));
-    return;
-  }
-  if (url.pathname === '/api/hooks/claude') {
-    if (req.method !== 'POST') return json(405, { error: 'método no permitido' });
-    readJsonBody(req, 64_000).then((payload) => {
-      const { entry, promise } = hitl.enqueueClaudeHook(payload);
-      req.on('close', () => { if (!res.writableEnded) hitl.cancel(entry.id); });
-      promise.then((body) => { if (!res.writableEnded) json(200, body); });
-    }).catch((e) => json(e.status || 400, { error: e.message }));
-    return;
-  }
-  if (url.pathname === '/api/hitl/resolve') {
-    if (req.method !== 'POST' || req.headers['x-agent-canvas'] !== '1') return json(405, { error: 'método no permitido' });
-    readJsonBody(req, 8_000).then((b) => {
-      const out = hitl.resolve(b.id, { decision: b.decision, reason: b.reason });
-      if (!out) return json(404, { error: 'petición no encontrada o expirada' });
-      if (out.error) return json(400, out);
-      return json(200, out);
-    }).catch((e) => json(e.status || 400, { error: e.message }));
-    return;
-  }
-
-  let p; try { p = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end('bad request'); }
-  if (p === '/') p = '/index.html';
-  const file = path.normalize(path.join(PUB, p));
-  const rel = path.relative(PUB, file);
-  let st;
-  try { st = !rel.startsWith('..') && !path.isAbsolute(rel) ? fs.statSync(file) : null; } catch { st = null; }
-  if (!st || st.isDirectory()) { res.writeHead(404); return res.end('not found'); }
-
-  const etag = `"${st.mtimeMs.toString(36)}-${st.size.toString(36)}"`;
-  if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' }); return res.end(); }
-
-  const ext = path.extname(file);
-  const ctype = MIME[ext] || 'application/octet-stream';
-  let entry = staticCache.get(file);
-  if (!entry || entry.etag !== etag) {
-    const raw = fs.readFileSync(file);
-    entry = { etag, raw, gz: COMPRESSIBLE.has(ext) && raw.length > 1024 ? zlib.gzipSync(raw, { level: 3 }) : null };
-    staticCache.set(file, entry);
-  }
-  if (entry.gz && wantsGzip(req)) {
-    res.writeHead(200, { 'Content-Type': ctype, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding', ETag: etag, 'Cache-Control': 'no-cache' });
-    return res.end(entry.gz);
-  }
-  res.writeHead(200, { 'Content-Type': ctype, ETag: etag, 'Cache-Control': 'no-cache' });
-  res.end(entry.raw);
+  handle(req, res).catch((e) => {
+    if (res.headersSent) return res.destroy();
+    const bad = e instanceof URIError || e.code === 'ERR_INVALID_URL';
+    if (!bad && !e.status) console.error(req.method, req.url, e);
+    sendJson(req, res, { status: bad ? 400 : e.status || 500, data: { error: bad ? 'dirección no válida' : e.status ? e.message : 'no se pudo completar' } });
+  });
 });
-
-server.on('error', (e) => {
-  console.error(e.code === 'EADDRINUSE' ? `\n  El puerto ${PORT} ya está en uso. Cierra la otra instancia o usa otro: PORT=4748 node server.mjs\n` : `\n  No se pudo iniciar el servidor: ${e.message}\n`);
-  process.exit(1);
-});
+const stop = (why) => { console.error(`\n  ${why}\n`); process.exit(1); };
+server.on('error', (e) => stop(e.code === 'EADDRINUSE' ? `El puerto ${PORT} ya está en uso. Cierra la otra instancia o usa otro: PORT=4748 node server.mjs` : `No se pudo iniciar el servidor: ${e.message}`));
+if (!(Number.isInteger(PORT) && PORT > 0 && PORT < 65_536)) stop(`PORT=${process.env.PORT} no es un puerto válido`);
 server.listen(PORT, '127.0.0.1', () => {
-  const u = `http://127.0.0.1:${PORT}`;
-  console.log(`\n  ✦ Agent Canvas  →  ${u}${forceDemo ? '   (modo demo)' : ''}\n`);
-  if (args.has('--open')) {
-    const [cmd, a] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', u]] : process.platform === 'darwin' ? ['open', [u]] : ['xdg-open', [u]];
-    const c = spawn(cmd, a, { stdio: 'ignore', detached: true, windowsHide: true }); c.on('error', () => console.log(`  Abre ${u} en tu navegador`)); c.unref();
-  }
+  const url = `http://127.0.0.1:${PORT}`;
+  console.log(`\n  ✦ Agent Canvas  →  ${url}${forceDemo ? '   (modo demo)' : ''}\n`);
+  if (!args.has('--open')) return;
+  const [cmd, ...rest] = { win32: ['cmd', '/c', 'start', '', url], darwin: ['open', url] }[process.platform] || ['xdg-open', url];
+  spawn(cmd, rest, { stdio: 'ignore', detached: true, windowsHide: true }).on('error', () => console.log(`  Abre ${url} en tu navegador`)).unref();
 });

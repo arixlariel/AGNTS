@@ -1,37 +1,42 @@
 #!/usr/bin/env node
 // Comprueba que esta máquina tiene lo necesario para Agent Canvas. Windows, macOS y Linux. Uso: npm run doctor
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizeLocalUrl } from '../lib/local.mjs';
-import { configuredApiNames } from '../lib/providers.mjs';
-import { claudeRoots, codexRoots, antigravityDbs } from '../lib/collectors.mjs';
-
-const out = [];
-const ok = (m) => out.push(['OK ', m]), warn = (m) => out.push(['AVISO', m]), bad = (m) => out.push(['FALTA', m]);
-const exists = (p) => { try { const st = fs.statSync(p); return st.isDirectory() || st.isFile(); } catch { return false; } };
-
-const [maj, min] = process.versions.node.split('.').map(Number);
-(maj > 22 || (maj === 22 && min >= 13)) ? ok(`Node ${process.versions.node}`) : bad(`Node ${process.versions.node}: hace falta 22.13 o superior (https://nodejs.org)`);
-try { await import('node:sqlite'); ok('node:sqlite disponible (Antigravity)'); } catch { warn('node:sqlite no disponible: no se leerá Antigravity'); }
-
-claudeRoots().length ? ok('Claude Code: sesiones encontradas') : warn('Claude Code: no hay sesiones (se ignora si no lo usas)');
-codexRoots().length ? ok('Codex: sesiones encontradas') : warn('Codex: no hay sesiones (se ignora si no lo usas)');
-antigravityDbs().length ? ok('Antigravity: datos encontrados') : warn('Antigravity: no hay datos (se ignora si no lo usas)');
-
-const ollamaUrl = normalizeLocalUrl(process.env.OLLAMA_HOST, 'http://127.0.0.1:11434');
-const lmUrl = normalizeLocalUrl(process.env.LM_STUDIO_URL || process.env.LMSTUDIO_HOST, 'http://127.0.0.1:1234');
-ollamaUrl ? ok(`Ollama endpoint local: ${ollamaUrl}`) : warn('OLLAMA_HOST ignorado: solo se permiten direcciones loopback');
-lmUrl ? ok(`LM Studio endpoint local: ${lmUrl}`) : warn('LM_STUDIO_URL/LMSTUDIO_HOST ignorado: solo se permiten direcciones loopback');
-const apis = configuredApiNames();
-apis.length ? ok(`APIs detectadas en entorno (solo nombre): ${apis.map((a) => a.varName).join(', ')}`) : ok('APIs externas: ninguna variable detectada en el entorno');
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const cfg = path.join(root, 'canvas.config.json');
-exists(cfg) ? ok('canvas.config.json presente (ajustes personales)') : ok('canvas.config.json no existe: opcional (por defecto avisa a 150k tokens)');
-ok(`MCP local: node "${path.join(root, 'mcp.mjs')}"`);
+const line = (tag, text) => console.log(`${tag.padEnd(5)}  ${text}`);
 
-for (const [k, m] of out) console.log(`${k.padEnd(5)}  ${m}`);
-const fails = out.filter(([k]) => k === 'FALTA').length;
-console.log(fails ? `\n${fails} cosa(s) por resolver.` : '\nTodo lo imprescindible está listo.');
-process.exit(fails ? 1 : 0);
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 22 || (major === 22 && minor < 13)) {
+  line('FALTA', `Node ${process.versions.node}: hace falta 22.13 o superior (https://nodejs.org)`);
+  process.exit(1);
+}
+line('OK', `Node ${process.versions.node}`);
+
+// Los módulos se cargan después de comprobar Node: con uno antiguo fallarían sin explicar por qué
+const { antigravityDbs } = await import('../lib/antigravity.mjs');
+const { claudeDirs, claudeRoots } = await import('../lib/claude.mjs');
+const { codexRoots } = await import('../lib/codex.mjs');
+const { createConfig } = await import('../lib/config.mjs');
+const { openPlan } = await import('../lib/editor.mjs');
+const { localUrls } = await import('../lib/local.mjs');
+const { apiKeyNames } = await import('../lib/providers.mjs');
+const { dataDir, readJsonCached } = await import('../lib/storage.mjs');
+
+for (const [name, places] of [['Claude Code', claudeRoots()], ['Codex', codexRoots()], ['Antigravity', antigravityDbs()]]) {
+  line(places.length ? 'OK' : 'AVISO', places.length ? `${name}: ${places.join(', ')}` : `${name}: no hay sesiones (se ignora si no lo usas)`);
+}
+
+const hooked = claudeDirs().some((d) => JSON.stringify(readJsonCached(path.join(d, 'settings.json')).hooks?.PermissionRequest || '').includes('/api/hooks/claude'));
+line(hooked ? 'OK' : 'AVISO', `Permisos de Claude Code en el lienzo: ${hooked ? 'conectados' : 'sin conectar, opcional (docs/AGENT_SETUP.md)'}`);
+
+const { ollama, lmstudio } = localUrls();
+for (const [name, url] of [['Ollama', ollama], ['LM Studio', lmstudio]]) line(url ? 'OK' : 'AVISO', url ? `${name}: ${url}` : `${name}: dirección ignorada, solo se admite esta misma máquina`);
+const keys = apiKeyNames();
+line('OK', `Claves de API en el entorno (solo se mira el nombre): ${keys.map((k) => k.name).join(', ') || 'ninguna'}`);
+
+const dir = dataDir(root), { contextWarnTokens, editor } = createConfig(dir).get();
+line('OK', `Ajustes y posiciones en ${dir}`);
+line('OK', `Aviso de contexto a ${contextWarnTokens.toLocaleString('es')} tokens · las carpetas se abren en ${openPlan('', editor).name}`);
+line('OK', `Vista embebida: node "${path.join(root, 'mcp.mjs')}"`);
+console.log('\nTodo lo imprescindible está listo.');

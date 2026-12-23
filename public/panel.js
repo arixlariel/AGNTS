@@ -1,5 +1,6 @@
 // Panel de detalle de un agente, igual para todos los editores.
-import { statusPhrase, DEFAULT_CONTEXT_WARN_TOKENS } from './status.js';
+import { statusPhrase, quotaText, DEFAULT_CONTEXT_WARN_TOKENS } from './status.js';
+import { describe } from './tools.js';
 import { TOOL_NAME } from './palette.js';
 import { esc, fmtTok, ago, agoText, capital } from './format.js';
 const PHRASE_MAX = 44;
@@ -87,12 +88,18 @@ function claimsHTML(claims) {
     <div class="dclaim"><b>Reserva · ${esc(c.agent)}</b><span>${esc(c.scope || '*')}${c.note ? ` — ${esc(c.note)}` : ''} · ${c.expiresInMin ?? 0}m</span></div>`).join('')}</div>`;
 }
 
+function eventHTML(e, s, opens) {
+  const [verb, what] = describe(e, Boolean(s.parentId)), text = e.kind === 'quota' ? quotaText(e) : what;
+  const open = opens && e.file ? ` data-open-file="${esc(e.file)}" data-cwd="${esc(s.cwd)}" title="Abrir en ${esc(opens)}"` : '';
+  return `<div class="ev ${e.kind}${open && ' openable'}"${open}><time>${capital(ago(e.t))}</time><span>${verb && e.kind !== 'say' ? `<b>${esc(verb)}</b> ` : ''}${esc(text)}</span></div>`;
+}
+
 // `color`: el del agente en el lienzo; la pincelada de la frase usa el mismo.
 export function detailHTML(s, { cfg, color, detail = null, claims = [], expandedTimeline = false, demo = false, openText = '' }) {
-  const text = statusPhrase(s, cfg, Date.now(), PHRASE_MAX).text;
-  const meta = [s.model, s.steps ? `${s.steps} pasos` : '', capital(agoText(s.lastActive))].filter(Boolean).map(esc).join(' · ');
+  const { kind, text } = statusPhrase(s, cfg, Date.now(), PHRASE_MAX);
+  const meta = [s.model, s.steps ? `${s.steps} pasos` : '', kind !== 'done' && capital(agoText(s.lastActive))].filter(Boolean).map(esc).join(' · '); // «Terminó hace…» ya lo dice
   const hasDir = Boolean(s.cwd && !/^local:/.test(s.cwd) && !s.fake);
-  const canOpen = hasDir && !demo; // las carpetas de la demo no existen
+  const canOpen = hasDir && !demo, opens = cfg.opens || 'editor'; // las carpetas de la demo no existen
   const allEvents = (detail?.events && detail.events.length >= (s.events?.length || 0)) ? detail.events : (s.events || []);
   const shown = expandedTimeline ? allEvents.slice().reverse() : allEvents.slice(-14).reverse();
   const hasMore = allEvents.length > 14;
@@ -106,8 +113,8 @@ export function detailHTML(s, { cfg, color, detail = null, claims = [], expanded
     ${gitBadgeHTML(s)}
     <div class="meta">${meta}</div>
     ${s.cwd ? `<div class="cwdrow"><div class="cwd">${esc(s.cwd)}</div>${canOpen ? `<button class="copybtn" data-copy="${esc(s.cwd)}" title="Copiar ruta">Copiar</button>` : ''}</div>` : ''}
-    ${hasDir ? `<div class="dacts"><button class="actbtn" id="openEditorBtn" data-cwd="${esc(s.cwd)}"${demo ? ' disabled title="En la demostración las carpetas no existen"' : openText ? ' disabled' : ''}>${esc(demo ? 'Sin carpeta en la demo' : openText || 'Abrir en editor')}</button></div>` : ''}
+    ${hasDir ? `<div class="dacts"><button class="actbtn" id="openEditorBtn" data-cwd="${esc(s.cwd)}"${demo ? ' disabled title="En la demostración las carpetas no existen"' : openText ? ' disabled' : ''}>${esc(demo ? 'Sin carpeta en la demo' : openText || `Abrir en ${opens}`)}</button></div>` : ''}
     ${contextHTML(s, cfg)}
     <div class="evhead"><h4>Actividad</h4>${hasMore ? `<button class="linkbtn" id="toggleTl">${expandedTimeline ? 'Ver menos' : `Ver todo (${allEvents.length})`}</button>` : ''}</div>
-    ${shown.map((e) => `<div class="ev ${e.kind}${canOpen && e.file ? ' openable' : ''}"${canOpen && e.file ? ` data-open-file="${esc(e.file)}" data-cwd="${esc(s.cwd)}" title="Abrir en el editor"` : ''}><time>${e.t ? capital(ago(e.t)) : '—'}</time><span>${esc(e.text)}</span></div>`).join('') || '<div class="meta">Sin eventos recientes.</div>'}`;
+    ${shown.map((e) => eventHTML(e, s, canOpen && opens)).join('') || '<div class="meta">Sin actividad reciente.</div>'}`;
 }

@@ -224,10 +224,11 @@ body.office-closing .office{pointer-events:none}
 .ev.openable{cursor:pointer}
 .ev.openable:hover span{text-decoration:underline}
 .ev time{font:9.5px var(--mono);color:var(--dim);padding-top:2px}
+.ev b{font-weight:600}
 .ev.tool span{font-family:var(--mono);font-size:10.5px;color:#3d352d}
-.ev.user span{font-weight:550}
-.ev.done span{color:#3f7a4f}
+.ev.done span,.ev.note span{color:var(--dim);font-style:italic}
 .ev.err span{color:#a12824}
+.ev.quota span{color:#a80064}
 
 #dbg .dh{display:flex;align-items:center;gap:10px;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid rgba(48,40,32,.18)}
 #dbg .dh b{font:italic 600 15px var(--serif);flex:1}

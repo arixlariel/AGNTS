@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as P from '../public/palette.js';
 import { FLOWER_POOL } from '../public/flora.js';
-import { ago, agoText, fmtReset, fmtTok, esc } from '../public/format.js';
+import { ago, agoText, capital, fmtReset, fmtTok, esc, untilText } from '../public/format.js';
 
 const NAMES = ['indigo', 'bermellon', 'siena', 'salvia', 'ocre', 'violeta', 'garanza', 'plomo'];
 
@@ -42,7 +42,10 @@ test('formato: tiempos, cifras y escapado en los límites', () => {
   assert.equal(agoText(now, now), 'ahora');
   assert.equal(agoText(now - 5 * MIN, now), 'hace 5m');
   assert.deepEqual([null, undefined, NaN, 0, 999, 1000, 125_000, 1_250_000, 34_000_000].map(fmtTok), ['—', '—', '—', '0', '999', '1k', '125k', '1.3M', '34M']);
-  assert.deepEqual([null, 0, now, now - 1, 'x', now + 45 * MIN, (now + 200 * MIN) / 1000, now + 96 * 60 * MIN].map((t) => fmtReset(t, now)), ['', '', '', '', '', '45m', '3h 20m', '4d']);
+  assert.deepEqual([null, 0, now, now - 1, 'x', now + 45 * MIN, now + 200 * MIN, now + 96 * 60 * MIN].map((t) => fmtReset(t, now)), ['', '', '', '', '', '45m', '3h 20m', '4d']);
   assert.equal(esc(`<b a="1" c='2'>&</b>`), '&lt;b a=&quot;1&quot; c=&#39;2&#39;&gt;&amp;&lt;/b&gt;');
   assert.equal(esc(null), '');
+  assert.equal(capital('hace 5m'), 'Hace 5m');
+  const at = (...a) => new Date(2026, 11, ...a).getTime(), from = at(23, 22, 30);
+  assert.deepEqual([at(23, 23, 5), at(24, 1, 0), at(24, 9, 0), at(27, 9, 0), at(31, 9, 0)].map((t) => untilText(t, from)), ['las 23:05', 'mañana a la 1:00', 'mañana a las 9:00', 'el domingo', 'el 31 de diciembre']);
 });

@@ -1,94 +1,67 @@
 // Frase de estado de un agente. Se usa en el navegador y en el servidor, sin DOM.
-import { ago } from './format.js';
+import { ago, untilText } from './format.js';
+import { actOf, splitTool } from './tools.js';
 
-const SHELL = /^(bash|shell|exec|run_command|exec_command|local_shell|powershell|cmd|terminal)$/i;
-const CODE = /^(edit|write|multiedit|notebookedit|apply_patch|write_to_file|replace|replace_in_file|str_replace\w*|create_file|update_file)$/i;
-const READ = /^(read|grep|glob|ls|websearch|webfetch|search|view|read_file|view_file|list|list_dir|find|cat|task|browser\w*|fetch|plan|todo\w*|update_plan|codebase_search)$/i;
-const TEST = /\b(pytest|jest|vitest|mocha|playwright|cypress|npm\s+(run\s+)?test|pnpm\s+(run\s+)?test|yarn\s+test|go\s+test|cargo\s+test|rspec|phpunit|unittest|swift\s+test)\b/i;
-
-// Resume un comando a lo esencial para que la frase quepa en una línea: programa, subcomando y objetivo, sin opciones.
-const firstCmd = (c) => {
-  const parts = String(c).split(/\s*(?:&&|\|\||[|;])\s*/).map((x) => x.trim()).filter(Boolean);
-  const seg = parts.find((x) => !/^cd\s/.test(x)) || parts[0] || '';
-  const tok = seg.split(/\s+/).filter((t) => t && !t.startsWith('-')).map((t) => (/[\\/]/.test(t) && t.length > 18 ? t.split(/[\\/]/).filter(Boolean).pop() : t));
-  return tok.slice(0, 3).join(' ');
-};
-const split = (t = '') => { const i = String(t).indexOf(' '); return i < 0 ? [String(t), ''] : [t.slice(0, i), t.slice(i + 1).trim()]; };
-const lastTool = (ev, before = ev.length) => { for (let i = before - 1; i >= 0; i--) if (ev[i].kind === 'tool') return ev[i]; return null; };
-
-function quotaPhrase(ev) {
-  const q = [...ev].reverse().find((e) => e.kind === 'quota'), t = q ? q.text : '';
-  if (/week|seman|7.?d/i.test(t)) return 'Límite semanal alcanzado';
-  if (/5.?-?\s?h|five|cinco|session|sesi/i.test(t)) return 'Límite de 5h alcanzado';
-  return 'Límite alcanzado';
-}
-function errorPhrase(ev) {
-  let i = ev.length - 1; while (i >= 0 && ev[i].kind !== 'err') i--;
-  if (i < 0) return 'Error durante la tarea';
-  const e = ev[i];
-  if (e.cmd) return `Error en ${firstCmd(e.text)}`;
-  const tool = lastTool(ev, i); if (!tool) return 'Error durante la tarea';
-  const [name, arg] = split(tool.text);
-  if (SHELL.test(name) || tool.sh) return arg ? `Error en ${firstCmd(arg)}` : 'Error en la terminal';
-  if (CODE.test(name) || /^(read|view|read_file|view_file)$/i.test(name)) return arg ? `Error con ${arg}` : `Error con ${name}`;
-  return `Error durante ${arg ? name + ' ' + arg : name}`;
-}
-function workPhrase(s, now = Date.now()) {
-  const ev = s.events || [], tool = lastTool(ev), proj = s.project || '', of = (txt, prep = 'de') => (proj ? `${txt} ${prep} ${proj}` : txt);
-  if (s.status === 'build') return (proj ? `Compilando ${proj}` : 'Compilando');
-  if (s.status === 'deploy') return (proj ? `Desplegando ${proj}` : 'Desplegando');
-  if (s.status === 'security') return of('Escaneando seguridad');
-  if (s.status === 'seo') return of('Auditando SEO');
-  if (s.status === 'shipped') return s.branch ? `Publicando en ${s.branch}` : 'Publicando cambios';
-  if (s.status === 'debug') return of('Ejecutando tests');
-  if (!tool || now - tool.t > 90000) return 'Pensando';
-  const [name, arg] = split(tool.text);
-  if (SHELL.test(name) || tool.sh) return TEST.test(arg) ? of('Ejecutando tests') : arg ? `Ejecutando ${firstCmd(arg)}` : 'Ejecutando comandos';
-  if (CODE.test(name)) return arg ? `Escribiendo código en ${arg}` : 'Escribiendo código';
-  if (READ.test(name)) return arg ? `Investigando ${arg}` : 'Investigando';
-  if (!/^[\w.:-]+$/.test(name)) return 'Trabajando';
-  return arg ? `Usando ${name} en ${arg}` : `Usando ${name}`;
-}
-
-/** Avance hacia la compactación real de la conversación (0 a 1+). Sin dato de compactación, usa la ventana completa. */
-const ctxRatio = (s) => { if (!s.ctx || !s.ctx.max) return 0; const d = s.compact && s.compact.at > 0 ? s.compact.at : s.ctx.max; return s.ctx.used / d; };
 export const DEFAULT_CONTEXT_WARN_TOKENS = 125_000;
 export const ctxWarnHit = (s, cfg = {}) => Boolean(s.ctx && s.ctx.used >= (cfg.contextWarnTokens ?? DEFAULT_CONTEXT_WARN_TOKENS));
 
-// Acorta una frase quitando palabras del final hasta que quepa; nunca deja una preposición colgando.
-function clipWords(text, max) {
-  if (!max || text.length <= max) return text;
-  const w = text.split(' ');
-  while (w.length > 1 && w.join(' ').length > max) w.pop();
-  while (w.length > 1 && /^(de|en|con|del|a|la|el|los|las|y|por|para)$/i.test(w[w.length - 1])) w.pop();
-  return w.join(' ');
+/** Lo esencial de un comando: programa, subcomando y objetivo, sin opciones ni carpetas. */
+const shortCommand = (c) => {
+  const parts = String(c).split(/\s*(?:&&|\|\||[|;])\s*/).filter(Boolean);
+  const words = (parts.find((x) => !/^cd\s/.test(x)) || parts[0] || '').split(/\s+/).filter((w) => w && !w.startsWith('-'));
+  return words.slice(0, 3).map((w) => (/[\\/]/.test(w) && w.length > 18 ? w.split(/[\\/]/).filter(Boolean).pop() : w)).join(' ');
+};
+/** 'Edit app.js' -> 'app.js'; de un comando, solo lo esencial. */
+const target = (text) => { const [name, arg] = splitTool(text); return actOf(name) === 'run' ? shortCommand(arg) : arg || name; };
+
+const DOING = { edit: 'Editando', read: 'Leyendo', run: 'Ejecutando', search: 'Buscando', web: 'Consultando', agent: 'Delegando', plan: 'Planificando', wait: 'Esperando a que acabe algo', image: 'Generando una imagen' };
+const TASK = { build: 'Compilando', deploy: 'Desplegando', security: 'Revisando la seguridad de', seo: 'Revisando el SEO de', debug: 'Pasando los tests de' };
+
+function workPhrase(s, now) {
+  if (s.status === 'shipped') return s.branch ? `Publicando en ${s.branch}` : 'Publicando cambios';
+  if (TASK[s.status]) return `${TASK[s.status]} ${s.project}`;
+  const tool = (s.events || []).findLast((e) => e.kind === 'tool');
+  if (!tool || (!tool.open && now - tool.t > 90_000)) return 'Pensando';
+  const [name, arg] = splitTool(tool.text), act = actOf(name);
+  if (/^(wait|image|plan)$/.test(act)) return DOING[act];
+  return `${DOING[act] || 'Usando'} ${DOING[act] ? target(tool.text) : name}`;
 }
-/** → { kind, text }  kind: waiting | quota | loop | collision | error | compact | context | working | done */
-export function statusPhrase(s, cfg = {}, now = Date.now(), max = 0) {
-  const r = phraseRaw(s, cfg, now); return max ? { ...r, text: clipWords(r.text, max) } : r;
+
+function loopPhrase({ reason, count, target: what }) {
+  return reason === 'errors' ? `En bucle, ${count} errores seguidos` : `En bucle, repite ${target(what)}`;
 }
-function loopPhrase(loop) {
-  if (!loop) return 'En bucle';
-  if (loop.reason === 'errors') return `En bucle (${loop.count} errores)`;
-  const [, arg] = split(loop.target || '');
-  const label = arg ? firstCmd(arg) : firstCmd(loop.target || '');
-  return label ? `En bucle en ${label}` : 'En bucle repetido';
-}
-function collisionPhrase(col) {
-  if (!col) return 'Colisión en carpeta';
-  return col.count > 2 ? `Colisión con ${col.count - 1} agentes` : 'Colisión con otro agente';
-}
-function phraseRaw(s, cfg, now) {
-  const ev = s.events || [], ratio = ctxRatio(s);
-  if (s.hitlPending) return { kind: 'waiting', text: `Aprobar ${s.hitlPending.toolName || 'acción'}` };
-  if (s.status === 'quota') return { kind: 'quota', text: quotaPhrase(ev) };
-  if (s.status === 'waiting') return { kind: 'waiting', text: 'Necesita tu aprobación' };
-  if (s.status === 'loop') return { kind: 'loop', text: loopPhrase(s.loop) };
-  if (s.status === 'collision') return { kind: 'collision', text: collisionPhrase(s.collision) };
-  if (s.status === 'error') return { kind: 'error', text: errorPhrase(ev) };
-  if (ratio >= 0.95) return { kind: 'compact', text: 'Necesita compactación' };
-  if (ctxWarnHit(s, cfg)) return { kind: 'context', text: (s.compact ? `Contexto al ${Math.round(ratio * 100)}% de compactar` : `Contexto en ${Math.round(s.ctx.used / 1000)}k tokens`) };
-  if (s.state === 'working') return { kind: 'working', text: workPhrase(s, now) };
+
+/** 'Límite de 5h hasta las 4:10' */
+export const quotaText = (e, now = Date.now()) => `${e?.text || 'Límite de uso'}${e?.until > now ? ` hasta ${untilText(e.until, now)}` : ''}`;
+
+function phrase(s, cfg, now) {
+  const last = (kind) => (s.events || []).findLast((e) => e.kind === kind);
+  switch (s.hitlPending ? 'hitl' : s.status) {
+    case 'hitl': return ['waiting', `Aprobar ${s.hitlPending.toolName}`];
+    case 'waiting': return ['waiting', s.waitingFor === 'answer' ? 'Espera tu respuesta' : 'Necesita tu aprobación'];
+    case 'quota': return ['quota', quotaText(last('quota'), now)];
+    case 'loop': return ['loop', loopPhrase(s.loop)];
+    case 'collision': return ['collision', s.collision.count > 2 ? `Coincide con ${s.collision.count - 1} agentes` : 'Coincide con otro agente'];
+    case 'error': { const e = last('err'); return ['error', e?.of ? `Error en ${target(e.of)}` : e?.text || 'Se paró por un error']; }
+  }
+  const at = s.compact?.at || s.ctx?.max, ratio = at ? s.ctx.used / at : 0;
+  if (ratio >= 0.95) return ['compact', 'A punto de compactar'];
+  if (ctxWarnHit(s, cfg)) return ['context', at ? `Contexto al ${Math.round(ratio * 100)}% de ${s.compact ? 'compactar' : 'su tope'}` : `Contexto en ${Math.round(s.ctx.used / 1000)}k tokens`];
+  if (s.state === 'working') return ['working', workPhrase(s, now)];
   const t = ago(s.lastActive, now);
-  return { kind: 'done', text: t === 'ahora' ? 'Acaba de terminar' : `Terminó hace ${t}` };
+  return ['done', t === 'ahora' ? 'Acaba de terminar' : `Terminó hace ${t}`];
+}
+
+/** Quita palabras del final hasta que quepa, sin dejar una preposición colgando. */
+function clipWords(text, max) {
+  if (text.length <= max) return text;
+  const w = text.split(' ');
+  while (w.length > 1 && (w.join(' ').length > max || /^(de|en|con|del|a|al|la|el|los|las|y|por|para|hasta|su)$/i.test(w.at(-1)))) w.pop();
+  return w.join(' ').replace(/,$/, '');
+}
+
+/** { kind, text }, con kind: waiting | quota | loop | collision | error | compact | context | working | done */
+export function statusPhrase(s, cfg = {}, now = Date.now(), max = Infinity) {
+  const [kind, text] = phrase(s, cfg, now);
+  return { kind, text: clipWords(text, max) };
 }

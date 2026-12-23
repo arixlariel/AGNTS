@@ -1,57 +1,47 @@
 #!/usr/bin/env node
 // Comprobaciones antes de subir a GitHub. Funciona igual en Windows, macOS y Linux. Uso: npm run check
 import fs from 'node:fs';
-import path from 'node:path';
 import os from 'node:os';
+import path from 'node:path';
+import { execFile, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const problems = [], warns = [];
-const SKIP_DIR = new Set(['.git', 'node_modules', 'previews']);
-const files = [];
-(function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (!SKIP_DIR.has(e.name)) walk(p); } else files.push(p); } })(ROOT);
-const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const problems = [];
+const git = (...args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 << 20 }).stdout || '';
 
-// 1. Sintaxis de cada módulo
-for (const f of files.filter((p) => /\.(mjs|js)$/.test(p))) {
-  const r = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8' });
-  if (r.status !== 0) problems.push(`Sintaxis: ${rel(f)}\n${r.stderr.trim()}`);
-}
-// 2. Datos personales y secretos en archivos de texto que se suben
-const ignored = new Set(fs.existsSync(path.join(ROOT, '.gitignore')) ? fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')) : []);
-const globToRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*') + '$');
-const ignoredRules = [...ignored].map((g) => ({ raw: g, dir: g.replace(/\/$/, '') + '/', re: g.includes('*') ? globToRe(g) : null }));
-const isIgnored = (r) => ignoredRules.some((g) => r === g.raw || r.startsWith(g.dir) || (g.re && (g.re.test(r) || g.re.test(path.basename(r)))));
-const user = os.userInfo().username;
-const SECRET = /(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AIza[0-9A-Za-z_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|xox[bp]-[0-9A-Za-z-]{10,})/;
-const PERSONAL = [new RegExp(`[\\\\/](Users|home)[\\\\/]${user.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'), /[\w.+-]+@(gmail|outlook|hotmail|icloud)\.com/i];
+// Lo que se sube: los archivos con versión y los nuevos que no están ignorados
+const files = [...new Set(git('ls-files', '-co', '--exclude-standard', '-z').split('\0'))].filter((f) => f && fs.existsSync(path.join(ROOT, f)));
+if (!files.length) problems.push('Esta carpeta no es un repositorio de git');
+
+// 1. Secretos y datos personales, en los archivos y en los commits que aún no se han subido
+const user = os.userInfo().username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PRIVATE = [
+  ['Posible secreto', /sk-[A-Za-z0-9_-]{20,}|gh[opsu]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16}|xox[abp]-[0-9A-Za-z-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ['Ruta personal', new RegExp(`[\\\\/](?:Users|home)[\\\\/]${user}\\b`, 'i')],
+  ['Correo personal', /[\w.+-]+@(?:gmail|outlook|hotmail|icloud|yahoo)\.com/i],
+];
+const scan = (text, where) => { for (const [what, re] of PRIVATE) if (re.test(text)) problems.push(`${what} en ${where}`); };
 for (const f of files) {
-  const r = rel(f);
-  if (isIgnored(r) || r === 'scripts/prepush-check.mjs') continue;
-  const st = fs.statSync(f);
-  if (st.size > 1_000_000) warns.push(`Archivo grande (${(st.size / 1e6).toFixed(1)} MB): ${r}. Considera no subirlo o usar Git LFS.`);
-  if (st.size > 2_000_000 || /\.(png|jpg|gif|ico|woff2?)$/i.test(f)) continue;
-  const txt = fs.readFileSync(f, 'utf8');
-  if (SECRET.test(txt)) problems.push(`Posible secreto en ${r}`);
-  if (PERSONAL.some((re) => re.test(txt))) problems.push(`Ruta o correo personal en ${r}`);
-  if (/\r\n/.test(txt) && !/\.(bat|cmd)$/.test(f)) warns.push(`Saltos de línea CRLF en ${r} (.gitattributes los normaliza al subir)`);
+  const { size } = fs.statSync(path.join(ROOT, f));
+  if (size > 1e6) problems.push(`Archivo de ${(size / 1e6).toFixed(1)} MB: ${f}`);
+  else scan(fs.readFileSync(path.join(ROOT, f), 'latin1'), f);
 }
-// 3. Archivos locales que no deben estar versionados
-for (const f of ['canvas.config.json', 'canvas.layout.json', 'canvas.claims.json', '.canvas-folders.json', 'aliases.json']) if (fs.existsSync(path.join(ROOT, f)) && !ignored.has(f)) problems.push(`${f} existe y no está en .gitignore`);
-// 4. Requisitos del proyecto
-const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-if (!pkg.engines?.node) problems.push('package.json sin engines.node');
-if (!fs.existsSync(path.join(ROOT, 'LICENSE'))) warns.push(`Falta LICENSE (package.json declara ${pkg.license || 'ninguna'}).`);
-if (!fs.existsSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'))) problems.push('Falta .github/workflows/ci.yml');
-const [maj, min] = process.versions.node.split('.').map(Number);
-if (maj < 22 || (maj === 22 && min < 13)) warns.push(`Node ${process.versions.node}: Antigravity necesita ≥ 22.13`);
-// 5. Pruebas
-const t = spawnSync(process.execPath, ['--test'], { cwd: ROOT, encoding: 'utf8' });
-if (t.status !== 0) problems.push('Fallan las pruebas (npm test):\n' + (t.stdout || '').split('\n').filter((l) => /not ok|# fail|error/i.test(l)).slice(0, 15).join('\n'));
+for (const id of git('rev-list', 'HEAD', '--not', '--remotes').split('\n').filter(Boolean)) scan(git('show', '--format=%an %ae %cn %ce%n%B', id), `el commit ${id.slice(0, 7)}`);
 
-console.log(`Plataforma: ${process.platform} · Node ${process.versions.node} · ${files.length} archivos revisados`);
-for (const w of warns) console.log('  ! ' + w);
-for (const p of problems) console.log('  ✗ ' + p);
+// 2. Lo que es solo de esta máquina, y la promesa de no depender de nada
+for (const f of ['canvas.config.json', 'canvas.layout.json', 'canvas.claims.json', '.canvas-folders.json', 'aliases.json']) if (files.includes(f)) problems.push(`${f} se subiría y es solo de esta máquina`);
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+if (pkg.dependencies) problems.push('package.json declara dependencias');
+
+// 3. Sintaxis y pruebas, a la vez
+const node = (...args) => new Promise((resolve) => { execFile(process.execPath, args, { cwd: ROOT, maxBuffer: 64 << 20 }, (error, stdout, stderr) => resolve(error ? stdout + stderr : '')); });
+const queue = files.filter((f) => /\.m?js$/.test(f));
+const checkSyntax = async () => { for (let f; (f = queue.pop());) { const out = await node('--check', f); if (out) problems.push(`Sintaxis de ${f}:\n${out.trim()}`); } };
+const tests = node('--test', '--test-reporter=spec').then((out) => { if (out) problems.push(`Fallan las pruebas:\n${out.split('failing tests:').at(-1).trim()}`); });
+await Promise.all([tests, ...Array.from({ length: Math.max(2, os.availableParallelism() >> 1) }, checkSyntax)]);
+
+console.log(`${process.platform} · Node ${process.versions.node} · ${files.length} archivos`);
+for (const p of problems) console.log(`  ✗ ${p}`);
 console.log(problems.length ? `\n${problems.length} problema(s). No subas todavía.` : '\nTodo en orden para subir.');
-process.exit(problems.length ? 1 : 0);
+process.exitCode = problems.length ? 1 : 0;

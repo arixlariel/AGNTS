@@ -7,7 +7,7 @@ import { COLORS, COLOR_PRIORITY, ALERT_COLORS, PULSE, STYLES, TOOL_NAME } from '
 import { esc, fmtTok, fmtReset, agoText } from './format.js';
 const wcUi = createWatercolorUI();
 
-let data = { sessions: [], sources: [], harnesses: [], git: {}, hitl: [], demo: false };
+let data = { sessions: [], harnesses: [], hitl: [], claims: [], demo: false };
 let realSessions = [];
 const fakeClusters = new Map();
 let activeFakeKey = null, fakeClusterSeq = 0, fakeItemSeq = 0;
@@ -66,7 +66,7 @@ window.addEventListener('canvas-focus', (ev) => {
 });
 
 const css = (id) => document.getElementById(id);
-let CFG = { contextWarnTokens: 125_000, editor: 'auto', platform: '' };
+let CFG = { contextWarnTokens: 125_000, opens: 'editor' };
 const loadCfg = () => fetch('/api/config').then((r) => r.json()).then((c) => { CFG = c; }).catch(() => {});
 const PHRASE_MAX = 32;
 const phrase = (s) => statusPhrase(s, CFG, Date.now(), PHRASE_MAX);
@@ -229,7 +229,6 @@ function setOfficeOpen(open, { search = true } = {}) {
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   if (open) {
     renderOffice();
-    fetch('/api/activity').catch(() => {}); // pone al día el registro mientras se abre
     if (search) setTimeout(() => document.getElementById('officeSearch')?.focus({ preventScroll: true }), 40);
   } else if (officePanel?.contains(document.activeElement)) document.activeElement.blur();
   wcUi.setMenu(open);
@@ -410,7 +409,7 @@ function renderOfficeHarnesses() {
   const host = document.getElementById('officeHarnesses');
   if (!host) return;
   const list = data.harnesses.filter((h) => h.active);
-  if (!list.length) { setHTML(host, '<div class="oempty">Sin harnesses activos</div>'); return; }
+  if (!list.length) { setHTML(host, '<div class="oempty">Ningún editor activo</div>'); return; }
   setHTML(host, list.map((h) => {
     const metrics = [];
     if (h.tokens5h != null) metrics.push(`5h: ${fmtTok(h.tokens5h)}`);
@@ -502,9 +501,7 @@ function renderOfficeResults() {
 
   const projHTML = projects.length
     ? `<div class="ogrp" data-wc-block="projects"${chosen ? ' data-chosen' : ''}><div class="ost c-arc">Proyectos</div>${projects.map((c) => {
-        const cwd = c.key.startsWith('dir:') ? c.key.slice(4) : '';
-        const g = cwd ? data.git[cwd] : null;
-        const projItems = byProject.get(c.key);
+        const projItems = byProject.get(c.key), g = projItems.find((s) => s.git)?.git;
         const gitTag = g?.branch ? `${g.branch}${g.dirty ? ` · ${g.dirty} ${g.dirty === 1 ? 'cambio' : 'cambios'}` : ''}` : '';
         const sel = c === chosen;
         return `<button class="orow c-arc${sel ? ' sel' : ''}" data-cluster-key="${esc(c.key)}" data-cn="${topColor(projItems)}" aria-pressed="${sel}">
@@ -585,9 +582,8 @@ async function openEditor(cwd, file = '') {
   say('Abriendo…');
   const out = await post('/api/open-editor', { cwd, ...(file ? { file } : {}) });
   if (out.error) say(out.error, 4000);
-  else say(`Abierto en ${EDITOR_NAME[out.editor] || 'el explorador'}`, 2200);
+  else say(`Abierto en ${out.editor}`, 2200);
 }
-const EDITOR_NAME = { antigravity: 'Antigravity', cursor: 'Cursor', code: 'VS Code' };
 
 let syncStyleUi = () => {};
 const lg = document.createElement('div'); lg.className = 'cycle';
@@ -686,19 +682,12 @@ function renderDetail() {
 function applyData(d) {
   // el parentesco se ve por la sangría: fuera el prefijo que traen algunos títulos
   const bare = (x) => ({ ...x, title: String(x.title || '').replace(/^\s*sub-?agente?s?\s*:\s*(?=\S)/i, '') });
-  realSessions = (Array.isArray(d.sessions) ? d.sessions : []).map((s) => (s.collision?.peers
+  realSessions = d.sessions.map((s) => (s.collision?.peers
     ? { ...bare(s), collision: { ...s.collision, peers: s.collision.peers.map(bare) } }
     : bare(s)));
   const fakeList = [];
   for (const fc of fakeClusters.values()) fakeList.push(...fc.items);
-  data = {
-    ...d,
-    harnesses: Array.isArray(d.harnesses) ? d.harnesses : [],
-    git: d.git || {},
-    hitl: Array.isArray(d.hitl) ? d.hitl : [],
-    claims: Array.isArray(d.claims) ? d.claims : [],
-    sessions: realSessions.concat(fakeList),
-  };
+  data = { ...d, sessions: realSessions.concat(fakeList) };
   scene.setSessions(data.sessions);
   updateAlertBadge();
   renderOffice();
@@ -793,11 +782,9 @@ setInterval(() => {
       tool,
       kind: n === 1 || n % 4 === 0 ? 'agent' : 'thread',
       state: working ? 'working' : 'idle',
-      status: working ? '' : 'done',
       title: `Ítem de prueba ${n}`,
       project: fc.name,
       cwd: fc.cwd,
-      activity: working ? 'edit file' : 'idle',
       lastActive: now,
       steps: 10 + (n % 8) * 15,
       events: [{ t: now, kind: 'tool', text: working ? 'edit public/canvas.js' : 'read public/app.js' }],
