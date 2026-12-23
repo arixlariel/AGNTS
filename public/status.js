@@ -1,5 +1,5 @@
 // Frase de estado de un agente. Se usa en el navegador y en el servidor, sin DOM.
-import { ago, untilText } from './format.js';
+import { agoText, capital, untilText } from './format.js';
 import { actOf, splitTool } from './tools.js';
 
 export const DEFAULT_CONTEXT_WARN_TOKENS = 125_000;
@@ -32,7 +32,7 @@ function loopPhrase({ reason, count, target: what }) {
 }
 
 /** '5h': cuánto hace que terminó */
-export const doneText = (t, now = Date.now()) => { const a = ago(t, now); return a === 'ahora' ? 'Acaba de terminar' : a; };
+export const doneText = (t, now = Date.now()) => { const a = agoText(t, now); return a === 'ahora' ? 'Acaba de terminar' : capital(a); };
 
 /** 'Límite de 5h hasta las 4:10' */
 export const quotaText = (e, now = Date.now()) => `${e?.text || 'Límite de uso'}${e?.until > now ? ` hasta ${untilText(e.until, now)}` : ''}`;

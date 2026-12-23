@@ -113,7 +113,7 @@ test('un dibujo pesado se reparte entre fotogramas', () => {
   const sprites = createSprites(); let steps = 0;
   const slow = function* () { for (let i = 0; i < 6; i++) { const end = performance.now() + 4; while (performance.now() < end); steps++; yield; } };
   let frames = 0;
-  for (; frames < 40; frames++) { sprites.begin(); if (sprites.get('lento', 50, 50, slow, 1, 1)) break; const t = performance.now(); sprites.run(5); assert.ok(performance.now() - t < 40, 'cada fotograma se queda en su tiempo'); }
+  for (; frames < 40; frames++) { sprites.begin(); if (sprites.get('lento', 50, 50, slow, 1, 1)) break; const before = steps; sprites.run(5); assert.ok(steps - before <= 2, 'cada paso dura 4 ms: en 5 no caben más de dos'); }
   assert.ok(frames >= 3 && steps === 6, `${frames} fotogramas`);
 });
 

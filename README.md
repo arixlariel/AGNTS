@@ -65,7 +65,7 @@ Los terminales no dibujan vistas: ahí usa la página.
 
 ## Para tus agentes
 
-`node cli.mjs` responde sin gastar tokens de más a «¿qué está haciendo cada uno?» y deja reservar una zona de trabajo para que otro agente no la pise. `node cli.mjs help` lista las órdenes. Con `node mcp.mjs --with-office` las mismas consultas se ofrecen también como herramientas MCP.
+`node cli.mjs` responde sin gastar tokens de más a «¿qué está haciendo cada uno?» y deja reservar una zona de trabajo para que otro agente no la pise. `node cli.mjs help` lista las órdenes. Si una conversación solo tiene por título lo primero que escribiste, pide a tu agente que le ponga nombre: `node cli.mjs unnamed` le enseña las que faltan y `node cli.mjs name` lo guarda en `~/.agents/names.json`. Con `node mcp.mjs --with-office` las mismas consultas se ofrecen también como herramientas MCP.
 
 ## De dónde sale cada dato
 

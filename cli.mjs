@@ -20,6 +20,8 @@ Commands:
   claim --agent <id> [options]   Reserve a file, folder, or module (ephemeral TTL)
   release [id] [options]         Release an active claim by id or filter
   claims                         List active claims
+  unnamed                        Conversations still titled with a raw prompt, and what was asked in them
+  name <id> "<text>"             Give one a one-line name (kept in ~/.agents/names.json, shared by every Agent app)
   help                           Show this help
 
 Options:
@@ -131,7 +133,7 @@ try {
   args = parseArgs({ args: argv, allowPositionals: true, options: { tool: string, project: string, cwd: string, active: flag, id: string, limit: string, agent: string, scope: string, note: string, ttl: string, demo: flag, json: flag, help: { ...flag, short: 'h' } } });
 } catch (e) { stop(e.message); }
 
-const { values: v, positionals: [first] } = args, dir = dataDir(ROOT);
+const { values: v, positionals: [first, second] } = args, dir = dataDir(ROOT);
 const office = createOffice({ dir, snapshot: createSnapshot({ dir, config: createConfig(dir), forceDemo: v.demo }) });
 const project = v.project || first;
 const COMMANDS = {
@@ -141,6 +143,8 @@ const COMMANDS = {
   claim: () => [office.claim({ agent: v.agent, project, cwd: v.cwd, scope: v.scope, note: v.note, ttlMin: v.ttl }), printClaim],
   release: () => [office.release({ id: v.id || first, agent: v.agent, project: v.project, cwd: v.cwd, scope: v.scope }), (r) => console.log(`Released ${r.released} claim(s). Remaining: ${r.remaining}`)],
   claims: () => [office.claims(), printClaims],
+  unnamed: () => [office.unnamed(), ({ sessions }) => console.log(sessions.map((s) => [`${s.id} [${s.project}] ${s.title}`, ...s.asked.map((t) => `  > ${t}`)].join('\n')).join('\n') || 'Every conversation has a name.')],
+  name: () => (first && second ? [office.rename({ id: first, name: second }), (r) => console.log(`Named ${r.id}: ${r.name}`)] : stop('Usage: agent-canvas name <id> "<text>"')),
 };
 if (cmd === 'help' || v.help) { console.log(HELP.trimEnd()); process.exit(0); }
 if (!Object.hasOwn(COMMANDS, cmd)) stop(`Unknown command: ${cmd}\nRun "agent-canvas help" for usage.`);
