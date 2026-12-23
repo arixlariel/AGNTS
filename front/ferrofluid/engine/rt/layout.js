@@ -97,7 +97,7 @@ export function lightsFor(table, room) {
     // a strip of `wide` x `tall` centred `along` metres from the start of the wall, facing into the room
     const strip = (along, wide, height, tall, i2) => add(
       [w.ax + ux * (along - wide / 2) + w.nx * 0.07, height - tall / 2, w.az + uz * (along - wide / 2) + w.nz * 0.07],
-      [0, tall, 0], [ux * wide, 0, uz * wide], [i2, i2, i2 * 1.03]);
+      [ux * wide, 0, uz * wide], [0, tall, 0], [i2, i2, i2 * 1.03]);
     // the two walls of the corner carry the long strips of the concept; the sides, one slim slot each
     if (i === 0) strip(4.6, 7, 3.2, 0.85, 5);
     else if (i === 4) strip(w.len - 4.6, 7, 3.2, 0.85, 7);

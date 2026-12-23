@@ -744,6 +744,19 @@ fn fresnel(f0: vec3f, c: f32) -> vec3f {
   return f0 + (1.0 - f0) * k;
 }
 
+/** Whether the ray of a pixel passes through the space where some molecule floats. */
+fn nearSpheres(px: vec2u) -> bool {
+  let uv = (vec2f(px) + 0.5) / F.res.xy;
+  let rd = normalize(F.camF.xyz + F.camR.xyz * (uv.x * F.camMap.x + F.camMap.y) + F.camU.xyz * (uv.y * F.camMap.z + F.camMap.w));
+  for (var i = 0u; i < u32(F.cnt.y); i++) {
+    let s = S.clusters[i].s;
+    let oc = F.camPos.xyz - s.xyz;
+    let b = dot(oc, rd);
+    if (b * b - dot(oc, oc) + s.w * s.w > 0.0) { return true; }
+  }
+  return false;
+}
+
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2u(F.res.xy);
   if (id.x >= size.x || id.y >= size.y) { return; }
@@ -753,8 +766,9 @@ fn fresnel(f0: vec3f, c: f32) -> vec3f {
     let seen = textureLoad(oldSpec, vec2i(id.xy), 0).a;
     // and what moves, every other frame, in a checkerboard
     let rest = was > 0.0 && was < 20.0 && seen > 40.0 && ((id.x + 2u * id.y + u32(F.res.z)) & 3u) != 0u;
-    let turn = was >= 20.0 && seen > 2.0 && ((id.x + id.y + u32(F.res.z)) & 1u) != 0u;
-    if (rest || turn) {
+    let turn = was >= 20.0 && was < 60.0 && seen > 2.0 && ((id.x + id.y + u32(F.res.z)) & 1u) != 0u;
+    // a sphere that bobs over a still background would leave a dotted trail: near one, every frame counts
+    if (turn || (rest && !nearSpheres(id.xy))) {
       textureStore(outSpec, vec2i(id.xy), vec4f(0));
       return;
     }
@@ -825,13 +839,15 @@ fn fresnel(f0: vec3f, c: f32) -> vec3f {
     o = p + n * 0.0015;
     dir = next;
     // a blurred reflection does not need the small things
-    if (rough > 0.12) { h = traceRoom(o, dir); } else { h = trace(o, dir); }
+    if (rough > 0.12) { h = traceRoom(o, dir); lightHit(o, dir, &h); h.emit = min(h.emit, vec3f(3.5)); } else { h = trace(o, dir); }
     spec += through * h.emit;
     if (h.albedo.x + h.albedo.y + h.albedo.z > 0.0) {
       var hn = h.n;
       if (dot(hn, dir) > 0.0) { hn = -hn; }
       let q = o + dir * h.t;
-      spec += through * h.albedo * (1.0 - h.f0) * (roughly(q + hn * 0.002, hn) + 0.07);
+      // what many more bounces would add to what is seen second-hand: most on the ceiling, little inside a pool
+      let after = select(select(select(0.07, 0.12, h.id < 6.0), 0.3, h.id < 4.5), 1.2, h.id >= 4.0 && h.id < 4.5);
+      spec += through * h.albedo * (1.0 - h.f0) * (roughly(q + hn * 0.002, hn) + after);
     }
   }
   // what is still bouncing sees a dim room

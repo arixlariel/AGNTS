@@ -562,9 +562,10 @@ export async function createStage(canvas) {
       api.fps = Math.round(frames / acc); acc = 0; frames = 0;
       if (!document.hidden && t > 3) {
         // the resolution follows what the machine can do, judged by the time the GPU takes
-        slow = stats.gpuMs > 24 ? slow + 1 : 0;
-        quick = stats.gpuMs < 12 ? quick + 1 : 0;
-        if (slow >= 2 && scale > 0.7) { scale = Math.max(0.7, scale - 0.15); slow = 0; }
+        // only below 30 frames a second is detail given up
+        slow = api.fps < 29 && stats.gpuMs > 24 ? slow + 1 : 0;
+        quick = stats.gpuMs < 20 ? quick + 1 : 0;
+        if (slow >= 2 && scale > 0.6) { scale = Math.max(0.6, scale - 0.1); slow = 0; }
         else if (quick >= 6 && scale < best) { scale = Math.min(best, scale + 0.15); quick = 0; }
       }
       Object.assign(stats, { fps: api.fps, scale: drawn, still: rested, pools: pools.size });
