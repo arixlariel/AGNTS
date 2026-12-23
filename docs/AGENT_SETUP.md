@@ -1,6 +1,6 @@
 # Instalar Agent Canvas
 
-No hay dependencias de npm. Sigue los pasos a mano o pega el [prompt del final](#prompt-para-tu-agente) en Claude Code, Codex o Antigravity, abierto en la carpeta del repositorio.
+No hay dependencias de npm. Descárgalo con `git clone https://github.com/arixlariel/agent-canvas.git` y sigue los pasos a mano dentro de su carpeta, o abre en ella Claude Code, Codex o Antigravity y pega el [prompt del final](#prompt-para-tu-agente).
 
 1. Instala [Node](https://nodejs.org) 22.13 o superior. `node --version` dice cuál tienes.
 2. `npm run doctor` comprueba la máquina: qué herramientas encuentra, dónde guardan sus sesiones y con qué se abren las carpetas.
@@ -15,7 +15,7 @@ Ninguno es obligatorio. Los archivos se guardan junto al programa, o en la carpe
 | Archivo | Qué contiene |
 |---|---|
 | `canvas.config.json` | `contextWarnTokens`: tokens a partir de los que un agente se pone azul (125000). `editor`: con qué se abren las carpetas: `auto`, `antigravity`, `cursor`, `code` o `system` (el explorador de archivos) |
-| `aliases.json` | Lo escribes tú si una carpeta de proyecto cambió de sitio y no se reconoce sola: `{ "/ruta/vieja": "/ruta/nueva" }` |
+| `aliases.json` | Casi nunca hace falta: las carpetas que cambian de ruta se siguen solas. Es para las que cambiaron antes de que Agent Canvas las viera, o al pasar a otro disco: `{ "/ruta/vieja": "/ruta/nueva" }` |
 | `canvas.layout.json`, `canvas.claims.json`, `.canvas-folders.json` | Disposición del lienzo, reservas entre agentes y carpetas conocidas. Los escribe el programa |
 
 ## Cuándo compactará

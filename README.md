@@ -3,15 +3,18 @@
 Un lienzo vivo con tus agentes de Claude Code, Codex y Antigravity. Cada proyecto es una mancha de acuarela, cada conversación vive dentro de ella y su color dice cómo va. Todo ocurre en tu máquina: lee los registros que esas herramientas ya guardan, no los cambia y no manda nada fuera.
 
 ```bash
-node server.mjs          # http://127.0.0.1:4747
-node server.mjs --demo   # con datos de ejemplo
+git clone https://github.com/arixlariel/agent-canvas.git
+cd agent-canvas
+npm start                # y abre http://127.0.0.1:4747
+npm run demo             # o con datos de ejemplo
 ```
 
-Necesita Node 22.13 o superior y nada más: no hay dependencias que instalar. `PORT=4800 node server.mjs` usa otro puerto y `--open` abre el navegador. [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md) explica la instalación paso a paso, con un prompt para que la haga tu agente.
+Necesita [Node](https://nodejs.org) 22.13 o superior y nada más: no hay dependencias que instalar. Encuentra solo las conversaciones de cada herramienta y, si no hay ninguna, enseña datos de ejemplo. Para actualizarlo, `git pull` y vuelve a arrancarlo. `PORT=4800 node server.mjs` usa otro puerto y `--open` abre el navegador. [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md) explica la instalación paso a paso, con un prompt para que la haga tu agente.
 
 ## Qué se ve
 
 - **Proyectos.** Uno por carpeta, aunque trabajen en ella varias herramientas. Las conversaciones sin carpeta, o abiertas en la carpeta personal, no cuentan.
+- **Carpetas que cambian.** Si un proyecto, o la carpeta que lo contiene, cambia de nombre o de sitio, sigue siendo el mismo: conserva su lugar, su estilo, su rama, sus agentes y sus reservas.
 - **Estilos.** Cada proyecto nuevo toma uno por orden (Tinta, Arrecife, Jardín y vuelta a empezar) y se lo queda para siempre.
 - **Reposo.** Un proyecto con todas sus conversaciones archivadas, o en el que nadie trabaja desde hace más de siete días, pasa a ser un sistema solar. En cuanto alguien vuelve a trabajar en él recupera su estilo.
 - **Agentes.** Las conversaciones de los últimos 60 días y sus subagentes, unidos a quien los lanzó. También los modelos cargados en Ollama y LM Studio, y las API de modelos: las que tienen clave en el entorno y las que un agente acaba de llamar desde la terminal.

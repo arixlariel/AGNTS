@@ -434,7 +434,7 @@ function seedsOf(c) {
     && flora.every(([fx, fy, rx, ry]) => ((x - fx) / rx) ** 2 + ((y - fy) / ry) ** 2 >= 1);
   const CELL = 3 / 96, cells = [];
   for (let y = -1.5; y < 1.5; y += CELL) for (let x = -1.5; x < 1.5; x += CELL) if (free(x, y)) cells.push([x, y]);
-  const v = clusterVariation(c.key), r = rngf(hashStr(c.key)), n = Math.min(22, Math.round(cells.length * CELL * CELL / SEED_ROOM)), seeds = [];
+  const v = clusterVariation(c.seed), r = rngf(hashStr(c.seed)), n = Math.min(22, Math.round(cells.length * CELL * CELL / SEED_ROOM)), seeds = [];
   for (let k = 0; k < n; k++) {
     let best = null, far = SEED_R * 5;
     for (let i = 0; i < 24; i++) {
@@ -444,7 +444,7 @@ function seedsOf(c) {
       if (d > far) { far = d; best = [x, y]; }
     }
     if (!best) continue;
-    const q = rngf(hashStr(`${c.key}:dand:${k}`) + 101);
+    const q = rngf(hashStr(`${c.seed}:dand:${k}`) + 101);
     seeds.push({
       x: best[0], y: best[1], kind: k % 3,
       fx: q.U(0.16, 0.28) * v.animSpeed, px: q.U(0, TAU), ax: q.U(0.010, 0.020) * v.driftDir,
@@ -455,7 +455,7 @@ function seedsOf(c) {
   return (c.sky = { meadow: c.meadow, grown, seeds, before: c.sky?.seeds, born: null });
 }
 function drawSeeds({ ctx, t, sprite }, c) {
-  const sky = seedsOf(c), v = clusterVariation(c.key);
+  const sky = seedsOf(c), v = clusterVariation(c.seed);
   sky.born ??= t;
   const shown = sstep(clamp((t - sky.born) / 1.6, 0, 1)); // si cambia el reparto, unas se van mientras llegan las otras
   if (shown === 1) sky.before = null;
@@ -671,7 +671,7 @@ function drawStems(ctx, stems, y, tall, w, a, px) {
 const GRASS = ['#8eb064', '#4d7044', '#3d5e38'];
 const grassOf = (c) => {
   if (c.grass) return c.grass;
-  const r = rngf(hashStr(c.key) + 888);
+  const r = rngf(hashStr(c.seed) + 888);
   return (c.grass = Array.from({ length: 40 }, (_, i) => {
     const y = r.U(0.56, 0.86), half = Math.sqrt(Math.max(0.05, 0.82 - y * y * 0.92)) * 0.82;
     return { x: r.U(-half, half), y, h: r.U(0.08, 0.18), lean: r.U(-0.30, 0.30), col: i % 3 === 0 ? 0 : i % 2 ? 1 : 2, w: r.U(0.0030, 0.0062) };
@@ -715,7 +715,7 @@ export const garden = {
   spot: 'lg',
   arrange(c, saved) {
     const items = c.items.map((e) => ({ id: e.id, u: e.u, heightMul: FLORA_META[e.species].heightMul, ltX: e.lt[0] }));
-    return (c.meadow = solveGardenItems({ edt: c.edt, items, key: c.key, Rt: c.Rt, scale: ITEM_SCALE, saved }));
+    return (c.meadow = solveGardenItems({ edt: c.edt, items, key: c.seed, Rt: c.Rt, scale: ITEM_SCALE, saved }));
   },
   place: (e) => e.lg,
   reach: (e) => Math.max(...reachOf(e, 1)),

@@ -37,6 +37,13 @@ export function createStore() {
       all[key] = v;
       changed.set(key, v);
     },
+    /** Un proyecto cambió de ruta: lo suyo sigue con la nueva. En el servidor ya está hecho. */
+    rename(from, to) {
+      for (const p of [PREFIX.pos, PREFIX.radius, PREFIX.style]) {
+        if (all[p + from]) all[p + to] ??= all[p + from];
+        delete all[p + from]; changed.delete(p + from); used.delete(p + from);
+      }
+    },
     /** Guarda lo que haya cambiado, como mucho una vez cada WAIT ms. Al servidor solo van los cambios: puede haber más vistas abiertas. */
     flush(now = Infinity) {
       if (!changed.size || now - last < WAIT) return;

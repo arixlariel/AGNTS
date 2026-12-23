@@ -14,7 +14,7 @@ export const CLIP = N / 44;          // y el de lo que se pinta encima
 export function shape(c) {
   const x = mkCanvas(N, N).getContext('2d', { willReadFrequently: true });
   for (let fit = 1; ; fit -= 0.06) { // si se sale de su hoja quedaría cortada en recto: se dibuja igual, algo más pequeña
-    const r = rngf(hashStr(c.key) + 17), k = N / STAIN_SIZE * fit;
+    const r = rngf(hashStr(c.seed) + 17), k = N / STAIN_SIZE * fit;
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, N, N);
     x.setTransform(k, 0, 0, k, N / 2, N / 2);
     for (let i = 0; i < c.lobes; i++) {
@@ -56,7 +56,7 @@ export function mask(c, sigma) {
 
 /** Pinta el fondo de un proyecto. `q`: píxeles por unidad; `kind`: lugar del estilo en la rotación. Cede el paso entre capas. */
 export const paintStain = function* (x, q, c, style, kind) {
-  const steps = style.paintStain(x, rngf(hashStr(c.key) + kind * 97), R0, STAIN_SIZE, STAIN_OPACITY, q, c);
+  const steps = style.paintStain(x, rngf(hashStr(c.seed) + kind * 97), R0, STAIN_SIZE, STAIN_OPACITY, q, c);
   if (steps) yield* steps;
   yield;
   const { width: w, height: h } = x.canvas, cover = (op, paint) => { x.globalCompositeOperation = op; paint(); };
@@ -69,6 +69,6 @@ export const paintStain = function* (x, q, c, style, kind) {
     g.globalCompositeOperation = 'destination-out'; g.drawImage(mask(c, RIM), 0, 0);
     x.drawImage(rim, 0, 0, w, h);
   });
-  const tone = clusterToneShift(c.key);
+  const tone = clusterToneShift(c.seed);
   cover('source-atop', () => { x.fillStyle = tone > 0 ? '#fff' : '#000'; x.globalAlpha = clamp(Math.abs(tone), 0, 1); x.fillRect(0, 0, w, h); });
 }

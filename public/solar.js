@@ -355,9 +355,9 @@ function drawSunRays(x, r, cx, cy, rayR, col, alpha, rayCount = 18) {
   x.restore();
 }
 
-function* paintStain(x, r, R, size, op, q, { key, profile, edt }) {
+function* paintStain(x, r, R, size, op, q, { seed, profile, edt }) {
   const { bx, by, rx, ry } = basinMetrics(R, profile, 0.96);
-  const v = clusterVariation(key);
+  const v = clusterVariation(seed);
   const gOp = op * v.glowScale;
   const refR = (rx + ry) * 0.5;
   const sx = clamp(edt.pole[0] * R, bx - rx * 0.35, bx + rx * 0.35);
@@ -850,7 +850,7 @@ function paintOrbits(x, { rings, tilt }, R, seed, back, thinnest) {
 }
 function drawOrbits({ ctx, sprite, dpr }, c, back) {
   const { rings, sunX, sunY } = c.solar, { R, Rt } = c, box = (rings.at(-1).rx * Rt + 40) * 2;
-  const s = sprite(`solar:orbits:${c.key}:${orbitsId(c.solar)}:${Rt}:${back}`, box, box, (x, q) => paintOrbits(x, c.solar, Rt, hashStr(c.key), back, (1.15 * dpr) / q), 1.6, R / Rt, true);
+  const s = sprite(`solar:orbits:${c.seed}:${orbitsId(c.solar)}:${Rt}:${back}`, box, box, (x, q) => paintOrbits(x, c.solar, Rt, hashStr(c.seed), back, (1.15 * dpr) / q), 1.6, R / Rt, true);
   if (s) stamp(ctx, s, c.x + sunX * R, c.y + sunY * R, 1, R / Rt);
 }
 
@@ -888,8 +888,8 @@ function paintComet(x, [p0, p1, p2], R, seed) {
   dot(pts[N], maxW * 0.24, rgba('#201d1b', 0.42));
 }
 function drawComet({ ctx, t, sprite }, c) {
-  const { R, Rt } = c, seed = (hashStr(c.key) % 1000) / 1000;
-  const s = sprite(`solar:comet:${c.key}:${orbitsId(c.solar)}:${Rt}`, Rt * 3, Rt * 3, (x) => paintComet(x, c.solar.comet, Rt, seed), 1.6, R / Rt);
+  const { R, Rt } = c, seed = (hashStr(c.seed) % 1000) / 1000;
+  const s = sprite(`solar:comet:${c.seed}:${orbitsId(c.solar)}:${Rt}`, Rt * 3, Rt * 3, (x) => paintComet(x, c.solar.comet, Rt, seed), 1.6, R / Rt);
   if (!s) return;
   const breath = Math.sin(t * (0.26 + frac(seed * 3.7) * 0.24) + seed * TAU) * (0.009 + frac(seed * 5.9) * 0.012);
   stamp(ctx, s, c.x + breath * 0.5 * R, c.y + breath * 0.3 * R, 1, R / Rt, breath * 0.4);
@@ -899,7 +899,7 @@ function drawComet({ ctx, t, sprite }, c) {
 
 function dustOf(c) {
   if (c.dust) return c.dust;
-  const v = clusterVariation(c.key), r = rngf(hashStr('solfg:' + c.key));
+  const v = clusterVariation(c.seed), r = rngf(hashStr('solfg:' + c.seed));
   return (c.dust = Array.from({ length: v.scaleCount(22, 14, 30) }, (_, i) => {
     const m = { a: r.U(0, TAU), spin: r.U(0.012, 0.044) * v.animSpeed * (i % 2 ? v.driftDir : -v.driftDir), d: r.U(0.24, 0.96), bob: r.U(0.25, 0.68) * v.animSpeed, amp: r.U(0.005, 0.016), size: r.U(0.0014, 0.0036), kind: r.R() };
     if (m.kind >= 0.36) return { ...m, alpha: r.U(0.06, 0.18) };
@@ -912,7 +912,7 @@ function paintGlow(x, col) {
   x.fillStyle = g; x.fillRect(-1, -1, 2, 2);
 }
 function drawDust({ ctx, t, px, sprite }, c) {
-  const { R } = c, phase = clusterVariation(c.key).phase, near = clamp(R * px / 60 - 0.5, 0, 1); // de lejos no llega a un píxel
+  const { R } = c, phase = clusterVariation(c.seed).phase, near = clamp(R * px / 60 - 0.5, 0, 1); // de lejos no llega a un píxel
   if (!near) return;
   ctx.save();
   dustOf(c).forEach((m, i) => {
@@ -958,7 +958,7 @@ function drawPlanet(view, e, u, a) {
 }
 function drawSun({ ctx, sprite }, c) {
   const { R, Rt, solar: s } = c, r0 = s.sunR * Rt;
-  const sun = sprite(`solar:sun:${c.key}:${Math.round(r0)}`, r0 * 4.2, r0 * 4.2, (x) => { paintSun(x, rngf(hashStr(c.key) + 31), r0); filmGrain(x, 0.67); }, 4, R / Rt);
+  const sun = sprite(`solar:sun:${c.seed}:${Math.round(r0)}`, r0 * 4.2, r0 * 4.2, (x) => { paintSun(x, rngf(hashStr(c.seed) + 31), r0); filmGrain(x, 0.67); }, 4, R / Rt);
   if (sun) stamp(ctx, sun, c.x + s.sunX * R, c.y + s.sunY * R, 1, R / Rt);
 }
 
@@ -983,7 +983,7 @@ export const solar = {
   clip: true,
   arrange(c) {
     const items = c.items.map((e) => ({ id: e.id, u: e.u, isMajor: isMajor(e), parentId: e.parent?.cluster === c ? e.parent.id : null }));
-    return (c.solar = solveSolarOrbits({ edt: c.edt, items, key: c.key, Rt: c.Rt }));
+    return (c.solar = solveSolarOrbits({ edt: c.edt, items, key: c.seed, Rt: c.Rt }));
   },
   place(e, t) {
     const o = e.cluster.solar.orbits.get(e.id), a = o.ang0 + t * o.omega;

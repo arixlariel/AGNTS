@@ -457,7 +457,7 @@ function renderOfficeResults() {
   const q = plainText(officeQuery.trim());
   const cs = scene.clusters();
 
-  if (officeProject && !cs.some((c) => c.key === officeProject)) officeProject = null;
+  if (officeProject && !cs.some((c) => c.key === officeProject)) officeProject = cs.find((c) => c.was === officeProject)?.key || null; // si cambió de ruta, sigue elegido
 
   const keyOf = (s) => (s.cwd ? 'dir:' + s.cwd : 'solo:' + s.id);
   const hitOf = (s) => (q ? officeActivity.hits[s.id] : null), hitText = (h) => (h ? `${h.text}, ${agoText(h.t)}` : ''); // al buscar, la fila cuenta lo que coincide

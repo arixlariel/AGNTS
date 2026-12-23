@@ -44,6 +44,12 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     sessions = list;
     const groups = new Map(), ids = new Set(list.map((s) => s.id));
     for (const s of list) { const key = s.cwd ? 'dir:' + s.cwd : 'solo:' + s.id; if (groups.has(key)) groups.get(key).push(s); else groups.set(key, [s]); }
+    for (const [key, mine] of groups) { // la carpeta cambió de ruta: es el mismo proyecto, y sigue donde estaba
+      const c = !C.has(key) && mine.map((s) => S.get(s.id)?.cluster).find((q) => q && !groups.has(q.key) && C.get(q.key) === q);
+      if (!c || c.solo) continue;
+      C.delete(c.key); store.rename(c.key, key);
+      c.was = c.key; c.key = key; C.set(key, c);
+    }
     for (const [key, c] of C) if (!groups.has(key)) { C.delete(key); freeLayer(c); }
     for (const id of S.keys()) if (!ids.has(id)) S.delete(id);
     for (const [key, mine] of groups) {
@@ -65,9 +71,10 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     wake();
   }
   function newCluster(key, mine) {
-    const c = { key, solo: !mine[0].cwd, x: 0, y: 0, placed: false, R: 0, Rt: 0, items: [], waves: [], firstSeen: Infinity, stainA: 0 };
-    [c.Rt, c.lobes] = store.get('radius', key) || [0, lobesOf(key, mine)];
-    const h = hash01(key + ':br'); // cada mancha respira a su ritmo
+    const seed = mine[0].origin ? 'dir:' + mine[0].origin : key; // de aquí salen su forma y sus matices, que no cambian con la ruta
+    const c = { key, seed, solo: !mine[0].cwd, x: 0, y: 0, placed: false, R: 0, Rt: 0, items: [], waves: [], firstSeen: Infinity, stainA: 0 };
+    [c.Rt, c.lobes] = store.get('radius', key) || [0, lobesOf(seed, mine)];
+    const h = hash01(seed + ':br'); // cada mancha respira a su ritmo
     c.breath = { speed: 0.38 + h * 0.28, depth: 0.009 + ((h * 7.3) % 1) * 0.008, phase: h * TAU };
     shape(c);
     return c;
@@ -89,8 +96,8 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     for (const e of c.items) { e.x = undefined; e.hit = null; e.vis = 0; e.ready = false; }
   }
   // Uno o dos lóbulos según con cuántas herramientas nació el proyecto. Se guarda: la mancha no cambia de forma porque entre o salga una
-  function lobesOf(key, mine) {
-    const other = hashStr(key) % 2 ? 'claude' : 'codex';
+  function lobesOf(seed, mine) {
+    const other = hashStr(seed) % 2 ? 'claude' : 'codex';
     return Math.max(1, new Set(mine.map((s) => s.tool).filter((t) => t && t !== 'local').map((t) => (t === 'claude' || t === 'codex' ? t : other))).size);
   }
   function update(s, c) {
@@ -128,7 +135,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     if (c.sig === sig) return;
     c.sig = sig;
     const saved = (field) => new Map(c.items.map((e) => [e.id, e[field] ??= store.get(field, e.id)]).filter(([, p]) => p));
-    const base = solveClusterItems({ edt: c.edt, items: c.items, key: c.key, minRt: c.solo ? LONE_R : MIN_R, prevRt: c.Rt, saved: saved('lt') });
+    const base = solveClusterItems({ edt: c.edt, items: c.items, key: c.seed, minRt: c.solo ? LONE_R : MIN_R, prevRt: c.Rt, saved: saved('lt') });
     const keep = (field, positions) => { for (const e of c.items) store.set(field, e.id, e[field] = positions.get(e.id)); };
     keep('lt', base.positions);
     c.Rt = base.Rt;
@@ -238,7 +245,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
 
   function drawStain(c) {
     const { ctx } = view, kind = kindOf(c), style = KINDS[kind], k = c.R * breathOf(c) / (STAIN_SIZE / 3), size = STAIN_SIZE * k;
-    const s = view.sprite(`stain:${kind}:${c.key}:${c.lobes}`, STAIN_SIZE, STAIN_SIZE, (x, q) => paintStain(x, q, c, style, kind), 1.28, k);
+    const s = view.sprite(`stain:${kind}:${c.seed}:${c.lobes}`, STAIN_SIZE, STAIN_SIZE, (x, q) => paintStain(x, q, c, style, kind), 1.28, k);
     c.stainReady = Boolean(s);
     if (c.stainA < 1) {
       const g = ctx.createRadialGradient(c.x, c.y, c.R * 0.1, c.x, c.y, c.R * 1.15);
@@ -580,7 +587,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     reset() { camera.go(everything); },
     /** Con el menú abierto los avisos del borde se retiran: ahí ya está la lista entera. */
     quiet(on) { quiet = on; wake(); },
-    clusters: () => [...C.values()].map((c) => ({ key: c.key, name: c.name, n: c.items.length, colors: styleOf(c).colors })).sort((a, b) => b.n - a.n),
+    clusters: () => [...C.values()].map((c) => ({ key: c.key, was: c.was, name: c.name, n: c.items.length, colors: styleOf(c).colors })).sort((a, b) => b.n - a.n),
     colorOf: (id) => S.get(id)?.cn || null,
     /** Los colores del estilo en el que está pintado: con ellos se pinta también todo lo que habla de él. */
     paletteOf: (id) => { const e = S.get(id); return e ? styleOf(e.cluster).colors : KINDS[0].colors; },

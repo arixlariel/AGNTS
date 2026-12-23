@@ -139,9 +139,9 @@ function drawFishSchool(g, r, cx, cy, count, col, rimCol, dirAng, spreadX, sprea
   g.restore();
 }
 
-function* paintStain(x, r, R, size, op, q, { key, profile }) {
+function* paintStain(x, r, R, size, op, q, { seed, profile }) {
   const { bx, by, rx, ry } = basinMetrics(R, profile);
-  const v = clusterVariation(key);
+  const v = clusterVariation(seed);
   const refR = (rx + ry) * 0.5, pxR = refR * q;
   const gOp = v.glowScale;
 
@@ -532,7 +532,7 @@ function drawJelly(view, e, u, a) {
 
 // Velo de sol que respira por delante de todo, del lado de la luz de cada poza
 function drawVeil({ ctx, t }, c) {
-  const { bx, by, rx, ry } = basinMetrics(c.R, c.profile), v = clusterVariation(c.key), seed = hashStr(c.key) / 4294967296, refR = (rx + ry) * 0.5;
+  const { bx, by, rx, ry } = basinMetrics(c.R, c.profile), v = clusterVariation(c.seed), seed = hashStr(c.seed) / 4294967296, refR = (rx + ry) * 0.5;
   const drift = Math.sin(t * lerp(0.18, 0.34, det01(seed, 1)) * v.animSpeed + v.phase) * refR * 0.045 * v.driftDir, amp = lerp(0.07, 0.14, det01(seed, 3));
   const pulse = 1 - amp + amp * Math.sin(t * lerp(0.32, 0.62, det01(seed, 2)) * v.animSpeed + v.phase), light = lerp(0.085, 0.132, det01(seed, 4)) * v.glowScale * pulse;
   const mx = c.x + bx + v.lightBias * rx * 0.48 + drift * 0.6, my = c.y + by - ry * 0.09;

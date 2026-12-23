@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createApi } from './lib/api.mjs';
 import { createConfig } from './lib/config.mjs';
 import { createOffice } from './lib/office.mjs';
+import { createFolders } from './lib/folders.mjs';
 import { matchProjectFocus } from './lib/projects.mjs';
 import { createSnapshot } from './lib/snapshot.mjs';
 import { dataDir } from './lib/storage.mjs';
@@ -48,12 +49,12 @@ const config = createConfig(DIR), read = createSnapshot({ dir: DIR, config, forc
 let cached = null, focus = null;
 const snapshot = () => { if (!cached || Date.now() - cached.now > 1200) cached = read(); return cached; };
 const api = createApi({ dir: DIR, config, getState: snapshot, getFocus: () => focus, onChange: () => { cached = null; } });
-const office = createOffice({ dir: DIR, snapshot });
+const folders = createFolders(DIR), office = createOffice({ dir: DIR, snapshot });
 
 const result = (data, shown = JSON.stringify(data)) => ({ content: [{ type: 'text', text: shown }], structuredContent: data });
 function showCanvas(a) {
   const { sessions } = snapshot(), projects = new Set(sessions.map((s) => s.project)).size;
-  focus = matchProjectFocus(sessions, a.project || a.cwd || a.workspace);
+  focus = matchProjectFocus(sessions, folders.now(a.project || a.cwd || a.workspace));
   return result({ focus }, `Agent Canvas: ${sessions.length} sesiones en ${projects} proyectos. Si no ves el lienzo, este programa no dibuja vistas: usa la página (node server.mjs).`);
 }
 const CALL = {
