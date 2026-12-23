@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SYNAPSE // MONOLITH OS_v4.20.9</title>
+  <meta name="color-scheme" content="dark" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Matte Obsidian Instrument Bar -->
+    <header class="topbar">
+      <div class="tb-group tb-left">
+        <svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true">
+          <polygon points="9,1 16,5 16,13 9,17 2,13 2,5" fill="none" stroke="currentColor" stroke-width="1.3"/>
+          <polygon points="9,4.5 13,9 9,13.5 5,9" fill="currentColor"/>
+        </svg>
+        <span class="tb-brand">SYNAPSE // MONOLITH OS_v4.20.9</span>
+        <span class="tb-sep"></span>
+        <span class="tb-sub" id="tb-sub">LIVE AI AGENT MONITOR // CLUSTER-4X</span>
+      </div>
+
+      <div class="tb-group tb-center">
+        <span id="utc-clock" class="tb-clock mono-num">00:00:00.000 UTC</span>
+        <span class="tb-sep"></span>
+        <span id="runtime-badge" class="tb-runtime">CONNECTING :4747...</span>
+      </div>
+
+      <div class="tb-group tb-right">
+        <span class="tb-chip mono-num" id="chip-mem">CACHE: --%</span>
+        <button id="btn-source" class="tb-chip tb-btn" type="button" title="Toggle Live Agent Canvas (:4747 SSE) vs Studio Demo">
+          <span class="pip" id="source-pip"></span>
+          <span id="source-label">LIVE :4747</span>
+        </button>
+        <button id="btn-minimal" class="tb-chip tb-btn tb-toggle" type="button" aria-pressed="false" title="Toggle Minimalist Mode (M)">
+          <span>MINIMALIST MODE</span>
+          <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        </button>
+        <button id="btn-panels-mobile" class="tb-chip tb-btn mobile-only" type="button" aria-expanded="false">HUD</button>
+      </div>
+    </header>
+
+    <!-- Flush 3-Column Instrument Deck -->
+    <div class="workspace">
+      <!-- LEFT HARDWARE RACK -->
+      <aside class="rack rack-left" id="rack-left" aria-label="Agent Queue and Hardware Controls">
+        <!-- Project Basin Tiles + Pager -->
+        <div class="mod mod-thumbs-wrap">
+          <div class="mod-head">
+            <span>BASIN PROJECTS</span>
+            <div class="pager">
+              <button id="btn-page-prev" class="pg-btn" type="button" title="Previous project page">◀</button>
+              <span id="page-label" class="mod-meta mono-num">1/1</span>
+              <button id="btn-page-next" class="pg-btn" type="button" title="Next project page">▶</button>
+            </div>
+          </div>
+          <div class="mod-thumbs" id="basin-thumbs">
+            <button class="thumb-tile" data-focus="0" type="button"><span>P-01</span><em>IDLE</em></button>
+            <button class="thumb-tile" data-focus="1" type="button"><span>P-02</span><em>FLUX</em></button>
+            <button class="thumb-tile" data-focus="2" type="button"><span>P-03</span><em>ERR</em></button>
+            <button class="thumb-tile" data-focus="3" type="button"><span>P-04</span><em>LOCK</em></button>
+          </div>
+        </div>
+
+        <!-- Live Agent Queue -->
+        <section class="mod mod-queue">
+          <div class="mod-head">
+            <span>AGENT QUEUE</span>
+            <div class="q-filters" id="q-filters">
+              <button class="qf-btn active" data-qf="all" type="button">ALL</button>
+              <button class="qf-btn" data-qf="work" type="button">ACT</button>
+              <button class="qf-btn" data-qf="warn" type="button">WRN</button>
+            </div>
+          </div>
+          <ul id="agent-list" class="queue-list"></ul>
+        </section>
+
+        <!-- High-Freq Activity Waveform -->
+        <section class="mod mod-tight">
+          <canvas id="scope-flux" class="rack-canvas" width="194" height="40"></canvas>
+        </section>
+
+        <!-- Spectral Area Graph -->
+        <section class="mod mod-tight">
+          <canvas id="chart-area" class="rack-canvas" width="194" height="48"></canvas>
+        </section>
+
+        <!-- Dual Line + Vertical Quota/Cache Faders -->
+        <section class="mod mod-split-graph">
+          <canvas id="chart-lines" class="rack-canvas" width="132" height="58"></canvas>
+          <div class="vfaders">
+            <div class="vfader" title="Claude Cache Hit %"><span class="vf-lbl" id="vf-lbl-1">CCH</span><div class="vf-track"><div class="vf-fill" id="vf-1" style="height:64%"></div><div class="vf-cap" id="vf-cap-1" style="bottom:64%"></div></div></div>
+            <div class="vfader" title="Codex 5h Quota %"><span class="vf-lbl" id="vf-lbl-2">5HQ</span><div class="vf-track"><div class="vf-fill" id="vf-2" style="height:42%"></div><div class="vf-cap" id="vf-cap-2" style="bottom:42%"></div></div></div>
+          </div>
+        </section>
+
+        <!-- 3 Precision Horizontal DSP Faders -->
+        <section class="mod mod-sliders">
+          <label class="hw-slider" title="Ferrofluid Spike Gain">
+            <input id="sl-flux" type="range" min="0" max="1.6" step="0.02" value="1.0" aria-label="Spike Flux" />
+            <span id="val-flux" class="mono-num">5.0</span>
+          </label>
+          <label class="hw-slider" title="Mercury Capillary Tension">
+            <input id="sl-tension" type="range" min="0.4" max="1.6" step="0.02" value="1.0" aria-label="Capillary Tension" />
+            <span id="val-tension" class="mono-num">4.0</span>
+          </label>
+          <label class="hw-slider" title="Prism Dispersion Gain">
+            <input id="sl-disp" type="range" min="0" max="1.8" step="0.02" value="1.0" aria-label="Prism Dispersion" />
+            <span id="val-disp" class="mono-num">9.5</span>
+          </label>
+        </section>
+
+        <!-- 3 Rotary Dials + 4 Live Digital Readouts -->
+        <section class="mod">
+          <div class="knobs-row">
+            <button class="knob-btn" data-trig="surge" type="button" title="Pulse Spike Gain / Surge"><span class="knob" style="--rot:-35deg"></span></button>
+            <button class="knob-btn" data-trig="prism" type="button" title="Boost Context Prism"><span class="knob" style="--rot:28deg"></span></button>
+            <button class="knob-btn" data-trig="lock" type="button" title="Focus Waiting / Toggle Reticle"><span class="knob" style="--rot:125deg"></span></button>
+          </div>
+          <div class="digibox-row">
+            <span class="digibox mono-num" id="digi-1" title="Total Sessions">00</span>
+            <span class="digibox mono-num" id="digi-2" title="Working Now">00</span>
+            <span class="digibox mono-num" id="digi-3" title="Context / Alerts">00</span>
+            <button class="digibox digi-red" id="btn-next-alert" data-trig="fault" type="button" title="Jump to Next Alert / Toggle Fault">NEXT</button>
+          </div>
+        </section>
+
+        <!-- Master Silver Rotary Wheel + Harness Counts -->
+        <section class="mod mod-master">
+          <button id="btn-pulse" class="master-wheel" type="button" title="Inject Shockwave & Refresh Live State (Space)">
+            <span class="wheel-notch"></span>
+          </button>
+          <div class="master-stats mono-num">
+            <div><span>CLAUDE</span><strong id="m-stat-1">00</strong></div>
+            <div><span>CODEX</span><strong id="m-stat-2">00</strong></div>
+            <div><span>ANTIGRV</span><strong id="m-stat-3">00</strong></div>
+          </div>
+        </section>
+
+        <!-- Bottom 3 Mini Dials -->
+        <section class="mod mod-bottom-knobs">
+          <button class="knob-btn sm" data-trig="calm" type="button" title="Calm Equilibrium (Demo) / Overview (Live)"><span class="knob sm" style="--rot:-55deg"></span></button>
+          <button class="knob-btn sm" data-trig="reset" type="button" title="Reset Camera (R)"><span class="knob sm" style="--rot:15deg"></span></button>
+          <button class="knob-btn sm" data-trig="refresh" type="button" title="Force Sync :4747"><span class="knob sm" style="--rot:70deg"></span></button>
+        </section>
+      </aside>
+
+      <!-- CENTER 3D STUDIO STAGE -->
+      <main class="stage" id="stage">
+        <canvas id="gl-canvas" aria-label="Interactive 3D Liquid Mercury and Ferrofluid Agent Monolith"></canvas>
+        <canvas id="hud-canvas" aria-hidden="true"></canvas>
+
+        <!-- On-Demand Floating Swiss Inspector (hidden until a basin or droplet/session is clicked) -->
+        <section id="inspector" class="inspector hidden" aria-label="Project and Session Inspector">
+          <div class="insp-head">
+            <div class="insp-title-wrap">
+              <span id="insp-badge" class="insp-badge">PROJECT</span>
+              <strong id="insp-title" class="insp-title">Agent Canvas</strong>
+              <span id="insp-sub" class="insp-sub">main · 47 dirty</span>
+            </div>
+            <div class="insp-actions">
+              <button id="insp-open-editor" class="insp-btn" type="button">OPEN EDITOR</button>
+              <button id="insp-close" class="insp-close" type="button" title="Close Inspector (Esc)">✕</button>
+            </div>
+          </div>
+          <div id="insp-body" class="insp-body"></div>
+        </section>
+
+        <!-- Non-intrusive action toast -->
+        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+      </main>
+
+      <!-- RIGHT HARDWARE RACK -->
+      <aside class="rack rack-right" id="rack-right" aria-label="Diagnostic Telemetry and Live Stream">
+        <!-- Diagnostic Telemetry Matrix -->
+        <section class="mod">
+          <div class="mod-head"><span>DIAGNOSTIC TELEMETRY</span><span id="fps-readout" class="mod-meta mono-num">60 FPS</span></div>
+          <canvas id="matrix-canvas" class="rack-canvas" width="194" height="116"></canvas>
+        </section>
+
+        <!-- Coordinate & Live Metrics Telemetry -->
+        <section class="mod">
+          <div class="mod-head"><span>COORDINATE TELEMETRY</span><span id="cam-az" class="mod-meta mono-num">000°</span></div>
+          <div class="coord-table mono-num" id="coord-table">
+            <div><span>AZIMUTH:</span><span>00.0000</span><span>WK:</span><span>00</span></div>
+            <div><span>ELEVATN:</span><span>00.2950</span><span>PJ:</span><span>00</span></div>
+            <div><span>DISTANC:</span><span>06.4500</span><span>GT:</span><span>00</span></div>
+            <div><span>TENSION:</span><span>74.2000</span><span>CL:</span><span>00</span></div>
+          </div>
+        </section>
+
+        <!-- Alerts & Live HITL Queue -->
+        <section class="mod">
+          <div class="mod-head"><span>ALERTS &amp; HITL</span><span id="alert-code" class="mod-meta">NOMINAL</span></div>
+          <div class="err-pill" id="alert-title">CONTAINMENT // NOMINAL</div>
+          <div id="hitl-actions" class="hitl-actions hidden"></div>
+          <div class="err-line" id="alert-lock"><span>RETICLE // STANDBY</span></div>
+          <div class="err-line"><span>SURFACE TENSION: <strong id="stat-tension" class="mono-num">74.2 mN/m</strong></span></div>
+        </section>
+
+        <!-- Live Execution Stream -->
+        <section class="mod mod-stream">
+          <div class="mod-head"><span>LIVE EXECUTION STREAM</span><span id="stream-mode" class="mod-meta">SSE</span></div>
+          <pre id="code-stream" class="code-stream"></pre>
+        </section>
+
+        <!-- Bottom Dual Waveform -->
+        <section class="mod mod-tight">
+          <canvas id="scope-right" class="rack-canvas" width="194" height="40"></canvas>
+        </section>
+
+        <!-- Bottom Neural Topology -->
+        <section class="mod mod-tight">
+          <canvas id="neural-canvas" class="rack-canvas" width="194" height="58"></canvas>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

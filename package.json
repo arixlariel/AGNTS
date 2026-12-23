@@ -1,0 +1,19 @@
+{
+  "name": "ferrofluid-monolith",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node server.mjs",
+    "shot": "node tools/shot.mjs",
+    "probe": "node tools/probe.mjs",
+    "flows": "node tools/flows.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  },
+  "private": true,
+  "description": "Ferrofluid agent office: a real-time 3D observatory for AI agent sessions."
+}

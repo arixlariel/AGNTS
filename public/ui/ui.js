@@ -1,0 +1,163 @@
+// HUD entry point. createUI(stage) builds every DOM section around #stage.
+import { state, on, select, pulse, toast, bySalience } from '../core/store.js';
+import { setMode } from '../core/source.js';
+import { h, panel, color, kindOf, fit, fmtTokens, reduced } from './dom.js';
+import { createBasins } from './basins.js';
+import { createQueue } from './queue.js';
+import { createDials } from './dials.js';
+import { createChamber } from './chamber.js';
+import { createReservoirs } from './reservoirs.js';
+import { createConstellation } from './constellation.js';
+import { createSeismograph } from './seismograph.js';
+import { createStream } from './stream.js';
+import { createLabels } from './labels.js';
+import { createInspector } from './inspector.js';
+import { createAudio } from './audio.js';
+import { createPalette } from './palette.js';
+
+export function createUI(stage) {
+  const app = document.getElementById('app');
+  const host = document.getElementById('stage');
+  const painters = [];
+  const anim = (fn) => painters.push(fn);
+  const toggleSound = createAudio();
+
+  // --- top bar
+  const logo = h('canvas', { 'aria-hidden': 'true' });
+  let energy = 0;
+  anim((dt, t) => {
+    const f = fit(logo);
+    if (!f) return;
+    const { ctx, w } = f, c = w / 2;
+    energy = Math.max(0, energy - dt * 1.6);
+    const busy = state.sessions.filter((x) => x.state === 'working').length;
+    ctx.beginPath();
+    for (let i = 0; i <= 72; i++) {
+      const a = (i / 72) * Math.PI * 2;
+      const spike = i % 6 === 0 ? 4 + Math.min(busy, 8) * 0.5 + energy * 5 + Math.sin(t * 3 + i) * 1.5 : 0;
+      const r = 10 + spike + Math.sin(a * 3 - t * 2) * 0.7;
+      ctx[i ? 'lineTo' : 'moveTo'](c + Math.cos(a + t * 0.3) * r, c + Math.sin(a + t * 0.3) * r);
+    }
+    const g = ctx.createRadialGradient(c - 5, c - 6, 1, c, c, 20);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.3, '#6b748c'); g.addColorStop(0.75, '#0a0c12'); g.addColorStop(1, '#8b97b5');
+    ctx.fillStyle = g; ctx.fill();
+  });
+
+  const statDefs = [['AGENTS', null, () => state.sessions.length], ['WORKING', 'working', () => state.sessions.filter((x) => x.state === 'working').length], ['CONTEXT', 'context', () => count('context')], ['WAITING', 'waiting', () => count('waiting')], ['FAULTS', 'fault', () => count('fault')], ['TOKENS', null, () => fmtTokens(state.sessions.reduce((n, x) => n + (x.ctx?.used || 0), 0))]];
+  const count = (k) => state.sessions.filter((x) => kindOf(x) === k).length;
+  const stats = statDefs.map(([label, kind, get]) => {
+    const v = h('strong', {}, '0');
+    const box = h('div', { class: 'stat' }, v, h('span', {}, label));
+    return { box, v, kind, get };
+  });
+
+  const clock = h('span'), sub = h('small');
+  const srcPip = h('span', { class: 'pip' }), srcText = h('span');
+  const source = h('button', { class: 'chip', type: 'button', title: 'Switch live Agent Canvas / demo', onclick: () => setMode(state.mode === 'live' ? 'demo' : 'live') }, srcPip, srcText);
+  const cinemaBtn = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', title: 'Cinema mode (M)', onclick: () => cinema() }, 'CINEMA');
+  const soundBtn = h('button', { class: 'chip opt', type: 'button', 'aria-pressed': 'false', title: 'Sonification (S)', onclick: () => sound() }, 'SOUND');
+  const cinema = () => cinemaBtn.setAttribute('aria-pressed', String(app.classList.toggle('cinema')));
+  const sound = () => soundBtn.setAttribute('aria-pressed', String(toggleSound()));
+  const resetView = () => { select(null); stage.resetCamera?.(); };
+  const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
+  const nextAlert = () => {
+    const list = state.sessions.filter((x) => ['waiting', 'fault', 'context'].includes(kindOf(x))).sort(bySalience);
+    if (!list.length) return toast('NO ALERTS');
+    const i = list.findIndex((x) => x.id === state.selection?.id);
+    select({ type: 'session', id: list[(i + 1) % list.length].id });
+  };
+  const palette = createPalette([['Cinema mode', cinema], ['Toggle sound', sound], ['Reset camera', resetView], ['Jump to next alert', nextAlert], ['Switch live / demo data', () => source.click()], ['Fullscreen', fullscreen]]);
+
+  const top = h('header', { class: 'panel top' },
+    h('div', { class: 'brand' }, logo, h('div', {}, h('h1', {}, 'SYNAPSE'), h('p', {}, 'MONOLITH · FERROFLUID AGENT OFFICE'))),
+    h('div', { class: 'stats' }, stats.map((x) => x.box)),
+    h('div', { class: 'tools' }, h('div', { class: 'clock' }, clock, sub), source, soundBtn, cinemaBtn,
+      h('button', { class: 'chip opt', type: 'button', onclick: () => palette.open() }, '⌘K'),
+      h('button', { class: 'chip only-narrow', type: 'button', onclick: () => app.classList.toggle('drawers') }, 'PANELS')));
+
+  const left = h('aside', { class: 'rail left', 'aria-label': 'Basins and agents' }, createBasins(anim), createQueue(), createDials());
+  const right = h('aside', { class: 'rail right', 'aria-label': 'Approvals, quotas and topology' }, createChamber(anim), createReservoirs(anim), createConstellation(anim));
+  const dock = h('div', { class: 'dock' }, createSeismograph(anim), createStream());
+  app.prepend(top, left);
+  app.append(right, dock);
+
+  // --- stage overlays
+  const alarm = h('div', { class: 'alarm' });
+  const toastEl = h('div', { class: 'toast off', role: 'status', 'aria-live': 'polite' });
+  host.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), alarm, toastEl, h('div', { class: 'keys' }, '⌘K COMMAND · SPACE PULSE · N NEXT ALERT · R RESET · M CINEMA · S SOUND'));
+  createInspector(anim, host);
+  const labels = createLabels(stage, host);
+
+  let toastTimer = 0;
+  on('toast', (msg) => {
+    toastEl.textContent = msg; toastEl.classList.remove('off');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.add('off'), 2600);
+  });
+
+  function refreshTop() {
+    for (const x of stats) {
+      const val = String(x.get());
+      if (x.v.textContent !== val) { x.v.textContent = val; x.box.classList.remove('bump'); void x.box.offsetWidth; x.box.classList.add('bump'); }
+      x.box.style.setProperty('--c', x.kind && val !== '0' ? color(x.kind) : '#eef2fb');
+    }
+    const demo = state.mode === 'demo';
+    srcText.textContent = demo ? 'DEMO' : state.online ? 'LIVE :4747' : 'OFFLINE';
+    srcPip.style.setProperty('--c', demo ? '#58e1ff' : state.online ? '#63f2a8' : '#ff2448');
+    const attention = count('fault') ? 'fault' : state.hitl.length || count('waiting') ? 'waiting' : null;
+    alarm.classList.toggle('on', !!attention);
+    if (attention) alarm.style.setProperty('--c', color(attention));
+    document.title = `${state.hitl.length ? `(${state.hitl.length}) ` : ''}SYNAPSE // MONOLITH`;
+  }
+  on('change', refreshTop);
+  on('mode', refreshTop);
+  on('event', (e) => {
+    energy = Math.min(1.5, energy + (e.type === 'activity' ? 0.35 : 1));
+    if (e.type !== 'activity' && e.kind === 'waiting') toast(`${e.session?.project} NEEDS YOUR DECISION`);
+    if (e.type !== 'activity' && e.kind === 'fault') toast(`FAULT IN ${e.session?.project}`);
+  });
+  refreshTop();
+
+  const tick = () => {
+    const d = new Date();
+    clock.textContent = d.toTimeString().slice(0, 8);
+    sub.textContent = `${stage.fps ? `${Math.round(stage.fps)} FPS · ` : ''}${d.toISOString().slice(11, 16)} UTC`;
+  };
+  tick();
+  setInterval(tick, 500);
+
+  // --- input
+  addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return palette.isOpen ? palette.close() : palette.open(); }
+    if (e.metaKey || e.ctrlKey || e.altKey || palette.isOpen || e.target.matches?.('input,textarea')) return;
+    if (e.key === 'Escape') { select(null); app.classList.remove('drawers'); }
+    else if (e.key === ' ' && !e.target.closest?.('button,[role="slider"]')) { e.preventDefault(); pulse(state.selection?.type === 'project' ? state.selection.id : null); }
+    else if (e.key === 'm') cinema();
+    else if (e.key === 's') sound();
+    else if (e.key === 'r') resetView();
+    else if (e.key === 'n') nextAlert();
+  });
+  // specular light that follows the pointer across the glass panels
+  addEventListener('pointermove', (e) => {
+    const p = e.target.closest?.('.panel');
+    if (!p) return;
+    const r = p.getBoundingClientRect();
+    p.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    p.style.setProperty('--my', `${e.clientY - r.top}px`);
+  }, { passive: true });
+
+  // --- frame loop: DOM canvases on their own rAF, labels in step with the 3D frame
+  let last = performance.now(), t = 0, slow = 0;
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    if (reduced && (slow += now - last) < 250) { last = now; return; }
+    slow = 0; last = now; t += dt;
+    for (const paint of painters) paint(dt, t);
+  }
+  requestAnimationFrame(loop);
+  if (stage.onFrame) stage.onFrame((dt) => labels(dt));
+  else (function l() { labels(0.016); requestAnimationFrame(l); })();
+
+  // Safety net: start the data source if the host page did not.
+  setTimeout(() => { if (!state.snapshot) setMode(state.mode); }, 700);
+}
