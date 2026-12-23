@@ -3,7 +3,7 @@
 import { t } from '../core/i18n.js';
 import { state, on, select, bySalience, ALERT_KINDS } from '../core/store.js';
 import { searchActivity } from '../core/source.js';
-import { statusText } from '../core/status.js';
+import { statusText, toolName } from '../core/status.js';
 import { plain } from '../core/search.js';
 import { h, color, kindOf, fmtAgo } from './dom.js';
 
@@ -65,7 +65,7 @@ export function createPalette() {
     const session = (x, group, kid) => {
       const h1 = hit(x);
       return { key: `${group}:${x.id}`, kind: kindOf(x), label: x.title || x.id, kid, dim: group === 'a' && kin.has(x.id), age: fmtAgo(x.lastActive),
-        sub: h1 ? `${h1.text}, ${t('', 'hace ')}${fmtAgo(h1.t)}${t(' ago', '')}` : [!chosen && x.project, x.tool, statusText(x)].filter(Boolean).join(' · '),
+        sub: h1 ? `${h1.text}, ${t('', 'hace ')}${fmtAgo(h1.t)}${t(' ago', '')}` : [!chosen && x.project, toolName(x.tool), statusText(x)].filter(Boolean).join(' · '),
         run: () => { close(); select({ type: 'session', id: x.id }); } };
     };
     const project = (p) => {

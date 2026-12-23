@@ -3,6 +3,7 @@
 import { t, kindName } from '../core/i18n.js';
 import { on, state, select, findSession } from '../core/store.js';
 import { fetchHistory } from '../core/source.js';
+import { describe } from '../core/status.js';
 import { h, panel, color, kindOf } from './dom.js';
 
 const DAY = 86_400_000, MAX = 3000;
@@ -41,7 +42,7 @@ export function createStream() {
     while (ol.children.length > MAX || (ol.firstElementChild && Number(ol.firstElementChild.dataset.t) < Date.now() - DAY)) ol.firstElementChild.remove();
     if (bottom) ol.scrollTop = ol.scrollHeight;
   }
-  const entry = (x, e) => ({ key: `${x.id}|${e.t}|${e.kind}`, t: e.t, id: x.id, tag: x.project || '', text: e.text, state: RECORDED[e.kind] });
+  const entry = (x, e) => ({ key: `${x.id}|${e.t}|${e.kind}`, t: e.t, id: x.id, tag: x.project || '', text: e.text && describe(e, Boolean(x.parentId)), state: RECORDED[e.kind] });
 
   on('event', (e) => {
     if (e.type === 'activity') return;
@@ -61,6 +62,8 @@ export function createStream() {
     add(past.flatMap((e) => { const x = findSession(e.id); return x ? [entry(x, e)] : []; }));
     ol.scrollTop = ol.scrollHeight;
   });
+  // after losing Agent Canvas, what happened meanwhile is asked for again
+  on('resync', () => { asked = false; });
   on('mode', () => { ol.replaceChildren(); seen.clear(); asked = false; epoch++; });
   return el;
 }

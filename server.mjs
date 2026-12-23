@@ -71,7 +71,7 @@ async function forward(req, res, upstreamPath) {
   }
 }
 
-// The page's log covers 24 hours; Agent Canvas hands that out one conversation at a time (its last 100 actions each).
+// The page's log covers 24 hours; Agent Canvas hands that out one conversation at a time.
 async function history(res) {
   const get = async (p) => {
     const r = await fetch(new URL(p, UPSTREAM), { headers: { 'x-agent-canvas': '1' }, signal: AbortSignal.timeout(10_000) });

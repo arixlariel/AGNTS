@@ -8,7 +8,8 @@ import { h, panel, fmtTokens } from './dom.js';
 const hue = (p) => (p >= 90 ? '#ff4eb8' : '#e8e9eb');
 const left = (at, now = Date.now()) => {
   const min = Math.round((at - now) / 60_000);
-  return !(min > 0) ? '' : min < 60 ? `${min}m` : min < 2880 ? `${Math.round(min / 60)}h` : `${Math.round(min / 1440)}d`;
+  const hours = Math.floor(min / 60);
+  return !(min > 0) ? '' : min < 60 ? `${min}m` : hours < 48 ? `${hours}h${min % 60 ? ` ${min % 60}m` : ''}` : `${Math.round(hours / 24)}d`;
 };
 
 function limit(label, q) {

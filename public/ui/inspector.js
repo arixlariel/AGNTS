@@ -1,8 +1,11 @@
 import { LANG, t, kindName } from '../core/i18n.js';
 import { state, on, select, findSession, findProject } from '../core/store.js';
 import { openEditor, sessionDetail } from '../core/source.js';
-import { statusText, contextFill } from '../core/status.js';
+import { statusText, contextFill, describe, toolName } from '../core/status.js';
 import { h, panel, fit, color, kindOf, fmtAgo, fmtTokens, ctxRatio } from './dom.js';
+
+// how hard the model is asked to think, as each harness stores it
+const EFFORT = { minimal: t('minimal', 'mínimo'), low: t('low', 'bajo'), medium: t('medium', 'medio'), high: t('high', 'alto'), xhigh: t('very high', 'muy alto'), max: t('maximum', 'máximo') };
 
 export function createInspector(anim, host) {
   const body = h('div', { class: 'body' });
@@ -36,7 +39,7 @@ export function createInspector(anim, host) {
       const events = [...past, ...(x.events || []).filter((e) => e.t > since)];
       gauge.setAttribute('aria-label', fill ? t(`Context ${Math.round(ratio * 100)} percent`, `Contexto al ${Math.round(ratio * 100)} por ciento`) : t('Context size unknown', 'Tamaño de contexto desconocido'));
       show(h('h2', {}, x.title || x.id), gauge,
-        kv([[t('STATUS', 'ESTADO'), statusText(x)], [t('PROJECT', 'PROYECTO'), x.project], [t('TOOL', 'HERRAMIENTA'), x.tool], [t('TYPE', 'TIPO'), x.kind === 'thread' ? t('subagent', 'subagente') : x.kind === 'agent' ? t('agent', 'agente') : x.kind], [t('MODEL', 'MODELO'), x.model], [t('BRANCH', 'RAMA'), x.branch || g?.branch],
+        kv([[t('STATUS', 'ESTADO'), statusText(x)], [t('PROJECT', 'PROYECTO'), x.project], [t('TOOL', 'HERRAMIENTA'), toolName(x.tool)], [t('TYPE', 'TIPO'), x.kind === 'thread' ? t('subagent', 'subagente') : x.kind === 'agent' ? t('agent', 'agente') : x.kind], [t('MODEL', 'MODELO'), x.model], [t('EFFORT', 'ESFUERZO'), EFFORT[x.effort] || x.effort], [t('BRANCH', 'RAMA'), x.branch || g?.branch],
           ['GIT', g ? t(`${g.dirty} changed · ${g.ahead} ahead · ${g.behind} behind`, `${g.dirty} con cambios · ${g.ahead} por subir · ${g.behind} por bajar`) : null], [t('STEPS', 'PASOS'), x.steps],
           [t('CONTEXT', 'CONTEXTO'), x.ctx ? `${fmtTokens(x.ctx.used)}${fill ? ` ${t('of', 'de')} ${fmtTokens(fill.at)} ${fill.compacts ? t('before compacting', 'antes de compactar') : t('window', 'de ventana')}` : ''}` : null],
           [t('CACHE HIT', 'CACHÉ'), x.cache ? t(`${Math.round(x.cache.ratio * 100)}% of last input`, `${Math.round(x.cache.ratio * 100)}% de la última entrada`) : null],
@@ -46,7 +49,7 @@ export function createInspector(anim, host) {
         mine?.files?.length ? h('div', { class: 'sect' }, t('FILES NAMED IN ITS ACTIVITY', 'ARCHIVOS NOMBRADOS EN SU ACTIVIDAD')) : null,
         mine?.files?.length ? h('pre', {}, mine.files.join('\n')) : null,
         h('div', { class: 'sect' }, t('RECENT ACTIVITY', 'ACTIVIDAD RECIENTE')),
-        h('pre', {}, events.slice(-14).map((e) => `${e.kind === 'err' ? '✕ ' : e.kind === 'user' ? '› ' : ''}${e.text || e.kind || ''}`).join('\n') || t('nothing recorded', 'nada registrado')));
+        h('pre', {}, events.slice(-14).map((e) => describe(e, Boolean(x.parentId)) || e.kind || '').join('\n') || t('nothing recorded', 'nada registrado')));
     } else if (p) {
       kind = p.kind; ratio = p.sessions.length ? p.working / p.sessions.length : 0;
       badge.textContent = `${t('BASIN', 'PROYECTO')} · ${kindName(kind).toUpperCase()}`;
@@ -54,7 +57,7 @@ export function createInspector(anim, host) {
       show(h('h2', {}, p.name), gauge,
         kv([[t('PATH', 'RUTA'), p.cwd], [t('BRANCH', 'RAMA'), p.git?.branch], [t('CHANGED', 'CON CAMBIOS'), p.git?.dirty], [t('AHEAD', 'POR SUBIR'), p.git?.ahead], [t('BEHIND', 'POR BAJAR'), p.git?.behind], [t('AGENTS', 'AGENTES'), p.sessions.length], [t('LAST', 'ÚLTIMA'), t(`${fmtAgo(p.lastActive)} ago`, `hace ${fmtAgo(p.lastActive)}`)]]),
         h('div', { class: 'act' }, p.cwd.startsWith('local:') ? null : editorBtn(p.cwd)),
-        ...p.sessions.map((q) => h('button', { class: 'q', type: 'button', style: `--c:${color(kindOf(q))}`, onclick: () => select({ type: 'session', id: q.id }) }, h('i'), h('div', { style: 'min-width:0' }, h('span', { class: 't' }, q.title || q.id), h('span', { class: 's' }, `${q.tool} · ${statusText(q)}`)), h('div', { class: 'r' }, fmtTokens(q.ctx?.used)))));
+        ...p.sessions.map((q) => h('button', { class: 'q', type: 'button', style: `--c:${color(kindOf(q))}`, onclick: () => select({ type: 'session', id: q.id }) }, h('i'), h('div', { style: 'min-width:0' }, h('span', { class: 't' }, q.title || q.id), h('span', { class: 's' }, `${toolName(q.tool)} · ${statusText(q)}`)), h('div', { class: 'r' }, fmtTokens(q.ctx?.used)))));
     }
     body.scrollTop = scroll;
     if (focused) [...el.querySelectorAll('button')].find((b) => b.textContent === focused)?.focus();

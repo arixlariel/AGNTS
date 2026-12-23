@@ -1,7 +1,7 @@
 import { t } from '../core/i18n.js';
 import { state, on, select, ALERT_KINDS } from '../core/store.js';
 import { kindName } from '../core/i18n.js';
-import { statusText } from '../core/status.js';
+import { statusText, toolName } from '../core/status.js';
 import { h, panel, color, kindOf, fmtAgo, fmtTokens, ctxRatio, MOD_K } from './dom.js';
 
 const FILTERS = { ALL: () => true, ACTIVE: (x) => x.state === 'working', ATTN: (x) => ALERT_KINDS.includes(kindOf(x)) };
@@ -44,7 +44,7 @@ export function createQueue() {
       r.btn.style.setProperty('--c', color(kindOf(x)));
       r.btn.classList.toggle('sel', state.selection?.type === 'session' && state.selection.id === x.id);
       r.t.textContent = x.title || x.id;
-      r.sub.textContent = `${x.project || '—'} · ${x.tool || t('agent', 'agente')} · ${statusText(x)}`;
+      r.sub.textContent = `${x.project || '—'} · ${toolName(x.tool) || t('agent', 'agente')} · ${statusText(x)}`;
       r.age.textContent = `${fmtAgo(x.lastActive)} · ctx ${fmtTokens(x.ctx?.used)}`;
       r.btn.title = `${x.title || x.id}\n${t('Last activity', 'Última actividad')}: ${fmtAgo(x.lastActive)}\n${t('Context in use now', 'Contexto ocupado ahora')}: ${fmtTokens(x.ctx?.used)}${x.ctx?.max ? ` ${t('of', 'de')} ${fmtTokens(x.ctx.max)}` : ''}`;
       r.used.style.width = `${ctxRatio(x) * 100}%`;

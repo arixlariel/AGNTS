@@ -5,12 +5,29 @@ import { setContextWarn } from './status.js';
 import { createDemo } from './demo.js';
 import { searchEvents } from './search.js';
 
-let es = null, timer = null, demo = null;
+let es = null, timer = null, demo = null, lost = null, again = null;
 
 function stop() {
   es?.close(); es = null;
   clearTimeout(timer);
+  clearTimeout(lost); lost = null;
+  clearInterval(again); again = null;
   demo?.stop(); demo = null;
+}
+
+// as on Agent Canvas: a drop of a moment, such as a restart of the backend, is not even mentioned
+const GRACE = 4000, RETRY = 1500;
+function offline() {
+  lost ||= setTimeout(() => { state.online = false; emit('change', state); }, state.online ? GRACE : 0);
+}
+// what was asked once has to be asked again when the backend comes back: its thresholds may be other ones
+const loadConfig = () => fetch('/api/config', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((c) => c && setContextWarn(c.contextWarnTokens)).catch(() => {});
+function received(data) {
+  const back = lost !== null;
+  clearTimeout(lost); lost = null;
+  state.heard = Date.now();
+  ingest(data);
+  if (back) { loadConfig(); emit('resync'); }
 }
 
 async function refresh() {
@@ -19,11 +36,10 @@ async function refresh() {
     const r = await fetch('/api/state', { cache: 'no-store' });
     const data = await r.json();
     if (!r.ok || data.offline) throw new Error(data.reason || 'offline');
-    if (state.mode === 'live') ingest(data);
+    if (state.mode === 'live') received(data);
   } catch {
     if (es?.readyState === 1) return; // the stream is fine: one failed request says nothing
-    state.online = false;
-    emit('change', state);
+    offline();
   }
 }
 
@@ -41,16 +57,17 @@ export function setMode(mode) {
     demo = createDemo(ingest);
     return;
   }
-  fetch('/api/config').then((r) => r.json()).then((c) => setContextWarn(c.contextWarnTokens)).catch(() => {});
+  state.heard = 0;
+  loadConfig();
+  again = setInterval(loadConfig, 60_000); // a threshold changed on Agent Canvas reaches the words here
   const connect = () => {
     refresh();
     es = new EventSource('/events');
-    es.onmessage = (ev) => { try { ingest(JSON.parse(ev.data)); } catch { /* malformed frame */ } };
+    es.onmessage = (ev) => { try { received(JSON.parse(ev.data)); } catch { /* malformed frame */ } };
     es.onerror = () => {
       es.close();
-      state.online = false;
-      emit('change', state);
-      timer = setTimeout(connect, 3500);
+      offline();
+      timer = setTimeout(connect, RETRY);
     };
   };
   connect();

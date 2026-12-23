@@ -101,6 +101,12 @@ export function createUI(stage) {
     clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.add('off'), 2600);
   });
 
+  // after a minute without news it says how old what is on screen is
+  const offlineText = () => {
+    const min = state.heard ? Math.floor((Date.now() - state.heard) / 60_000) : 0;
+    return min ? tr(`OFFLINE · ${min}m OLD`, `SIN CONEXIÓN · DATOS DE HACE ${min}m`) : tr('OFFLINE', 'SIN CONEXIÓN');
+  };
+  on('tick', () => { if (!state.online) refreshTop(); });
   function refreshTop() {
     for (const x of stats) {
       const got = x.get(), val = String(got);
@@ -111,7 +117,7 @@ export function createUI(stage) {
     // an Agent Canvas with nothing to read serves sample data: say so rather than call it live
     const sample = !demo && state.online && state.snapshot?.demo;
     source.hidden = !demo && state.online && !sample;
-    srcText.textContent = demo ? 'DEMO' : !state.online ? tr('OFFLINE', 'SIN CONEXIÓN') : tr('SAMPLE DATA', 'DATOS DE MUESTRA');
+    srcText.textContent = demo ? 'DEMO' : !state.online ? offlineText() : tr('SAMPLE DATA', 'DATOS DE MUESTRA');
     srcPip.style.setProperty('--c', demo ? '#38ccff' : !state.online ? '#ff4236' : '#ffd43b');
     // the alert count, on the browser tab, as Agent Canvas does
     const alerts = state.sessions.filter((x) => ALERT_KINDS.includes(kindOf(x))).length;

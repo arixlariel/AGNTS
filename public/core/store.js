@@ -59,7 +59,10 @@ function buildProjects(sessions) {
 let prev = new Map();
 export function ingest(snap) {
   const first = !state.snapshot;
-  const sessions = (Array.isArray(snap.sessions) ? snap.sessions : []).filter((s) => s && s.id);
+  // as on Agent Canvas, the "subagent:" some titles start with goes: the indent already says it
+  const bare = (x) => ({ ...x, title: String(x.title || '').replace(/^\s*sub-?agente?s?\s*:\s*(?=\S)/i, '') });
+  const sessions = (Array.isArray(snap.sessions) ? snap.sessions : []).filter((s) => s && s.id)
+    .map((s) => (s.collision?.peers ? { ...bare(s), collision: { ...s.collision, peers: s.collision.peers.map(bare) } } : bare(s)));
   state.snapshot = snap;
   state.online = true;
   state.sessions = sessions;
