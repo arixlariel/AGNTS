@@ -1,4 +1,5 @@
 // The 3D observatory: layout, camera, reactions to store events, particles, post-processing.
+import { t as tr } from '../core/i18n.js';
 import * as THREE from 'three/webgpu';
 import {
   float, mx_noise_float, pass, renderOutput, screenCoordinate, screenUV, smoothstep, time, uniform, uv, vec2, vec3, vec4,
@@ -95,7 +96,7 @@ export async function createStage(canvas) {
     for (const s of slots) {
       const p = s.project;
       s.vessel.setKind(p ? p.kind : 'idle');
-      s.vessel.plate(p ? p.name : 'standby', p ? `${p.sessions.length} ${p.sessions.length === 1 ? 'agent' : 'agents'} · ${p.working} active` : `basin ${s.i + 1}`);
+      s.vessel.plate(p ? p.name : tr('standby', 'libre'), p ? `${p.sessions.length} ${p.sessions.length === 1 ? tr('agent', 'agente') : tr('agents', 'agentes')} · ${p.working} ${tr('active', p.working === 1 ? 'activo' : 'activos')}` : `${tr('basin', 'hueco')} ${s.i + 1}`);
       const list = p ? p.sessions.filter((x) => inRoom(x) || x.id === store.state.selection?.id).sort((a, b) => (b.id === store.state.selection?.id) - (a.id === store.state.selection?.id) || store.bySalience(a, b)).slice(0, MAX_BLOBS - 1) : [];
       const ids = new Set(list.map((x) => x.id));
       for (const [id, a] of s.agents) if (!ids.has(id)) a.leaving = true;

@@ -9,7 +9,9 @@ npm start          # http://127.0.0.1:4794, con Agent Canvas en marcha
 
 `http://127.0.0.1:4794/?demo=1` enseña datos de ejemplo sin Agent Canvas. `?gl=1` fuerza WebGL2 si no hay WebGPU. `PORT` cambia el puerto y `AGENT_CANVAS_URL` dónde está Agent Canvas (por defecto `http://127.0.0.1:4747`). Necesita Node 22 o superior.
 
-El interruptor de arriba dice de dónde salen los datos: `LIVE` (Agent Canvas), `SAMPLE DATA` (Agent Canvas no ha encontrado sesiones y enseña las suyas de ejemplo), `DEMO` (simulador propio) u `OFFLINE`.
+La interfaz está en español. `?lang=en` la pone en inglés; para que el inglés sea el idioma por defecto, cambia `FALLBACK` en `public/core/i18n.js`, donde cada texto nuevo lleva las dos versiones con `t('en', 'es')`.
+
+El interruptor de arriba dice de dónde salen los datos: `EN VIVO` (Agent Canvas), `DATOS DE MUESTRA` (Agent Canvas no ha encontrado sesiones y enseña las suyas de ejemplo), `DEMO` (simulador propio) o `SIN CONEXIÓN`.
 
 ## Qué se ve
 

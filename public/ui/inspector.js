@@ -1,3 +1,4 @@
+import { t, kindName } from '../core/i18n.js';
 import { state, on, select, findSession, findProject } from '../core/store.js';
 import { openEditor, sessionDetail } from '../core/source.js';
 import { statusText, contextFill } from '../core/status.js';
@@ -6,14 +7,14 @@ import { h, panel, fit, color, kindOf, fmtAgo, fmtTokens, ctxRatio } from './dom
 export function createInspector(anim, host) {
   const body = h('div', { class: 'body' });
   const badge = h('span');
-  const close = h('button', { class: 'chip', type: 'button', 'aria-label': 'Close inspector', onclick: () => select(null) }, 'ESC ✕');
+  const close = h('button', { class: 'chip', type: 'button', 'aria-label': t('Close inspector', 'Cerrar la ficha'), onclick: () => select(null) }, 'ESC ✕');
   const el = panel('inspector off', badge, close, body);
   host.append(el);
   const gauge = h('canvas', { class: 'gauge', role: 'img' });
   let ratio = 0, shown = 0, kind = 'idle', detail = null, token = 0;
 
   const kv = (rows) => h('dl', { class: 'kv' }, rows.filter((r) => r[1] != null && r[1] !== '').flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))]));
-  const editorBtn = (cwd) => h('button', { class: 'chip', type: 'button', onclick: () => openEditor(cwd) }, 'OPEN EDITOR');
+  const editorBtn = (cwd) => h('button', { class: 'chip', type: 'button', onclick: () => openEditor(cwd) }, t('OPEN EDITOR', 'ABRIR EDITOR'));
 
   function render() {
     const sel = state.selection;
@@ -26,29 +27,29 @@ export function createInspector(anim, host) {
     if (x) {
       kind = kindOf(x); ratio = ctxRatio(x);
       const fill = contextFill(x), g = x.git, mine = detail?.id === x.id ? detail : null;
-      badge.textContent = `AGENT · ${kind.toUpperCase()}`;
+      badge.textContent = `${t('AGENT', 'AGENTE')} · ${kindName(kind).toUpperCase()}`;
       // the fetched history, plus whatever has happened since
       const past = mine?.events || [], since = past.at(-1)?.t || 0;
       const events = [...past, ...(x.events || []).filter((e) => e.t > since)];
-      gauge.setAttribute('aria-label', fill ? `Context ${Math.round(ratio * 100)} percent` : 'Context size unknown');
+      gauge.setAttribute('aria-label', fill ? t(`Context ${Math.round(ratio * 100)} percent`, `Contexto al ${Math.round(ratio * 100)} por ciento`) : t('Context size unknown', 'Tamaño de contexto desconocido'));
       body.replaceChildren(h('h2', {}, x.title || x.id), gauge,
-        kv([['STATUS', statusText(x)], ['PROJECT', x.project], ['TOOL', x.tool], ['TYPE', x.kind === 'thread' ? 'subagent' : x.kind], ['MODEL', x.model], ['BRANCH', x.branch || g?.branch],
-          ['GIT', g ? `${g.dirty} changed · ${g.ahead} ahead · ${g.behind} behind` : null], ['STEPS', x.steps],
-          ['CONTEXT', x.ctx ? `${fmtTokens(x.ctx.used)}${fill ? ` of ${fmtTokens(fill.at)} ${fill.compacts ? 'before compacting' : 'window'}` : ''}` : null],
-          ['CACHE HIT', x.cache ? `${Math.round(x.cache.ratio * 100)}% of last input` : null],
-          ['COMPACTS AT', fill?.compacts ? 'from your settings or the harness default' : null],
-          ['STARTED', x.firstActive ? `${fmtAgo(x.firstActive)} ago` : null], ['ACTIVE', `${fmtAgo(x.lastActive)} ago`]]),
-        h('div', { class: 'act' }, x.kind === 'local' || x.kind === 'api' ? null : editorBtn(x.cwd), h('button', { class: 'chip', type: 'button', onclick: () => select({ type: 'project', id: x.project }) }, 'PROJECT ↗')),
-        mine?.files?.length ? h('div', { class: 'sect' }, 'FILES NAMED IN ITS ACTIVITY') : null,
+        kv([[t('STATUS', 'ESTADO'), statusText(x)], [t('PROJECT', 'PROYECTO'), x.project], [t('TOOL', 'HERRAMIENTA'), x.tool], [t('TYPE', 'TIPO'), x.kind === 'thread' ? t('subagent', 'subagente') : x.kind === 'agent' ? t('agent', 'agente') : x.kind], [t('MODEL', 'MODELO'), x.model], [t('BRANCH', 'RAMA'), x.branch || g?.branch],
+          ['GIT', g ? t(`${g.dirty} changed · ${g.ahead} ahead · ${g.behind} behind`, `${g.dirty} con cambios · ${g.ahead} por subir · ${g.behind} por bajar`) : null], [t('STEPS', 'PASOS'), x.steps],
+          [t('CONTEXT', 'CONTEXTO'), x.ctx ? `${fmtTokens(x.ctx.used)}${fill ? ` ${t('of', 'de')} ${fmtTokens(fill.at)} ${fill.compacts ? t('before compacting', 'antes de compactar') : t('window', 'de ventana')}` : ''}` : null],
+          [t('CACHE HIT', 'CACHÉ'), x.cache ? t(`${Math.round(x.cache.ratio * 100)}% of last input`, `${Math.round(x.cache.ratio * 100)}% de la última entrada`) : null],
+          [t('COMPACTS AT', 'LÍMITE'), fill?.compacts ? t('from your settings or the harness default', 'según tus ajustes o el valor por defecto') : null],
+          [t('STARTED', 'INICIO'), x.firstActive ? t(`${fmtAgo(x.firstActive)} ago`, `hace ${fmtAgo(x.firstActive)}`) : null], [t('ACTIVE', 'ACTIVIDAD'), t(`${fmtAgo(x.lastActive)} ago`, `hace ${fmtAgo(x.lastActive)}`)]]),
+        h('div', { class: 'act' }, x.kind === 'local' || x.kind === 'api' ? null : editorBtn(x.cwd), h('button', { class: 'chip', type: 'button', onclick: () => select({ type: 'project', id: x.project }) }, t('PROJECT ↗', 'PROYECTO ↗'))),
+        mine?.files?.length ? h('div', { class: 'sect' }, t('FILES NAMED IN ITS ACTIVITY', 'ARCHIVOS NOMBRADOS EN SU ACTIVIDAD')) : null,
         mine?.files?.length ? h('pre', {}, mine.files.join('\n')) : null,
-        h('div', { class: 'sect' }, 'RECENT ACTIVITY'),
-        h('pre', {}, events.slice(-14).map((e) => `${e.kind === 'err' ? '✕ ' : e.kind === 'user' ? '› ' : ''}${e.text || e.kind || ''}`).join('\n') || 'nothing recorded'));
+        h('div', { class: 'sect' }, t('RECENT ACTIVITY', 'ACTIVIDAD RECIENTE')),
+        h('pre', {}, events.slice(-14).map((e) => `${e.kind === 'err' ? '✕ ' : e.kind === 'user' ? '› ' : ''}${e.text || e.kind || ''}`).join('\n') || t('nothing recorded', 'nada registrado')));
     } else if (p) {
       kind = p.kind; ratio = p.sessions.length ? p.working / p.sessions.length : 0;
-      badge.textContent = `BASIN · ${kind.toUpperCase()}`;
-      gauge.setAttribute('aria-label', `${p.working} of ${p.sessions.length} working`);
+      badge.textContent = `${t('BASIN', 'PROYECTO')} · ${kindName(kind).toUpperCase()}`;
+      gauge.setAttribute('aria-label', t(`${p.working} of ${p.sessions.length} working`, `${p.working} de ${p.sessions.length} trabajando`));
       body.replaceChildren(h('h2', {}, p.name), gauge,
-        kv([['PATH', p.cwd], ['BRANCH', p.git?.branch], ['CHANGED', p.git?.dirty], ['AHEAD', p.git?.ahead], ['BEHIND', p.git?.behind], ['AGENTS', p.sessions.length], ['LAST', `${fmtAgo(p.lastActive)} ago`]]),
+        kv([[t('PATH', 'RUTA'), p.cwd], [t('BRANCH', 'RAMA'), p.git?.branch], [t('CHANGED', 'CON CAMBIOS'), p.git?.dirty], [t('AHEAD', 'POR SUBIR'), p.git?.ahead], [t('BEHIND', 'POR BAJAR'), p.git?.behind], [t('AGENTS', 'AGENTES'), p.sessions.length], [t('LAST', 'ÚLTIMA'), t(`${fmtAgo(p.lastActive)} ago`, `hace ${fmtAgo(p.lastActive)}`)]]),
         h('div', { class: 'act' }, p.cwd.startsWith('local:') ? null : editorBtn(p.cwd)),
         ...p.sessions.map((q) => h('button', { class: 'q', type: 'button', style: `--c:${color(kindOf(q))}`, onclick: () => select({ type: 'session', id: q.id }) }, h('i'), h('div', { style: 'min-width:0' }, h('span', { class: 't' }, q.title || q.id), h('span', { class: 's' }, `${q.tool} · ${statusText(q)}`)), h('div', { class: 'r' }, fmtTokens(q.ctx?.used)))));
     }

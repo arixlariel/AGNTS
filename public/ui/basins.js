@@ -1,4 +1,5 @@
 // Project cards: each one is a tiny magnetised pool whose spike field follows its agents.
+import { t } from '../core/i18n.js';
 import { state, on, select } from '../core/store.js';
 import { h, panel, color, fit, hash } from './dom.js';
 import { needs } from './labels.js';
@@ -6,7 +7,7 @@ import { needs } from './labels.js';
 export function createBasins(anim) {
   const list = h('div', { class: 'basin-list' });
   const meta = h('b');
-  const el = panel('basins', 'BASINS', meta, list);
+  const el = panel('basins', t('BASINS', 'PROYECTOS'), meta, list);
   const cards = new Map();
 
   function make(name) {
@@ -25,7 +26,8 @@ export function createBasins(anim) {
       c.p = p;
       c.btn.style.setProperty('--c', color(p.kind));
       c.btn.classList.toggle('sel', state.selection?.type === 'project' && state.selection.id === p.name);
-      c.m.textContent = needs(p);
+      // the card is narrow: with an alert on it, the bare ratio is enough
+      c.m.textContent = p.counts.waiting || p.counts.fault ? needs(p).replace(/ (WORKING|ACTIVOS)$/, '') : needs(p);
       c.btn.title = `${p.name} · ${needs(p)}`;
     }
     meta.textContent = `${state.projects.length}`;

@@ -1,11 +1,14 @@
 // Offline simulator: same snapshot shape as Agent Canvas, with a repeating storyline so every visual state shows up.
+import { t } from './i18n.js';
+
 const PROJECTS = [
   ['atlas-api', 'feat/streaming'], ['lumen-web', 'main'], ['orbit-infra', 'fix/oom'], ['nova-sdk', 'feat/v3'],
   ['quill-docs', 'main'], ['pulse-ios', 'release/2.1'],
 ];
 const TOOLS = ['claude', 'codex', 'antigravity'];
-const TITLES = ['Stream tokens to client', 'Refactor auth middleware', 'Fix flaky integration test', 'Migrate billing schema', 'Profile render loop', 'Write SDK reference', 'Harden CI pipeline', 'Investigate memory leak', 'Design onboarding', 'Port to Swift 6'];
-const LINES = ['Read src/router.ts', 'Edit lib/store.mjs', 'Bash npm test', 'Grep "TODO" lib/', 'Write docs/api.md', 'Tests passing: 214/214', 'Planning next step', 'Bash git diff --stat'];
+const TITLES = t(['Stream tokens to client', 'Refactor auth middleware', 'Fix flaky integration test', 'Migrate billing schema', 'Profile render loop', 'Write SDK reference', 'Harden CI pipeline', 'Investigate memory leak', 'Design onboarding', 'Port to Swift 6'],
+  ['Enviar tokens al cliente', 'Rehacer el middleware de sesión', 'Arreglar un test inestable', 'Migrar el esquema de cobros', 'Medir el bucle de dibujo', 'Escribir la referencia del SDK', 'Endurecer la integración continua', 'Buscar una fuga de memoria', 'Diseñar la bienvenida', 'Portar a Swift 6']);
+const LINES = ['Read src/router.ts', 'Edit lib/store.mjs', 'Bash npm test', 'Grep "TODO" lib/', 'Write docs/api.md', t('Tests passing: 214/214', 'Tests en verde: 214/214'), t('Planning next step', 'Planeando el siguiente paso'), 'Bash git diff --stat'];
 
 export function createDemo(ingest, { seed = 7 } = {}) {
   let n = seed;

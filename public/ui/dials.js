@@ -1,8 +1,9 @@
 // Rotary field controls: drag vertically, wheel or arrow keys.
+import { t } from '../core/i18n.js';
 import { state, on, setKnob } from '../core/store.js';
 import { h, s, panel } from './dom.js';
 
-const DEFS = [['flux', 'FLUX', 0, 1.6], ['tension', 'TENSION', 0.4, 1.6], ['dispersion', 'PRISM', 0, 1.8]];
+const DEFS = [['flux', t('FLUX', 'FLUJO'), 0, 1.6], ['tension', t('TENSION', 'TENSIÓN'), 0.4, 1.6], ['dispersion', t('PRISM', 'PRISMA'), 0, 1.8]];
 const arc = (from, to, r = 27) => {
   const p = (a) => `${33 + r * Math.sin(a)} ${33 - r * Math.cos(a)}`;
   return `M ${p(from)} A ${r} ${r} 0 ${to - from > Math.PI ? 1 : 0} 1 ${p(to)}`;
@@ -51,5 +52,5 @@ export function createDials() {
     paint();
     grid.append(el);
   }
-  return panel('field', 'MAGNETIC FIELD', h('b', {}, 'DRAG · 2× RESET'), grid);
+  return panel('field', t('MAGNETIC FIELD', 'CAMPO MAGNÉTICO'), h('b', {}, t('DRAG · 2× RESET', 'ARRASTRA · 2× REINICIA')), grid);
 }

@@ -31,12 +31,12 @@ try {
   // --- live data, awkward on purpose
   const { page, errors, store } = await open('/');
   const text = await page.locator('body').innerText();
-  check('live stream connected', /\bLIVE\b/.test(text));
+  check('live stream connected', /\bEN VIVO\b/.test(text));
   check('nothing injected', !(await page.evaluate(() => window.pwned)) && !(await page.locator('.q-list img, .req script').count()));
-  check('long approval shown verbatim with what is missing', text.includes('rm -rf build') && text.includes('321 more characters'));
-  check('approval names its project from the folder', text.includes('asks wants Bash'));
-  check('unreported quota is not drawn as unlimited', (await page.locator('.reservoirs canvas').getAttribute('aria-label')).includes('Claude not reported'));
-  check('agent list says how many are left out', /\+\d+ MORE/.test(text));
+  check('long approval shown verbatim with what is missing', text.includes('rm -rf build') && text.includes('Faltan 321 caracteres'));
+  check('approval names its project from the folder', text.includes('asks pide usar Bash'));
+  check('unreported quota is not drawn as unlimited', (await page.locator('.reservoirs canvas').getAttribute('aria-label')).includes('Claude sin informar'));
+  check('agent list says how many are left out', /\+\d+ MÁS/.test(text));
   check('seven chambers at most', (await page.evaluate(() => window.__stage.anchors().length)) <= 7);
   await shot(page, 'live');
   const off = await page.evaluate(`import('/core/store.js').then((s) => s.state.projects.map((p) => p.name).find((n) => !window.__stage.anchors().some((a) => a.name === n)))`);
@@ -50,17 +50,17 @@ try {
   await shot(page, 'inspector');
   await store('s.select(null)');
   const allow = page.locator('.req .hold').first();
-  check('ALLOW stays locked until the whole request has been seen', await allow.isDisabled() || (await page.locator('.req pre').evaluate((e) => e.scrollHeight <= e.clientHeight + 2)));
+  check('PERMITIR stays locked until the whole request has been seen', await allow.isDisabled() || (await page.locator('.req pre').evaluate((e) => e.scrollHeight <= e.clientHeight + 2)));
   await page.locator('.req pre').evaluate((e) => (e.scrollTop = e.scrollHeight));
   await page.waitForTimeout(200);
-  await hold(page, 'ALLOW');
+  await hold(page, 'PERMITIR');
   const post = canvas.calls.find((c) => c.url === '/api/hitl/resolve');
   check('holding ALLOW reaches Agent Canvas', post && JSON.parse(post.body).decision === 'allow' && post.header === '1');
   canvas.server.closeAllConnections();
   canvas.server.close();
   await page.waitForTimeout(6000);
   const gone = await page.locator('body').innerText();
-  check('losing Agent Canvas is said, not hidden', /OFFLINE/.test(gone) && /NO CONTACT/.test(gone));
+  check('losing Agent Canvas is said, not hidden', /SIN CONEXIÓN/.test(gone) && /SIN CONTACTO/.test(gone));
   check('no console errors', !errors.filter((e) => !/502|Failed to load/.test(e)).length, errors.join(' | ').slice(0, 300));
   await page.close();
 
@@ -86,8 +86,13 @@ try {
   check('no console errors (demo)', !demo.errors.length, demo.errors.join(' | '));
   await demo.page.close();
 
+  const english = await open('/?demo=1&lang=en');
+  const words = await english.page.locator('body').innerText();
+  check('?lang=en brings the English interface back', /APPROVAL CHAMBER/.test(words) && !/APROBACIONES|PROYECTOS/.test(words));
+  await english.page.close();
+
   const phone = await open('/?demo=1&gl=1', { width: 390, height: 844 });
-  await phone.page.getByText('PANELS').click();
+  await phone.page.getByText('PANELES').click();
   await phone.page.waitForTimeout(800);
   check('phone can reach the approval chamber', await phone.page.locator('.req .decide').isVisible() && (await phone.page.locator('.rail.right').boundingBox()).x >= 0);
   check('phone, WebGL2 fallback: renders without page overflow', await phone.page.evaluate(() => window.__stats && !window.__stats.webgpu && document.documentElement.scrollWidth <= 390));

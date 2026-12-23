@@ -1,4 +1,5 @@
 // Human approval chamber: a decision needs a deliberate press-and-hold.
+import { t } from '../core/i18n.js';
 import { state, on, select } from '../core/store.js';
 import { resolveHitl } from '../core/source.js';
 import { h, panel, fit, color } from './dom.js';
@@ -28,7 +29,7 @@ function holdButton(label, c, done) {
 export function createChamber(anim) {
   const body = h('div', { class: 'body' });
   const meta = h('b');
-  const el = panel('chamber', 'APPROVAL CHAMBER', meta, body);
+  const el = panel('chamber', t('APPROVAL CHAMBER', 'APROBACIONES'), meta, body);
   const seal = h('canvas');
   let shownKey = null, index = 0;
 
@@ -37,36 +38,36 @@ export function createChamber(anim) {
     index = n ? index % n : 0;
     const req = state.hitl[index];
     el.classList.toggle('hot', !!req);
-    meta.textContent = offline ? 'UNKNOWN' : n ? `${n} PENDING` : 'SEALED';
+    meta.textContent = offline ? t('UNKNOWN', 'SIN DATOS') : n ? `${n} ${t('PENDING', n > 1 ? 'PENDIENTES' : 'PENDIENTE')}` : t('SEALED', 'CERRADA');
     const key = `${req?.id}|${index}|${n}|${offline}`;
     if (key === shownKey) return; // never rebuild under a finger that is holding
     shownKey = key;
     if (!req) {
-      body.replaceChildren(h('div', { class: 'seal' }, seal, h('div', {}, offline ? 'NO CONTACT WITH AGENT CANVAS' : 'CONTAINMENT NOMINAL', h('br'), offline ? 'start it to see requests' : 'no decision required')));
+      body.replaceChildren(h('div', { class: 'seal' }, seal, h('div', {}, offline ? t('NO CONTACT WITH AGENT CANVAS', 'SIN CONTACTO CON AGENT CANVAS') : t('CONTAINMENT NOMINAL', 'TODO EN ORDEN'), h('br'), offline ? t('start it to see requests', 'arráncalo para ver las peticiones') : t('no decision required', 'no hay nada que decidir'))));
       return;
     }
-    const text = req.summary || '(the harness sent no details)';
+    const text = req.summary || t('(the harness sent no details)', '(el harness no envió detalles)');
     const pre = h('pre', { tabindex: '0' }, text), more = h('div', { class: 'hint warn' });
-    const allow = holdButton('ALLOW', '#63f2a8', () => resolveHitl(req.id, 'allow'));
-    const deny = holdButton('DENY', '#ff2448', () => resolveHitl(req.id, 'deny'));
+    const allow = holdButton(t('ALLOW', 'PERMITIR'), '#63f2a8', () => resolveHitl(req.id, 'allow'));
+    const deny = holdButton(t('DENY', 'DENEGAR'), '#ff2448', () => resolveHitl(req.id, 'deny'));
     // nobody approves what they have not seen: ALLOW unlocks once the end of the request has been on screen
     let seen = false;
     const check = () => {
       seen ||= pre.clientHeight > 0 && pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 2;
       allow.disabled = offline || !seen;
-      more.textContent = seen ? '' : `SCROLL TO THE END TO ALLOW · ${text.split('\n').length} LINES`;
+      more.textContent = seen ? '' : t(`SCROLL TO THE END TO ALLOW · ${text.split('\n').length} LINES`, `BAJA HASTA EL FINAL PARA PERMITIR · ${text.split('\n').length} LÍNEAS`);
     };
     pre.addEventListener('scroll', check);
     deny.disabled = offline;
     body.replaceChildren(h('div', { class: 'req' },
-      h('button', { class: 'who', type: 'button', onclick: () => select({ type: 'session', id: req.sessionId }) }, `${req.project} wants ${req.toolName || 'a tool'} ↗`),
+      h('button', { class: 'who', type: 'button', onclick: () => select({ type: 'session', id: req.sessionId }) }, t(`${req.project} wants ${req.toolName || 'a tool'} ↗`, `${req.project} pide usar ${req.toolName || 'una herramienta'} ↗`)),
       req.title ? h('div', { class: 'where' }, req.title) : null,
-      req.cwd ? h('div', { class: 'where' }, `in ${req.cwd}`) : null,
+      req.cwd ? h('div', { class: 'where' }, t(`in ${req.cwd}`, `en ${req.cwd}`)) : null,
       pre, more,
-      req.missing ? h('div', { class: 'hint warn' }, `${req.missing} more characters not shown. Review it in Claude Code.`) : null,
+      req.missing ? h('div', { class: 'hint warn' }, t(`${req.missing} more characters not shown. Review it in Claude Code.`, `Faltan ${req.missing} caracteres por mostrar. Revísalo en Claude Code.`)) : null,
       h('div', { class: 'decide' }, allow, deny),
-      h('div', { class: 'hint' }, offline ? 'NO CONTACT WITH AGENT CANVAS' : 'PRESS AND HOLD · UNANSWERED, CLAUDE CODE ASKS IN ITS OWN WINDOW'),
-      n > 1 ? h('button', { class: 'chip', type: 'button', onclick: () => { index++; render(); } }, `NEXT REQUEST (${index + 1} OF ${n})`) : null));
+      h('div', { class: 'hint' }, offline ? t('NO CONTACT WITH AGENT CANVAS', 'SIN CONTACTO CON AGENT CANVAS') : t('PRESS AND HOLD · UNANSWERED, CLAUDE CODE ASKS IN ITS OWN WINDOW', 'MANTÉN PULSADO · SI NO RESPONDES, CLAUDE CODE PREGUNTA EN SU VENTANA')),
+      n > 1 ? h('button', { class: 'chip', type: 'button', onclick: () => { index++; render(); } }, t(`NEXT REQUEST (${index + 1} OF ${n})`, `SIGUIENTE PETICIÓN (${index + 1} DE ${n})`)) : null));
     check();
     requestAnimationFrame(check);
   }

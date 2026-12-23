@@ -1,9 +1,10 @@
 // Floating 3D labels pinned to stage.anchors(), de-overlapped, with leader lines.
+import { t, kindName } from '../core/i18n.js';
 import { state, on, select, findProject } from '../core/store.js';
 import { h, s, color } from './dom.js';
 
 // what needs you first, then who is busy
-export const needs = (p) => [p.counts.waiting && `${p.counts.waiting} WAITING`, p.counts.fault && `${p.counts.fault} FAULT${p.counts.fault > 1 ? 'S' : ''}`, `${p.working}/${p.sessions.length} WORKING`].filter(Boolean).join(' · ');
+export const needs = (p) => [p.counts.waiting && `${p.counts.waiting} ${t('WAITING', p.counts.waiting > 1 ? 'ESPERAN' : 'ESPERA')}`, p.counts.fault && `${p.counts.fault} ${t('FAULT', 'FALLO')}${p.counts.fault > 1 ? 'S' : ''}`, `${p.working}/${p.sessions.length} ${t('WORKING', 'ACTIVOS')}`].filter(Boolean).join(' · ');
 
 export function createLabels(stage, host) {
   const svg = s('svg');
@@ -38,7 +39,7 @@ export function createLabels(stage, host) {
         t.sig = sig;
         for (const e of [t.btn, t.path, t.dot]) e.style.setProperty('--c', color(kind));
         t.title.textContent = a.name;
-        t.sub.textContent = p ? needs(p) : kind.toUpperCase();
+        t.sub.textContent = p ? needs(p) : kindName(kind).toUpperCase();
         t.pips.replaceChildren(...(p ? Object.entries(p.counts).flatMap(([k, n]) => Array.from({ length: Math.min(n, 8) }, () => h('i', { style: `--c:${color(k)}` }))) : []));
         t.btn.classList.toggle('sel', state.selection?.id === a.name);
       }

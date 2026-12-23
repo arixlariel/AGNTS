@@ -1,4 +1,5 @@
 // Seismograph + timeline: one lane per project, each event excites a damped oscillator on its trace.
+import { t } from '../core/i18n.js';
 import { state, on, select } from '../core/store.js';
 import { h, panel, fit, color, hash } from './dom.js';
 
@@ -8,9 +9,9 @@ const now = () => performance.now() / 1000; // wall time, so a hidden tab does n
 const FORCE = { spawn: 1.3, status: 1.1, compact: 1.2, activity: 0.5, exit: 0.8 };
 
 export function createSeismograph(anim) {
-  const canvas = h('canvas', { role: 'img', 'aria-label': 'Activity timeline per project' });
-  const meta = h('b', {}, `LAST ${SPAN}s`);
-  const el = panel('seismo', 'SEISMOGRAPH', meta, canvas);
+  const canvas = h('canvas', { role: 'img', 'aria-label': t('Activity timeline per project', 'Actividad de cada proyecto en el tiempo') });
+  const meta = h('b', {}, `${t('LAST', 'ÚLTIMOS')} ${SPAN}s`);
+  const el = panel('seismo', t('SEISMOGRAPH', 'SISMÓGRAFO'), meta, canvas);
   const lanes = new Map();
   let marks = [], acc = 0, shown = [];
 
@@ -23,7 +24,7 @@ export function createSeismograph(anim) {
     const names = new Set(state.projects.map((p) => p.name));
     for (const k of lanes.keys()) if (!names.has(k)) lanes.delete(k);
     for (const p of state.projects) Object.assign(lane(p.name), { kind: p.kind, working: p.working, last: p.lastActive });
-    meta.textContent = lanes.size > shown.length && shown.length ? `LAST ${SPAN}s · ${shown.length} OF ${lanes.size}` : `LAST ${SPAN}s`;
+    meta.textContent = lanes.size > shown.length && shown.length ? `${t('LAST', 'ÚLTIMOS')} ${SPAN}s · ${shown.length} ${t('OF', 'DE')} ${lanes.size}` : `${t('LAST', 'ÚLTIMOS')} ${SPAN}s`;
   });
   on('event', (e) => {
     const name = e.session?.project;

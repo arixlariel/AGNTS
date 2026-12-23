@@ -1,4 +1,5 @@
 // Where snapshots come from: the Agent Canvas bridge (SSE) or the built-in demo simulator. Plus the write actions.
+import { t } from './i18n.js';
 import { state, ingest, emit, toast, select } from './store.js';
 import { createDemo } from './demo.js';
 
@@ -56,20 +57,20 @@ async function post(url, body) {
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-monolith-ui': '1' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   // Agent Canvas words its errors in Spanish: say what happened from the status instead
-  if (!r.ok) throw new Error({ 403: 'that folder is not on the canvas', 404: 'the request is no longer pending', 502: 'Agent Canvas is not answering' }[r.status] || `error ${r.status}`);
+  if (!r.ok) throw new Error({ 403: t('that folder is not on the canvas', 'esa carpeta no está en el canvas'), 404: t('the request is no longer pending', 'la petición ya no está pendiente'), 502: t('Agent Canvas is not answering', 'Agent Canvas no responde') }[r.status] || `error ${r.status}`);
   return j;
 }
 
 export async function resolveHitl(id, decision) {
   if (state.mode === 'demo') { demo?.resolve(id, decision); return; }
-  try { await post('/api/hitl/resolve', { id, decision }); toast(`HITL ${decision.toUpperCase()} SENT`); refresh(); }
-  catch (e) { toast(`HITL FAILED: ${e.message}`); }
+  try { await post('/api/hitl/resolve', { id, decision }); toast(decision === 'allow' ? t('APPROVAL SENT', 'APROBACIÓN ENVIADA') : t('DENIAL SENT', 'RECHAZO ENVIADO')); refresh(); }
+  catch (e) { toast(t(`NOT SENT: ${e.message}`, `NO SE ENVIÓ: ${e.message}`)); }
 }
 
 export async function openEditor(cwd) {
-  if (state.mode === 'demo') { toast('DEMO MODE: NO EDITOR'); return; }
-  try { const j = await post('/api/open-editor', { cwd }); toast(`OPENED IN ${String(j.editor || 'editor').toUpperCase()}`); }
-  catch (e) { toast(`EDITOR ERROR: ${e.message}`); }
+  if (state.mode === 'demo') { toast(t('DEMO MODE: NO EDITOR', 'EN LA DEMO NO SE ABRE EL EDITOR')); return; }
+  try { const j = await post('/api/open-editor', { cwd }); toast(t('OPENED IN ', 'ABIERTO EN ') + String(j.editor || 'editor').toUpperCase()); }
+  catch (e) { toast(t(`EDITOR ERROR: ${e.message}`, `ERROR DEL EDITOR: ${e.message}`)); }
 }
 
 export async function sessionDetail(id) {

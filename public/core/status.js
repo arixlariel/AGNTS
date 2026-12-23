@@ -1,5 +1,6 @@
 // What an agent's status means, in words. The backend decides every status (thresholds included);
 // nothing here re-derives one, so the office and Agent Canvas can never disagree.
+import { t } from './i18n.js';
 const FAULTS = new Set(['error', 'loop', 'collision', 'quota']);
 
 export function sessionKind(s) {
@@ -10,21 +11,26 @@ export function sessionKind(s) {
   return 'idle';
 }
 
-const TASK = { debug: 'Running tests', security: 'Security check', seo: 'SEO check', shipped: 'Publishing changes', build: 'Building', deploy: 'Deploying' };
+const TASK = { debug: t('Running tests', 'Ejecutando tests'), security: t('Security check', 'Revisión de seguridad'), seo: t('SEO check', 'Revisión de SEO'), shipped: t('Publishing changes', 'Publicando cambios'), build: t('Building', 'Compilando'), deploy: t('Deploying', 'Desplegando') };
 
 export function statusText(s, now = Date.now()) {
-  if (s.hitlPending) return `Approve ${s.hitlPending.toolName}`;
-  if (s.status === 'waiting') return s.waitingFor === 'answer' ? 'Waiting for your answer' : 'Needs your approval';
+  if (s.hitlPending) return t(`Approve ${s.hitlPending.toolName}`, `Aprobar ${s.hitlPending.toolName}`);
+  if (s.status === 'waiting') return s.waitingFor === 'answer' ? t('Waiting for your answer', 'Espera tu respuesta') : t('Needs your approval', 'Necesita tu aprobación');
   if (s.status === 'quota') {
     const until = s.events?.findLast((e) => e.kind === 'quota')?.until;
-    return until > now ? `Usage limit until ${new Date(until).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Usage limit reached';
+    if (!(until > now)) return t('Usage limit reached', 'Límite de uso agotado');
+    const when = new Date(until).toLocaleString(t('en-GB', 'es-ES'), { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    return t(`Usage limit until ${when}`, `Límite de uso hasta ${when}`);
   }
-  if (s.status === 'loop') return s.loop?.reason === 'errors' ? `Looping: ${s.loop.count} errors` : 'Looping: repeats the same call';
-  if (s.status === 'collision') return `Shares its folder with ${s.collision?.count > 2 ? `${s.collision.count - 1} agents` : 'another agent'}`;
-  if (s.status === 'error') return 'Stopped on an error';
-  if (s.status === 'context') return 'Large context';
+  if (s.status === 'loop') return s.loop?.reason === 'errors' ? t(`Looping: ${s.loop.count} errors`, `En bucle: ${s.loop.count} errores`) : t('Looping: repeats the same call', 'En bucle: repite la misma llamada');
+  if (s.status === 'collision') {
+    const others = s.collision?.count > 2 ? s.collision.count - 1 : 1;
+    return t(`Shares its folder with ${others > 1 ? `${others} agents` : 'another agent'}`, `Comparte carpeta con ${others > 1 ? `${others} agentes` : 'otro agente'}`);
+  }
+  if (s.status === 'error') return t('Stopped on an error', 'Parado por un error');
+  if (s.status === 'context') return t('Large context', 'Contexto grande');
   if (TASK[s.status]) return TASK[s.status];
-  return s.state === 'working' ? 'Working' : 'Idle';
+  return s.state === 'working' ? t('Working', 'Trabajando') : t('Idle', 'En reposo');
 }
 
 /** Tokens in context against the point where the harness compacts, or its window. Null when neither is known. */

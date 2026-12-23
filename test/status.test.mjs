@@ -20,6 +20,6 @@ test('context fill is only given when the harness says where it ends', () => {
 
 test('every awkward session gets a phrase', () => {
   for (const s of fixture().sessions) assert.ok(statusText(s).length > 3);
-  assert.match(statusText({ status: 'quota', events: [] }), /reached/);
-  assert.match(statusText({ status: 'waiting', waitingFor: 'answer' }), /answer/);
+  assert.match(statusText({ status: 'quota', events: [] }), /agotado/);
+  assert.match(statusText({ status: 'waiting', waitingFor: 'answer' }), /respuesta/);
 });

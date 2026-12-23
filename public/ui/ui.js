@@ -1,4 +1,5 @@
 // HUD entry point. createUI(stage) builds every DOM section around #stage.
+import { t as tr } from '../core/i18n.js';
 import { state, on, emit, select, pulse, toast, bySalience } from '../core/store.js';
 import { statusText } from '../core/status.js';
 import { setMode } from '../core/source.js';
@@ -44,7 +45,7 @@ export function createUI(stage) {
     ctx.fillStyle = g; ctx.fill();
   });
 
-  const statDefs = [['AGENTS', null, () => state.sessions.length], ['WORKING', 'working', () => state.sessions.filter((x) => x.state === 'working').length], ['CONTEXT', 'context', () => count('context')], ['WAITING', 'waiting', () => count('waiting')], ['FAULTS', 'fault', () => count('fault')], ['TOKENS 7D', null, () => { const n = state.harnesses.filter((x) => x.tokens7d != null); return n.length ? fmtTokens(n.reduce((a, x) => a + x.tokens7d, 0)) : '--'; }]];
+  const statDefs = [[tr('AGENTS', 'AGENTES'), null, () => state.sessions.length], [tr('WORKING', 'ACTIVOS'), 'working', () => state.sessions.filter((x) => x.state === 'working').length], [tr('CONTEXT', 'CONTEXTO'), 'context', () => count('context')], [tr('WAITING', 'ESPERAN'), 'waiting', () => count('waiting')], [tr('FAULTS', 'FALLOS'), 'fault', () => count('fault')], [tr('TOKENS 7D', 'TOKENS 7D'), null, () => { const n = state.harnesses.filter((x) => x.tokens7d != null); return n.length ? fmtTokens(n.reduce((a, x) => a + x.tokens7d, 0)) : '--'; }]];
   const count = (k) => state.sessions.filter((x) => kindOf(x) === k).length;
   const stats = statDefs.map(([label, kind, get]) => {
     const v = h('strong', {}, '0');
@@ -54,30 +55,30 @@ export function createUI(stage) {
 
   const clock = h('span'), sub = h('small');
   const srcPip = h('span', { class: 'pip' }), srcText = h('span');
-  const source = h('button', { class: 'chip', type: 'button', title: 'Switch live Agent Canvas / demo', onclick: () => setMode(state.mode === 'live' ? 'demo' : 'live') }, srcPip, srcText);
-  const cinemaBtn = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', title: 'Cinema mode (M)', onclick: () => cinema() }, 'CINEMA');
-  const soundBtn = h('button', { class: 'chip opt', type: 'button', 'aria-pressed': 'false', title: 'Sonification (S)', onclick: () => sound() }, 'SOUND');
+  const source = h('button', { class: 'chip', type: 'button', title: tr('Switch live Agent Canvas / demo', 'Cambiar entre Agent Canvas en vivo y demo'), onclick: () => setMode(state.mode === 'live' ? 'demo' : 'live') }, srcPip, srcText);
+  const cinemaBtn = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', title: tr('Cinema mode (M)', 'Modo cine (M)'), onclick: () => cinema() }, tr('CINEMA', 'CINE'));
+  const soundBtn = h('button', { class: 'chip opt', type: 'button', 'aria-pressed': 'false', title: tr('Sonification (S)', 'Sonido (S)'), onclick: () => sound() }, tr('SOUND', 'SONIDO'));
   const cinema = () => cinemaBtn.setAttribute('aria-pressed', String(app.classList.toggle('cinema')));
   const sound = () => soundBtn.setAttribute('aria-pressed', String(toggleSound()));
   const resetView = () => stage.resetCamera();
   const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
   const nextAlert = () => {
     const list = state.sessions.filter((x) => ['waiting', 'fault', 'context'].includes(kindOf(x))).sort(bySalience);
-    if (!list.length) return toast('NO ALERTS');
+    if (!list.length) return toast(tr('NO ALERTS', 'SIN AVISOS'));
     const i = list.findIndex((x) => x.id === state.selection?.id);
     select({ type: 'session', id: list[(i + 1) % list.length].id });
   };
-  const palette = createPalette([['Cinema mode', cinema], ['Toggle sound', sound], ['Reset camera', resetView], ['Jump to next alert', nextAlert], ['Switch live / demo data', () => source.click()], ['Fullscreen', fullscreen]]);
+  const palette = createPalette([[tr('Cinema mode', 'Modo cine'), cinema], [tr('Toggle sound', 'Activar o quitar sonido'), sound], [tr('Reset camera', 'Recolocar la cámara'), resetView], [tr('Jump to next alert', 'Ir al siguiente aviso'), nextAlert], [tr('Switch live / demo data', 'Cambiar entre datos reales y demo'), () => source.click()], [tr('Fullscreen', 'Pantalla completa'), fullscreen]]);
 
   const top = h('header', { class: 'panel top' },
-    h('div', { class: 'brand' }, logo, h('div', {}, h('h1', {}, 'SYNAPSE'), h('p', {}, 'MONOLITH · FERROFLUID AGENT OFFICE'))),
+    h('div', { class: 'brand' }, logo, h('div', {}, h('h1', {}, 'SYNAPSE'), h('p', {}, tr('MONOLITH · FERROFLUID AGENT OFFICE', 'MONOLITH · OFICINA DE AGENTES EN FERROFLUIDO')))),
     h('div', { class: 'stats' }, stats.map((x) => x.box)),
     h('div', { class: 'tools' }, h('div', { class: 'clock' }, clock, sub), source, soundBtn, cinemaBtn,
       h('button', { class: 'chip opt', type: 'button', onclick: () => palette.open() }, '⌘K'),
-      h('button', { class: 'chip only-narrow', type: 'button', onclick: () => app.classList.toggle('drawers') }, 'PANELS')));
+      h('button', { class: 'chip only-narrow', type: 'button', onclick: () => app.classList.toggle('drawers') }, tr('PANELS', 'PANELES'))));
 
-  const left = h('aside', { class: 'rail left', 'aria-label': 'Basins and agents' }, createBasins(anim), createQueue(), createDials());
-  const right = h('aside', { class: 'rail right', 'aria-label': 'Approvals, quotas and topology' }, createChamber(anim), createReservoirs(anim), createConstellation(anim));
+  const left = h('aside', { class: 'rail left', 'aria-label': tr('Basins and agents', 'Proyectos y agentes') }, createBasins(anim), createQueue(), createDials());
+  const right = h('aside', { class: 'rail right', 'aria-label': tr('Approvals, quotas and topology', 'Aprobaciones, cuotas y mapa') }, createChamber(anim), createReservoirs(anim), createConstellation(anim));
   const dock = h('div', { class: 'dock' }, createSeismograph(anim), createStream());
   app.prepend(top, left);
   app.append(right, dock);
@@ -85,7 +86,7 @@ export function createUI(stage) {
   // --- stage overlays
   const alarm = h('div', { class: 'alarm' });
   const toastEl = h('div', { class: 'toast off', role: 'status', 'aria-live': 'polite' });
-  host.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), alarm, toastEl, h('div', { class: 'keys' }, '⌘K COMMAND · SPACE PULSE · N NEXT ALERT · R RESET · M CINEMA · S SOUND'));
+  host.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), alarm, toastEl, h('div', { class: 'keys' }, tr('⌘K COMMAND · SPACE PULSE · N NEXT ALERT · R RESET · M CINEMA · S SOUND', '⌘K BUSCAR · ESPACIO PULSO · N SIGUIENTE AVISO · R RECOLOCAR · M CINE · S SONIDO')));
   createInspector(anim, host);
   const labels = createLabels(stage, host);
 
@@ -104,7 +105,7 @@ export function createUI(stage) {
     const demo = state.mode === 'demo';
     // an Agent Canvas with nothing to read serves sample data: say so rather than call it live
     const sample = !demo && state.online && state.snapshot?.demo;
-    srcText.textContent = demo ? 'DEMO' : !state.online ? 'OFFLINE' : sample ? 'SAMPLE DATA' : 'LIVE';
+    srcText.textContent = demo ? 'DEMO' : !state.online ? tr('OFFLINE', 'SIN CONEXIÓN') : sample ? tr('SAMPLE DATA', 'DATOS DE MUESTRA') : tr('LIVE', 'EN VIVO');
     srcPip.style.setProperty('--c', demo ? '#58e1ff' : !state.online ? '#ff2448' : sample ? '#ffc04d' : '#63f2a8');
     // the whole office only breathes for what happened today; older alerts stay in the counters and lists
     const fresh = (k) => state.sessions.some((x) => kindOf(x) === k && Date.now() - (x.lastActive || 0) < 86_400_000);

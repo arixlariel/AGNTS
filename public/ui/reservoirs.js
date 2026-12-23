@@ -1,4 +1,5 @@
 // Quota vessels: a real 1D wave equation on each liquid surface.
+import { t as tr } from '../core/i18n.js';
 import { state, on } from '../core/store.js';
 import { h, panel, fit, fmtTokens } from './dom.js';
 
@@ -6,9 +7,9 @@ const N = 18;
 const hue = (p) => (p >= 85 ? '#ff2448' : p >= 65 ? '#ffc04d' : '#58e1ff');
 
 export function createReservoirs(anim) {
-  const canvas = h('canvas', { role: 'img', 'aria-label': 'Quota per harness', title: 'Tokens of the last 7 days and share of input read from cache. A dash means the harness does not report it' });
-  const meta = h('b', {}, '5H USED % · WEEK MARK');
-  const el = panel('reservoirs', 'RESERVOIRS', meta, canvas);
+  const canvas = h('canvas', { role: 'img', 'aria-label': tr('Quota per harness', 'Cuota de cada harness'), title: tr('Tokens of the last 7 days and share of input read from cache. A dash means the harness does not report it', 'Tokens de los últimos 7 días y parte de la entrada leída de caché. Un guion significa que el harness no lo informa') });
+  const meta = h('b', {}, tr('5H USED % · WEEK MARK', '% DE 5H · RAYA: SEMANA'));
+  const el = panel('reservoirs', tr('RESERVOIRS', 'CUOTAS'), meta, canvas);
   const tanks = new Map();
 
   on('change', () => {
@@ -22,7 +23,7 @@ export function createReservoirs(anim) {
       Object.assign(t, { pct, week: hs.quotaWeek?.pct ?? null, cache: hs.cacheHitPct, label: hs.label || hs.id, tokens: hs.tokens7d, working: hs.working });
     }
     for (const k of tanks.keys()) if (!seen.has(k)) tanks.delete(k);
-    canvas.setAttribute('aria-label', [...tanks.values()].map((t) => `${t.label} ${t.pct ?? 'not reported'}`).join(', '));
+    canvas.setAttribute('aria-label', [...tanks.values()].map((t) => `${t.label} ${t.pct ?? tr('not reported', 'sin informar')}`).join(', '));
   });
   on('event', (e) => { const t = tanks.get(e.session?.tool); if (t) t.v[(Math.random() * N) | 0] -= 22; });
 
@@ -69,7 +70,7 @@ export function createReservoirs(anim) {
       ctx.fillText(String(t.label).slice(0, 11).toUpperCase(), mid, ht - 28);
       ctx.fillStyle = '#5d667c';
       ctx.fillText(t.tokens == null ? '7D —' : `7D ${fmtTokens(t.tokens)}`, mid, ht - 16);
-      ctx.fillText(t.cache == null ? 'CACHE —' : `CACHE ${Math.round(t.cache)}%`, mid, ht - 5);
+      ctx.fillText(t.cache == null ? tr('CACHE —', 'CACHÉ —') : `${tr('CACHE', 'CACHÉ')} ${Math.round(t.cache)}%`, mid, ht - 5);
     });
   });
   return el;
