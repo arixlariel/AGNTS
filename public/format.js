@@ -14,6 +14,8 @@ const span = (ms) => {
 // Tiempo transcurrido: 'ahora', '5m', '3h', '2d'
 export const ago = (t, now = Date.now()) => span(now - t)?.join('') || 'ahora';
 export const agoText = (t, now = Date.now()) => { const a = ago(t, now); return a === 'ahora' ? a : `hace ${a}`; };
+// La ruta como se dice: desde tu carpeta de usuario
+export const shortPath = (p) => String(p || '').replace(/^(\/(?:Users|home)\/[^/]+|[A-Z]:\\Users\\[^\\]+)(?=[\\/]|$)/i, '~');
 export const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // Lo que falta hasta una fecha: '45m', '3h 20m', '4d'

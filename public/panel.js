@@ -2,7 +2,7 @@
 import { statusPhrase, quotaText, DEFAULT_CONTEXT_WARN_TOKENS } from './status.js';
 import { describe } from './tools.js';
 import { TOOL_NAME } from './palette.js';
-import { esc, fmtTok, ago, agoText, capital } from './format.js';
+import { esc, fmtTok, ago, agoText, capital, shortPath } from './format.js';
 const PHRASE_MAX = 44;
 
 // Marcas vectoriales monocromo de cada harness (heredan currentColor).
@@ -31,8 +31,9 @@ function hitlHTML(s) {
   const h = s.hitlPending;
   if (!h) return '';
   return `<div class="hitlbox">
-    <div class="hitlhead">Aprobación requerida · <b>${esc(h.toolName)}</b></div>
-    <div class="hitlcmd">${esc(h.summary || h.toolName)}</div>
+    <div class="hitlhead">Pide permiso para usar <b>${esc(h.toolName)}</b></div>
+    <div class="hitlcmd">${esc(h.summary || h.toolName)}</div>${h.missing ? `
+    <div class="hitlhead">Faltan ${h.missing} caracteres: míralo entero en Claude Code antes de aprobar</div>` : ''}
     <div class="hitlacts">
       <button class="hbtn allow" data-hitl-id="${esc(h.id)}" data-hitl-dec="allow">Aprobar</button>
       <button class="hbtn deny" data-hitl-id="${esc(h.id)}" data-hitl-dec="deny">Denegar</button>
@@ -43,14 +44,12 @@ function hitlHTML(s) {
 function alertsHTML(s) {
   const out = [];
   if (s.loop) {
-    const msg = s.loop.reason === 'errors'
-      ? `Bucle de errores (${s.loop.count} seguidos): ${s.loop.target || 'fallo repetido'}`
-      : `Bucle repetido (${s.loop.count}×): ${s.loop.target || ''}`;
-    out.push(`<div class="alertbox siena"><b>Bucle detectado</b><span>${esc(msg)}</span></div>`);
+    const { reason, count, target } = s.loop;
+    out.push(`<div class="alertbox"><b>${reason === 'errors' ? `${count} errores seguidos` : `Ha hecho lo mismo ${count} veces`}</b><span>${esc(target || '')}</span></div>`);
   }
   if (s.collision) {
     const peers = (s.collision.peers || []).map((p) => `<button class="peerlink" data-jump-id="${esc(p.id)}">${esc(p.title)}</button>`).join('');
-    out.push(`<div class="alertbox siena"><b>En la misma carpeta que ${s.collision.count > 2 ? `otros ${s.collision.count - 1} agentes` : 'otro agente'}</b><div class="peers">${peers}</div></div>`);
+    out.push(`<div class="alertbox"><b>En la misma carpeta que ${s.collision.count > 2 ? `otros ${s.collision.count - 1} agentes` : 'otro agente'}</b><div class="peers">${peers}</div></div>`);
   }
   return out.join('');
 }
@@ -65,16 +64,16 @@ function contextHTML(s, cfg) {
   const warnTok = cfg.contextWarnTokens ?? DEFAULT_CONTEXT_WARN_TOKENS;
   const cachePct = s.cache && typeof s.cache.ratio === 'number' ? Math.round(s.cache.ratio * 100) : null;
   const cacheRow = cachePct != null
-    ? `<div class="ctxl"><span>caché hit ${cachePct}%</span><span>${fmtTok(s.cache.read)} leídos · ${fmtTok(s.cache.input + (s.cache.write || 0))} nuevos</span></div>`
+    ? `<div class="ctxl" title="En su última respuesta"><span>Caché ${cachePct}%</span><span>${fmtTok(s.cache.read)} leídos · ${fmtTok(s.cache.input + (s.cache.write || 0))} nuevos</span></div>`
     : '';
   return `<div class="ctxbox">
     <div class="ctx"><i style="width:${(ratio * 100).toFixed(1)}%"></i>
-      ${warnTok <= mx ? `<b class="tick" style="left:${Math.min(100, (warnTok / mx) * 100)}%" title="Aviso (${fmtTok(warnTok)})"></b>` : ''}
+      ${warnTok <= mx ? `<b class="tick" style="left:${Math.min(100, (warnTok / mx) * 100)}%" title="Aquí avisa (${fmtTok(warnTok)})"></b>` : ''}
       ${at ? `<b class="tick cp" style="left:${Math.min(100, (at / mx) * 100)}%" title="Compacta aquí (${fmtTok(at)})"></b>` : ''}
     </div>
     <div class="ctxgrid">
       <div><span>Ahora</span><b>${fmtTok(used)}</b></div>
-      <div><span>Compacta</span><b>${at ? fmtTok(at) : '—'}</b></div>
+      <div>${at ? `<span>Compacta</span><b>${fmtTok(at)}</b>` : warnTok <= mx ? `<span>Aviso</span><b>${fmtTok(warnTok)}</b>` : ''}</div>
       <div><span>Tope</span><b>${fmtTok(mx)}</b></div>
     </div>
     ${cacheRow}
@@ -85,13 +84,13 @@ function contextHTML(s, cfg) {
 function claimsHTML(claims) {
   if (!claims || !claims.length) return '';
   return `<div class="dclaims">${claims.map((c) => `
-    <div class="dclaim"><b>Reserva · ${esc(c.agent)}</b><span>${esc(c.scope || '*')}${c.note ? ` — ${esc(c.note)}` : ''} · ${c.expiresInMin ?? 0}m</span></div>`).join('')}</div>`;
+    <div class="dclaim"><b>Reserva · ${esc(c.agent)}</b><span>${esc(c.scope || 'todo')}${c.note ? `: ${esc(c.note)}` : ''} · quedan ${c.expiresInMin ?? 0}m</span></div>`).join('')}</div>`;
 }
 
-function eventHTML(e, s, opens) {
+function eventHTML(e, when, s, opens) {
   const [verb, what] = describe(e, Boolean(s.parentId)), text = e.kind === 'quota' ? quotaText(e) : what;
   const open = opens && e.file ? ` data-open-file="${esc(e.file)}" data-cwd="${esc(s.cwd)}" title="Abrir en ${esc(opens)}"` : '';
-  return `<div class="ev ${e.kind}${open && ' openable'}"${open}><time>${capital(ago(e.t))}</time><span>${verb && e.kind !== 'say' ? `<b>${esc(verb)}</b> ` : ''}${esc(text)}</span></div>`;
+  return `<div class="ev ${e.kind}${open && ' openable'}"${open}><time>${when}</time><span>${verb && e.kind !== 'say' ? `<b>${esc(verb)}</b> ` : ''}${esc(text)}</span></div>`;
 }
 
 // `color`: el del agente en el lienzo; la pincelada de la frase usa el mismo.
@@ -103,6 +102,7 @@ export function detailHTML(s, { cfg, color, detail = null, claims = [], expanded
   const allEvents = (detail?.events && detail.events.length >= (s.events?.length || 0)) ? detail.events : (s.events || []);
   const shown = expandedTimeline ? allEvents.slice().reverse() : allEvents.slice(-14).reverse();
   const hasMore = allEvents.length > 14;
+  const whenOf = (e) => capital(ago(e.t)), when = shown.map((e, i) => (i && whenOf(shown[i - 1]) === whenOf(e) ? '' : whenOf(e))); // la misma hora, una sola vez
   return `<div class="dhead"><span class="tico">${TOOL_ICON[s.tool] || TOOL_ICON.local}</span>
       <div class="tname">${esc(TOOL_NAME[s.tool] || s.tool)}</div></div>
     <h3>${esc(s.title)}</h3>
@@ -112,9 +112,9 @@ export function detailHTML(s, { cfg, color, detail = null, claims = [], expanded
     ${claimsHTML(claims)}
     ${gitBadgeHTML(s)}
     <div class="meta">${meta}</div>
-    ${s.cwd ? `<div class="cwdrow"><div class="cwd">${esc(s.cwd)}</div>${canOpen ? `<button class="copybtn" data-copy="${esc(s.cwd)}" title="Copiar ruta">Copiar</button>` : ''}</div>` : ''}
+    ${s.cwd ? `<div class="cwdrow"><div class="cwd" title="${esc(s.cwd)}">${esc(shortPath(s.cwd)).replace(/[\\/]/g, '$&<wbr>')}</div>${canOpen ? `<button class="copybtn" data-copy="${esc(s.cwd)}" title="Copiar ruta">Copiar</button>` : ''}</div>` : ''}
     ${hasDir ? `<div class="dacts"><button class="actbtn" id="openEditorBtn" data-cwd="${esc(s.cwd)}"${demo ? ' disabled title="En la demostración las carpetas no existen"' : openText ? ' disabled' : ''}>${esc(demo ? 'Sin carpeta en la demo' : openText || `Abrir en ${opens}`)}</button></div>` : ''}
     ${contextHTML(s, cfg)}
     <div class="evhead"><h4>Actividad</h4>${hasMore ? `<button class="linkbtn" id="toggleTl">${expandedTimeline ? 'Ver menos' : `Ver todo (${allEvents.length})`}</button>` : ''}</div>
-    ${shown.map((e) => eventHTML(e, s, canOpen && opens)).join('') || '<div class="meta">Sin actividad reciente.</div>'}`;
+    ${shown.map((e, i) => eventHTML(e, when[i], s, canOpen && opens)).join('') || '<div class="meta">Sin actividad reciente.</div>'}`;
 }

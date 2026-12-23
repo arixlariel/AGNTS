@@ -106,6 +106,7 @@ function onLabels(list, ctx) {
     const { s } = it;
     const sel = it.id === ctx.selected, hov = it.id === ctx.hover;
     if (sel) selPt = { x: it.x, y: it.y, color: sessColor(s) };
+    if (sel && !hov && ctx.hover) continue; // su ficha ya dice cuál es, y taparía el rótulo del que se está mirando
     const key = it.id;
     seen.add(key);
     let el = pool.get(key);
@@ -128,7 +129,10 @@ function onLabels(list, ctx) {
       el._w = el.offsetWidth;
       el._h = el.offsetHeight;
     }
-    el.style.transform = `translate(${Math.round(it.x - el._w / 2)}px,${Math.round(it.y - it.R * 0.9 - 8 - el._h)}px)`;
+    // encima del agente; si no cabe, debajo, y sin salirse nunca por los lados
+    const above = it.y - it.R * 0.9 - 8 - el._h, y = above < 10 ? it.y + it.R * 1.1 + 10 : above;
+    const x = lit ? Math.max(10, Math.min(innerWidth - el._w - 10, it.x - el._w / 2)) : it.x - el._w / 2;
+    el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
   }
   for (const [k, el] of pool) if (!seen.has(k)) { el.remove(); pool.delete(k); }
   wcUi.setSelectedPoint(selPt);
@@ -327,7 +331,7 @@ function quotaBarHTML(label, bucket) {
   const cls = pct >= 90 ? 'hot' : pct >= 70 ? 'warn' : '';
   const rst = fmtReset(bucket.resetsAt);
   return `<div class="qrow">
-    <div class="qlab"><span>${esc(label)}</span><b>${pct}%${rst ? ` · ${esc(rst)}` : ''}</b></div>
+    <div class="qlab"><span>${esc(label)}</span><b>${pct}%${rst ? `, se renueva en ${esc(rst)}` : ''}</b></div>
     <div class="qbar ${cls}"><i style="width:${pct}%"></i></div>
   </div>`;
 }
@@ -336,7 +340,7 @@ function renderOfficeHitl() {
   const host = document.getElementById('officeHitl');
   if (!host) return;
   const list = data.hitl;
-  setHTML(host, !list.length ? '' : `<div class="osec" data-wc-block="hitl"><div class="ost c-arc">Aprobaciones HITL (${list.length})</div>${list.map((h) => `
+  setHTML(host, !list.length ? '' : `<div class="osec" data-wc-block="hitl"><div class="ost c-arc">Esperan tu permiso (${list.length})</div>${list.map((h) => `
     <div class="hitlmini c-arc">
       <div class="hmtop"><button class="linkbtn" data-item-id="${esc(h.sessionId)}"><b>${esc(h.toolName)}</b></button><span>${esc(h.summary || '')}</span></div>
       <div class="hitlacts">
@@ -352,13 +356,13 @@ function renderOfficeClaims() {
   const list = data.claims;
   setHTML(host, !list.length ? '' : `<div class="osec" data-wc-block="claims"><div class="ost c-arc">Reservas activas (${list.length})</div><div class="claimlist">${list.map((cl) => {
     const ck = findClusterKey({ cwd: cl.cwd, project: cl.project });
-    const label = `${cl.project || cl.cwd || 'Proyecto'} · ${cl.scope || '*'}`;
+    const label = `${cl.project || cl.cwd || 'Proyecto'} · ${cl.scope || 'todo'}`;
     return `<div class="claimrow c-arc">
       <button class="claimmain" ${ck ? `data-cluster-key="${esc(ck)}"` : ''}>
         <b>${esc(cl.agent)}</b>
-        <span>${esc(label)}${cl.note ? ` — ${esc(cl.note)}` : ''}</span>
+        <span>${esc(label)}${cl.note ? `: ${esc(cl.note)}` : ''}</span>
       </button>
-      <em class="claimttl">${cl.expiresInMin ?? 0}m</em>
+      <em class="claimttl" title="Tiempo que le queda">${cl.expiresInMin ?? 0}m</em>
       <button class="claimx" data-release-claim="${esc(cl.id)}" title="Liberar reserva" aria-label="Liberar reserva">×</button>
     </div>`;
   }).join('')}</div></div>`);
@@ -385,11 +389,11 @@ function renderOfficeHarnesses() {
   if (!list.length) { setHTML(host, '<div class="oempty">Ningún editor activo</div>'); return; }
   setHTML(host, list.map((h) => {
     const metrics = [];
-    if (h.tokens5h != null) metrics.push(`5h: ${fmtTok(h.tokens5h)}`);
-    if (h.tokens7d != null) metrics.push(`7d: ${fmtTok(h.tokens7d)}`);
+    if (h.tokens5h) metrics.push(`${fmtTok(h.tokens5h)} tokens en 5h`);
+    if (h.tokens7d != null) metrics.push(`${fmtTok(h.tokens7d)}${h.tokens5h ? '' : ' tokens'} en 7 días`);
     if (h.cacheHitPct != null) metrics.push(`Caché ${h.cacheHitPct}%`);
     const alertN = data.sessions.filter((s) => s.tool === h.id && isAlert(s)).length;
-    const bars = `${quotaBarHTML('Cuota 5h', h.quota5h)}${quotaBarHTML('Límite semanal', h.quotaWeek)}`;
+    const bars = `${quotaBarHTML('Límite de 5h', h.quota5h)}${quotaBarHTML('Límite semanal', h.quotaWeek)}`;
     return `<button class="hcard c-arc" data-tool="${esc(h.id)}" aria-pressed="${!mutedTools.has(h.id)}" title="${mutedTools.has(h.id) ? 'Mostrar' : 'Ocultar'} sus proyectos y agentes">
       <div class="hhead">
         <span class="hico">${TOOL_ICON[h.id] || TOOL_ICON.local}</span>
@@ -560,19 +564,19 @@ async function openEditor(cwd, file = '') {
 
 let syncStyleUi = () => {};
 const lg = document.createElement('div'); lg.className = 'cycle';
-lg.innerHTML = STYLES.map((name, i) => `<span data-phase="${i}" title="Ver todos los proyectos en ${name}">${name}</span>`).join('') + '<button class="auto on" title="Cada proyecto con su propio estilo">Auto</button>';
+lg.innerHTML = STYLES.map((name, i) => `<button data-phase="${i}" title="Ver todos los proyectos en ${name}">${name}</button>`).join('') + '<button class="auto on" title="Cada proyecto con su propio estilo">Auto</button>';
 document.body.appendChild(lg);
 {
   let pinned = null;
   const mark = () => {
-    lg.querySelectorAll('span[data-phase]').forEach((el, i) => el.classList.toggle('pin', pinned === i));
+    lg.querySelectorAll('[data-phase]').forEach((el, i) => el.classList.toggle('pin', pinned === i));
     lg.querySelector('.auto').classList.toggle('on', pinned == null);
     const phb = document.getElementById('phb');
     if (phb) [...phb.children].forEach((b) => b.classList.toggle('on', (pinned == null && b.dataset.p === 'auto') || String(pinned) === b.dataset.p));
     wcUi.setStyle(pinned);
   };
   syncStyleUi = (val) => { pinned = val; scene.setStyle(pinned); mark(); };
-  lg.querySelectorAll('span[data-phase]').forEach((el, i) => el.addEventListener('click', () => syncStyleUi(pinned === i ? null : i)));
+  lg.querySelectorAll('[data-phase]').forEach((el, i) => el.addEventListener('click', () => syncStyleUi(pinned === i ? null : i)));
   lg.querySelector('.auto').addEventListener('click', () => syncStyleUi(null));
 }
 
@@ -599,8 +603,10 @@ addEventListener('keydown', (e) => {
   }
   if (e.key === 'f' || e.key === 'F') { scene.reset(); }
   if (e.key === 'Escape') {
-    if (document.body.classList.contains('office-open')) { setOfficeOpen(false); return; }
-    selectedId = null; scene.select(null); scene.reset(); renderDetail();
+    // de uno en uno: cierra el menú, luego la ficha y, sin nada abierto, vuelve a la vista general
+    if (document.body.classList.contains('office-open')) setOfficeOpen(false);
+    else if (selectedId) select(null);
+    else scene.reset();
   }
 });
 
@@ -670,10 +676,22 @@ function applyData(d) {
 function syncFakeData() {
   applyData({ ...data, sessions: realSessions });
 }
+// Aviso arriba a la izquierda: que los datos son de ejemplo, o que han dejado de llegar
+const notice = document.createElement('div'); notice.className = 'notice'; notice.setAttribute('role', 'status'); document.body.appendChild(notice);
+let lastData = 0, lostTimer = 0;
+function setNotice(text, title = '') { if (notice.textContent !== text) notice.textContent = text; notice.title = title; }
+const sayLost = () => setNotice(Date.now() - lastData < 60_000 ? 'Sin conexión' : lastData ? `Sin conexión, datos de ${agoText(lastData)}` : 'Sin conexión con Agent Canvas', 'Se reconecta solo en cuanto el programa vuelva a estar abierto');
 function connect() {
   const es = new EventSource('/events');
-  es.onmessage = (m) => { try { applyData(JSON.parse(m.data)); } catch (e) { console.error(e); } };
-  es.onerror = () => { es.close(); setTimeout(connect, 1500); };
+  es.onmessage = (m) => {
+    clearInterval(lostTimer); lostTimer = 0; lastData = Date.now();
+    try { applyData(JSON.parse(m.data)); } catch (e) { console.error(e); }
+    setNotice(data.demo ? 'Datos de ejemplo' : '', data.demo ? 'No hay sesiones de Claude Code, Codex ni Antigravity en este ordenador, o el programa se abrió con --demo' : '');
+  };
+  es.onerror = () => {
+    es.close(); setTimeout(connect, 1500);
+    lostTimer ||= setInterval(sayLost, 4000); // un corte de un momento, como al reiniciar, ni se menciona
+  };
 }
 setInterval(() => {
   if (selectedId) {
@@ -683,39 +701,37 @@ setInterval(() => {
   }
 }, 5000);
 
-/* ───────── menú de debugging (tecla `) ───────── */
+/* ───────── taller de pruebas (tecla T) ───────── */
 {
   const P = document.createElement('div'); P.id = 'dbg'; P.className = 'hidden';
-  const CN = [['indigo', 'Celeste', 'trabaja'], ['bermellon', 'Bermellón', 'espera'], ['siena', 'Siena', 'error/bucle/colisión'], ['salvia', 'Salvia', 'terminó'], ['ocre', 'Ocre', 'publicó/build'], ['violeta', 'Azul', 'contexto'], ['garanza', 'Garanza', 'cuota'], ['plomo', 'Plomo', 'debug/seo']];
-  P.innerHTML = `<div class="dh"><b>Taller</b><span id="fps">— fps</span><button id="dx" aria-label="Cerrar taller">×</button></div>
-  <h5>Fase de todos los clusters</h5>
+  const CN = [['bermellon', 'Rojo', 'Espera tu permiso o tu respuesta'], ['garanza', 'Rosa', 'Límite de uso alcanzado'], ['siena', 'Gris', 'Error, bucle o coincide con otro agente'], ['violeta', 'Azul', 'Contexto por encima del aviso'], ['plomo', 'Blanco', 'Tests, seguridad o SEO'], ['ocre', 'Amarillo', 'Compila, despliega o publica'], ['indigo', 'Celeste', 'Trabajando'], ['salvia', 'Verde', 'Terminó']];
+  P.innerHTML = `<div class="dh"><b>Taller</b><span id="fps"></span><button id="dx" aria-label="Cerrar taller">×</button></div>
+  <h5>Estilo de todos los proyectos</h5>
   <div class="btns" id="phb"><button data-p="auto" class="on">Auto</button>${STYLES.map((name, i) => `<button data-p="${i}">${name}</button>`).join('')}</div>
-  <h5>Color del item seleccionado: <i id="dsel">ninguno</i></h5>
-  <div class="btns" id="dcol">${CN.map(([k, n, h]) => `<button data-c="${k}" style="border-left:5px solid ${COLORS[k]}" title="${h}">${n}</button>`).join('')}<button data-c="auto">Real</button><button data-c="rand-all" title="Asigna un color aleatorio de la paleta a todos los ítems presentes">Todos random</button><button data-c="auto-all" title="Restaura el color real de todos los ítems">Todos real</button></div>
-  <h5>Pulsos</h5>
-  <div class="btns" id="dpul"><button data-a="rep">Repetir pulso</button><button data-a="all">Los 6 a la vez</button><button data-a="rapid">Ráfaga de colores</button></div>
-  <h5>Clusters de prueba: <i id="dfinfo">ninguno</i></h5>
-  <select id="dfsel" aria-label="Cluster de prueba activo"></select>
-  <div class="btns" id="dfake"><button data-a="add">Nuevo cluster</button><button data-a="item+">+ ítem</button><button data-a="item-">- ítem</button><button data-a="clear">Limpiar</button></div>`;
+  <h5>Color del agente elegido: <i id="dsel">ninguno</i></h5>
+  <div class="btns" id="dcol">${CN.map(([k, n, h]) => `<button data-c="${k}" style="border-left:5px solid ${COLORS[k]}" title="${h}">${n}</button>`).join('')}<button data-c="auto" title="Devolverle su color">El suyo</button><button data-c="rand-all" title="Un color cualquiera a cada agente">Todos al azar</button><button data-c="auto-all" title="Devolver a todos su color">Todos el suyo</button></div>
+  <h5>Ondas de cambio de color</h5>
+  <div class="btns" id="dpul"><button data-a="rep">Repetir la suya</button><button data-a="all">Las ${PULSE.size} a la vez</button><button data-a="rapid">Ráfaga de colores</button></div>
+  <h5>Proyectos de prueba: <i id="dfinfo">ninguno</i></h5>
+  <select id="dfsel" aria-label="Proyecto de prueba activo"></select>
+  <div class="btns" id="dfake"><button data-a="add">Nuevo proyecto</button><button data-a="item+">+ agente</button><button data-a="item-">− agente</button><button data-a="clear">Quitar todos</button></div>`;
   const dock = document.createElement('div'); dock.id = 'dock'; document.body.appendChild(dock); dock.appendChild(document.getElementById('detail')); dock.appendChild(P);
   wcUi.attachScroll(P);
   const $ = (id) => document.getElementById(id);
-  let dbgRaf = 0, fr = 0, ft = performance.now();
-  const selSess = () => data.sessions.find((s) => s.id === selectedId);
-  function dbgLoop() {
-    if (P.classList.contains('hidden')) { dbgRaf = 0; return; }
-    fr++; const n = performance.now();
-    if (n - ft > 1000) { $('fps').textContent = Math.round(fr * 1000 / (n - ft)) + ' fps'; fr = 0; ft = n; }
-    const s = selSess(); $('dsel').textContent = s ? s.title.slice(0, 22) + ' · ' + (scene.colorOf(s.id) || '') : 'ninguno (haz clic en un item)';
-    dbgRaf = requestAnimationFrame(dbgLoop);
+  let timer = 0, painted = 0;
+  function readout() { // fotogramas que pinta el lienzo, no el navegador: en reposo son 0
+    const n = scene.frames(), s = data.sessions.find((x) => x.id === selectedId);
+    $('fps').textContent = n - painted > 1 ? `${n - painted} fps` : 'en reposo'; painted = n;
+    $('dsel').textContent = s ? `${s.title.slice(0, 24)}, ${CN.find(([k]) => k === scene.colorOf(s.id))?.[1].toLowerCase() || ''}` : 'ninguno, haz clic en uno';
   }
   const toggle = () => {
     const hidden = P.classList.toggle('hidden');
     syncDockState();
-    if (!hidden && !dbgRaf) { fr = 0; ft = performance.now(); dbgRaf = requestAnimationFrame(dbgLoop); }
+    clearInterval(timer);
+    if (!hidden) { painted = scene.frames(); readout(); timer = setInterval(readout, 1000); }
   };
-  const dbtn = document.createElement('button'); dbtn.className = 'viewtoggle'; dbtn.textContent = '✦ Taller · `'; dbtn.title = 'Abrir taller de pruebas (`)'; dbtn.onclick = toggle; document.body.appendChild(dbtn);
-  addEventListener('keydown', (e) => { if (e.key === '`' && !/input|textarea/i.test(e.target.tagName)) toggle(); });
+  const dbtn = document.createElement('button'); dbtn.className = 'viewtoggle'; dbtn.textContent = '✦ Taller'; dbtn.title = 'Probar estilos, colores y ondas (T)'; dbtn.onclick = toggle; document.body.appendChild(dbtn);
+  addEventListener('keydown', (e) => { if (/^[t`]$/i.test(e.key) && !(e.metaKey || e.ctrlKey || e.altKey || e.repeat) && !/input|textarea|select/i.test(e.target.tagName)) toggle(); });
   $('dx').onclick = toggle;
   $('phb').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; syncStyleUi(b.dataset.p === 'auto' ? null : +b.dataset.p); };
   const PULSES = [...PULSE];
@@ -755,7 +771,7 @@ setInterval(() => {
       tool,
       kind: n === 1 || n % 4 === 0 ? 'agent' : 'thread',
       state: working ? 'working' : 'idle',
-      title: `Ítem de prueba ${n}`,
+      title: `Agente de prueba ${n}`,
       project: fc.name,
       cwd: fc.cwd,
       lastActive: now,
@@ -764,20 +780,21 @@ setInterval(() => {
       fake: true,
     };
   };
+  const countOf = ({ items: { length: n } }) => `${n} ${n === 1 ? 'agente' : 'agentes'}`;
   updateFakeInfo = () => {
     const el = $('dfinfo');
     const fc = activeFakeKey ? fakeClusters.get(activeFakeKey) : null;
-    if (el) el.textContent = fc ? `${fc.name} (${fc.items.length} ${fc.items.length === 1 ? 'ítem' : 'ítems'}) · ${fakeClusters.size} total` : `${fakeClusters.size} activos`;
+    if (el) el.textContent = fc ? `${fc.name}, ${countOf(fc)}` : 'ninguno';
     const sel = $('dfsel');
     if (!sel) return;
     const entries = [...fakeClusters.values()];
     if (!entries.length) {
-      sel.innerHTML = '<option value="">Sin clusters de prueba</option>';
+      sel.innerHTML = '<option value="">Sin proyectos de prueba</option>';
       sel.disabled = true;
       return;
     }
     sel.disabled = false;
-    sel.innerHTML = entries.map((c) => `<option value="${esc(c.key)}">${esc(c.name)} (${c.items.length} ${c.items.length === 1 ? 'ítem' : 'ítems'})</option>`).join('');
+    sel.innerHTML = entries.map((c) => `<option value="${esc(c.key)}">${esc(c.name)}, ${countOf(c)}</option>`).join('');
     if (activeFakeKey && fakeClusters.has(activeFakeKey)) sel.value = activeFakeKey;
   };
   $('dfsel').onchange = (e) => {

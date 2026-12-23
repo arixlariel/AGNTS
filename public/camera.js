@@ -21,40 +21,43 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
   let flight = null;      // viaje en curso hacia el encuadre
   let vx = 0, vy = 0, friction = 4.2;
 
-  // Zona libre de botones y paneles, con su centro
-  function free() {
-    const wide = W > 700, panel = wide && document.querySelector('#dock > :not(.hidden):not(.leaving)');
-    const left = wide ? 44 : 20, right = panel ? 376 : left, top = wide ? 36 : 28, bottom = wide ? 84 : 78;
+  // Zona libre de botones y paneles, con su centro. Se mide una vez por fotograma
+  let area = null;
+  function measure() {
+    const wide = W > 700, panel = document.querySelector('#dock > :not(.hidden):not(.leaving)');
+    const left = wide ? 44 : 20, right = wide && panel ? 376 : left, top = wide ? 36 : 28;
+    const bottom = wide ? 84 : panel && panel.offsetParent !== null ? H - panel.getBoundingClientRect().top + 14 : 78; // en el móvil la ficha sube desde abajo
     const vw = Math.max(120, W - left - right), vh = Math.max(120, H - top - bottom);
     return { vw, vh, cx: left + vw / 2, cy: top + vh / 2 };
   }
-  const minZoom = ({ vw, vh } = free()) => computeCanvasBounds(bounds(), vw, vh).minZoom;
+  const free = () => (area ||= measure());
+  const minZoom = () => { const { vw, vh } = free(); return computeCanvasBounds(bounds(), vw, vh).minZoom; };
   const viewOf = (x, y, z, { cx, cy } = free()) => [(cx - x) / z, (cy - y) / z, z];
-  function confine(x, y, z, area = free()) {
-    const { vw, vh, cx, cy } = area, [wx, wy] = viewOf(x, y, z, area);
+  function confine(x, y, z) {
+    const { vw, vh, cx, cy } = free(), [wx, wy] = viewOf(x, y, z);
     const [X, Y] = clampCameraViewport(wx, wy, computeCanvasBounds(bounds(), vw, vh).panBounds, vw, vh, z, aim);
     return [cx - X * z, cy - Y * z];
   }
   function settle() { // a dónde hay que ir ahora mismo: lo encuadrado puede moverse y la zona libre cambiar
-    const area = free(), to = goal?.();
+    const { vw, vh, cx, cy } = free(), to = goal?.();
     if (goal && !to) goal = null;
-    if (to?.rect) cam.tz = computeFitZoom(to.rect, area.vw, area.vh);
-    cam.tz = clamp(cam.tz, Math.min(minZoom(area), MAX_ZOOM), MAX_ZOOM);
+    if (to?.rect) cam.tz = computeFitZoom(to.rect, vw, vh);
+    cam.tz = clamp(cam.tz, Math.min(minZoom(), MAX_ZOOM), MAX_ZOOM);
     if (to) {
       aim = to.point || [(to.rect[0] + to.rect[2]) / 2, (to.rect[1] + to.rect[3]) / 2];
-      cam.tx = area.cx - aim[0] * cam.tz; cam.ty = area.cy - aim[1] * cam.tz;
+      cam.tx = cx - aim[0] * cam.tz; cam.ty = cy - aim[1] * cam.tz;
     }
-    [cam.tx, cam.ty] = confine(cam.tx, cam.ty, cam.tz, area);
+    [cam.tx, cam.ty] = confine(cam.tx, cam.ty, cam.tz);
   }
 
   /** Encuadra lo que diga `to()` ({ rect } o { point }) y lo sigue hasta que el usuario mueva la cámara. */
   function go(to, { snap = false, zoom = cam.tz } = {}) {
-    goal = to; vx = vy = 0; cam.tz = zoom;
+    goal = to; vx = vy = 0; cam.tz = zoom; area = null;
     settle();
     flight = null;
     if (snap || calm.matches) { cam.x = cam.tx; cam.y = cam.ty; cam.z = cam.tz; }
     else {
-      const area = free(), end = viewOf(cam.tx, cam.ty, cam.tz, area), path = flightPath(viewOf(cam.x, cam.y, cam.z, area), end, area.vw);
+      const end = viewOf(cam.tx, cam.ty, cam.tz), path = flightPath(viewOf(cam.x, cam.y, cam.z), end, free().vw);
       flight = { path, end, t: 0, lasts: clamp(0.34 + path.length * 0.2, 0.4, 1.15) };
     }
     wake();
@@ -84,6 +87,7 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
   let quick = 0;          // segundos que quedan de respuesta rápida, tras un zoom del usuario
 
   function step(dt) {
+    area = null;
     if (keys.size) {
       let ax = 0, ay = 0;
       for (const k of keys) { ax += PAN[k][0]; ay += PAN[k][1]; }
@@ -98,9 +102,9 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
     quick = Math.max(0, quick - dt);
     if (flight) {
       flight.t += dt;
-      const area = free(), p = sstep(Math.min(1, flight.t / flight.lasts) ** 0.75), [x, y, z] = flight.path.at(p), now = viewOf(cam.tx, cam.ty, cam.tz, area);
+      const { cx, cy } = free(), p = sstep(Math.min(1, flight.t / flight.lasts) ** 0.75), [x, y, z] = flight.path.at(p), now = viewOf(cam.tx, cam.ty, cam.tz);
       cam.z = z * (now[2] / flight.end[2]) ** p; // si el destino cambia por el camino, se va corrigiendo
-      cam.x = area.cx - (x + (now[0] - flight.end[0]) * p) * cam.z; cam.y = area.cy - (y + (now[1] - flight.end[1]) * p) * cam.z;
+      cam.x = cx - (x + (now[0] - flight.end[0]) * p) * cam.z; cam.y = cy - (y + (now[1] - flight.end[1]) * p) * cam.z;
       if (p >= 1) flight = null;
       return;
     }
@@ -206,7 +210,7 @@ export function createCamera(canvas, { bounds, wake, onHover, onTap, held }) {
 
   return {
     cam, go, step, busy,
-    resize(w, h) { W = w; H = h; if (goal) go(goal, { snap: true }); },
+    resize(w, h) { W = w; H = h; area = null; if (goal) go(goal, { snap: true }); },
     fitZoom: (rect) => { const { vw, vh } = free(); return computeFitZoom(rect, vw, vh); },
     toWorld: (x, y) => [(x - cam.x) / cam.z, (y - cam.y) / cam.z],
   };

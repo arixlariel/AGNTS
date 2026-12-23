@@ -826,55 +826,35 @@ export function createWatercolorUI() {
           ctx.clip();
         }
 
-        const searchEl = office.querySelector('[data-wc-block="search"]');
-        if (searchEl) {
-          const sr = searchEl.getBoundingClientRect();
-          if (sr.bottom > oRect.top && sr.top < oRect.bottom) {
-            paintDistinctStroke(ctx, sr, '#d9c5a2', '#9e8258', 401, 0.078, -1.6);
-            const inp = searchEl.querySelector('input[type="search"]');
-            if (inp) {
-              const ir = inp.getBoundingClientRect();
-              inkLine(ctx, ir.left + 2, ir.bottom - 1, ir.right - 4, ir.bottom - 2, '#2a241e', 0.36, 0.85, 402);
-            }
-          }
-        }
-
-        const hitlRows = office.querySelectorAll('.hitlmini');
-        hitlRows.forEach((el, i) => {
-          const r = el.getBoundingClientRect();
-          if (r.bottom < oRect.top - 8 || r.top > oRect.bottom + 8) return;
-          paintDistinctStroke(ctx, r, '#e29f95', '#ad3024', 415 + i * 11, 0.082, i % 2 ? 1.5 : -1.5);
+        // Cada bloque con su pincelada, que se seca a medida que sale por un borde. 0: no se ve
+        const seen = (r) => {
+          const least = Math.min(r.height, 40);
+          return easeInOut(span(r.bottom - oRect.top, 4, least)) * easeInOut(span(oRect.bottom - r.top, 4, least));
+        };
+        const each = (els, paint) => els.forEach((el, i) => {
+          const r = el.getBoundingClientRect(), k = r.height > 0 ? seen(r) : 0;
+          if (k > 0) paint(el, r, k, i);
         });
+        const all = (sel, root = office) => root?.querySelectorAll(sel) || [];
 
-        const claimRows = office.querySelectorAll('.claimrow');
-        claimRows.forEach((el, i) => {
-          const r = el.getBoundingClientRect();
-          if (r.bottom < oRect.top - 8 || r.top > oRect.bottom + 8) return;
-          paintDistinctStroke(ctx, r, '#bed4b8', '#688c60', 425 + i * 11, 0.072 * inkLoad(el), i % 2 ? -1.4 : 1.4);
+        each(all('[data-wc-block="search"]'), (el, r, k) => {
+          paintDistinctStroke(ctx, r, '#d9c5a2', '#9e8258', 401, 0.078 * k, -1.6);
+          const ir = el.querySelector('input').getBoundingClientRect();
+          inkLine(ctx, ir.left + 2, ir.bottom - 1, ir.right - 4, ir.bottom - 2, '#2a241e', 0.36 * k, 0.85, 402);
         });
-
-        const hcards = office.querySelectorAll('.hcard');
-        hcards.forEach((el, i) => {
-          const r = el.getBoundingClientRect();
-          if (r.bottom < oRect.top - 8 || r.top > oRect.bottom + 8) return;
+        each(all('.hitlmini'), (el, r, k, i) => paintDistinctStroke(ctx, r, '#e29f95', '#ad3024', 415 + i * 11, 0.082 * k, i % 2 ? 1.5 : -1.5));
+        each(all('.claimrow'), (el, r, k, i) => paintDistinctStroke(ctx, r, '#bed4b8', '#688c60', 425 + i * 11, 0.072 * inkLoad(el) * k, i % 2 ? -1.4 : 1.4));
+        each(all('.hcard'), (el, r, k, i) => {
           const [col, edge, a] = HARNESS_PIGMENT[el.dataset.tool] || HARNESS_PIGMENT.local;
           const load = (el.getAttribute('aria-pressed') === 'false' ? 0.22 : 1) * (el.matches(':hover, :focus-visible') ? 1.5 : 1);
-          paintDistinctStroke(ctx, r, col, edge, 435 + i * 17, a * load, i % 2 ? 1.6 : -1.6);
+          paintDistinctStroke(ctx, r, col, edge, 435 + i * 17, a * load * k, i % 2 ? 1.6 : -1.6);
         });
 
         // Una pincelada por proyecto y por agente, del color de su estado
-        const visible = (r) => r.bottom >= oRect.top - 6 && r.top <= oRect.bottom + 6;
-        const projGrp = office.querySelector('[data-wc-block="projects"]');
         const itemGrp = office.querySelector('[data-wc-block="items"]');
         const chosenRow = office.querySelector('[data-cluster-key].sel');
-        projGrp?.querySelectorAll('.orow').forEach((el, i) => {
-          const r = el.getBoundingClientRect();
-          if (visible(r)) paintStateStroke(ctx, el, r, 455 + i * 19, i % 2 ? -1.4 : 1.4, Math.min(1.5, inkLoad(el)) * (chosenRow && el !== chosenRow ? 0.45 : 1));
-        });
-        itemGrp?.querySelectorAll('.orow').forEach((el, i) => {
-          const r = el.getBoundingClientRect();
-          if (visible(r)) paintStateStroke(ctx, el, r, 520 + i * 13, i % 2 ? 1.5 : -1.5, Math.min(1.5, inkLoad(el)));
-        });
+        each(all('[data-wc-block="projects"] .orow'), (el, r, k, i) => paintStateStroke(ctx, el, r, 455 + i * 19, i % 2 ? -1.4 : 1.4, k * Math.min(1.5, inkLoad(el)) * (chosenRow && el !== chosenRow ? 0.45 : 1)));
+        each(all('.orow', itemGrp), (el, r, k, i) => paintStateStroke(ctx, el, r, 520 + i * 13, i % 2 ? 1.5 : -1.5, k * Math.min(1.5, inkLoad(el))));
         if (itemGrp && chosenRow) paintProjectThread(ctx, chosenRow, itemGrp);
         ctx.restore();
       }
@@ -901,8 +881,12 @@ export function createWatercolorUI() {
     const dockOpen = Math.max(document.body.classList.contains('dock-open') && !panel.to ? 1 : 0, easeInOut(span(panel.v, 0, 0.6)));
 
     if (W <= 700 && (officeOpen || dockOpen)) {
-      ctx.fillStyle = `rgba(233,232,227,${0.84 * Math.max(dockOpen, easeInOut(span(menu.v, 0, 0.6)))})`;
-      ctx.fillRect(0, 0, W, H);
+      // en el móvil el menú ocupa la pantalla; la ficha solo la parte de abajo, y encima queda a la vista su agente
+      const top = officeOpen ? -1 : document.getElementById('dock').getBoundingClientRect().top;
+      const g = ctx.createLinearGradient(0, top - 46, 0, top + 6), a = 0.92 * Math.max(dockOpen, easeInOut(span(menu.v, 0, 0.6)));
+      g.addColorStop(0, 'rgba(233,232,227,0)'); g.addColorStop(1, `rgba(233,232,227,${a})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, Math.max(0, top - 46), W, H);
     }
 
     const { ox, oy, R: quadR, icon } = quadrant();
@@ -938,7 +922,7 @@ export function createWatercolorUI() {
     // Muestras de estilo, abajo a la derecha
     const cycle = document.querySelector('.cycle');
     if (cycle && getComputedStyle(cycle).display !== 'none') {
-      const spans = cycle.querySelectorAll('span[data-phase]');
+      const spans = cycle.querySelectorAll('[data-phase]');
       spans.forEach((el, idx) => {
         const r = el.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0) return;

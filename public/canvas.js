@@ -42,7 +42,8 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
     for (const [key, mine] of groups) {
       let c = C.get(key);
       if (!c) C.set(key, c = newCluster(key, mine));
-      c.name = c.solo ? 'Conversación suelta' : mine[0].project || mine[0].cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+      const name = String(c.solo ? 'Conversación suelta' : mine[0].project || mine[0].cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop());
+      c.name = name.length > 40 ? `${name.slice(0, 39)}…` : name;
       c.firstSeen = Math.min(c.firstSeen, ...mine.map((s) => s.firstActive || s.lastActive || Date.now()));
       c.items = mine.sort(byId).map((s) => update(s, c));
     }
@@ -242,6 +243,8 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
   }
   const near = (...es) => es.some((e) => e.id === selected || e.id === hover);
   const drawLink = (e) => styleOf(e.cluster).drawLink?.(view, e, e.parent, near(e, e.parent) ? 1 : 0.62 * Math.max(e.act, e.parent.act));
+  // Un subagente que trabaja en otro proyecto: el hilo cruza el papel, así que solo se ve al mirar a uno de los dos
+  const drawFarLinks = () => { for (const e of S.values()) if (e.parent && e.parent.cluster !== e.cluster && near(e, e.parent)) ink.drawLink(view, e, e.parent); };
 
   function drawRing(e) {
     const { ctx, t } = view, [x, y, rx, ry] = hit(e), dark = styleOf(e.cluster).dark, on = e.id === selected;
@@ -337,9 +340,9 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
         (e) => { if (inView(e.x, e.y, style.reach(e))) drawItem(e); },
         () => { for (const e of c.items) if (e.parent?.cluster === c) drawLink(e); });
       if (style.clip) inLayer(c, scene); else scene();
-      for (const e of c.items) if (e.parent && e.parent.cluster !== c) drawLink(e);
       for (const e of c.items) if (near(e)) drawRing(e);
     }
+    drawFarLinks();
     for (const c of seen) drawWaves(c);
     drawGrain(seen.length ? 0.67 + 0.33 * seen.filter((c) => styleOf(c).dark).length / seen.length : 0.67);
     drawFade();
@@ -423,7 +426,7 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
   /* ───── ritmo: a tope mientras algo se mueve o lo llevas tú, tranquilo si solo hay agentes trabajando, y parado en reposo ───── */
 
   const FULL = 1000 / 120, LIVELY = 1000 / 60, CALM = 1000 / 30, SETTLE = 1200;
-  let raf = 0, last = 0, lastBusy = 0, painting = false;
+  let raf = 0, last = 0, lastBusy = 0, painting = false, painted = 0;
   function wake() {
     lastBusy = performance.now();
     if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); }
@@ -442,7 +445,7 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
     last = ms;
     T += dt;
     if (C.size) { step(dt); camera.step(dt); }
-    draw();
+    draw(); painted++;
     emitLabels();
     store.flush(ms);
     painting = sprites.run(Math.max(3, (camera.busy() ? 10 : 14) - (performance.now() - start))); // lo que quede de fotograma, para pintar lo pendiente
@@ -482,6 +485,7 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
     },
     clusters: () => [...C.values()].map((c) => ({ key: c.key, name: c.name, n: c.items.length })).sort((a, b) => b.n - a.n),
     colorOf: (id) => S.get(id)?.cn || null,
+    frames: () => painted,
     /** Colores de prueba, por agente: [[id, nombre]…]; null devuelve a todos el suyo. */
     setColors(entries) { if (!entries) forced.clear(); else for (const [id, cn] of entries) if (cn) forced.set(id, cn); else forced.delete(id); setSessions(sessions); },
     pulse(id, names) { const e = S.get(id); for (const c of e ? [e.cluster] : C.values()) for (const cn of names) addWave(c, cn, e); wake(); },

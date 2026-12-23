@@ -40,7 +40,8 @@ Los cuatro primeros son los que cuentan como alerta en la pestaña y en el botó
 | `I` | Menú: límites, proyectos y agentes |
 | `/` o Ctrl+K | Buscar un proyecto, un agente o lo que hizo en las últimas 24 horas |
 | `F` | Verlo todo |
-| `` ` `` | Taller de pruebas de estilos y colores |
+| `Esc` | Cerrar el menú, luego el panel y, sin nada abierto, verlo todo |
+| `T` | Taller: probar estilos, colores y ondas |
 
 ## Dentro del chat
 
