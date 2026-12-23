@@ -27,7 +27,8 @@ export function buildScene(projects, places, now, tall = false) {
   return { reefs, tiles: [...tiles].sort((a, b) => a - b), tall };
 }
 
-export const bobIsland = (reef, t) => Math.sin(t * 0.55 + reef.phase) * 2.6 - Math.sin(reef.phase) * 2.6;
+/** The reefs rise and fall together, so their picture can be painted once and floated. */
+export const bobIsland = (reef, t) => Math.sin(t * 0.55) * 2.6;
 export const bobCapsule = (c, t) => [Math.sin(t * 0.47 + c.phase) * 1.6 - Math.sin(c.phase) * 1.6, Math.sin(t * 0.83 + c.phase) * 3.2 - Math.sin(c.phase) * 3.2];
 
 /** Tethers of a reef: a traced one is there while every capsule it hangs from is, and its ends follow their drift. */

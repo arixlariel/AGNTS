@@ -3,9 +3,10 @@ import { DEMO_PLACES } from './data/demo.js';
 import { colorOf, isAlert } from './data/status.js';
 import { connect } from './data/source.js';
 import { keyOf, placeProjects, projectsOf, tileOffset } from './data/world.js';
+import { loadModels } from './render/models.js';
+import { createRenderer } from './render/render.js';
 import { attach, createCamera } from './scene/camera.js';
 import { H, W } from './scene/concept.js';
-import { createRenderer } from './scene/render.js';
 import { buildScene, CENTERS, hit } from './scene/scene.js';
 import { h } from './ui/dom.js';
 import { drawCallouts, drawFrame } from './ui/hud.js';
@@ -68,7 +69,8 @@ function layout() {
 }
 
 function resize() {
-  dpr = Math.min(devicePixelRatio || 1, 2);
+  // past 1.5 the extra pixels cost far more than they show
+  dpr = Math.min(devicePixelRatio || 1, 1.5);
   renderer.resize(innerWidth, innerHeight, dpr);
   drawFrame($('frame'), innerWidth, innerHeight);
   const k = Math.min(innerWidth / W, innerHeight / H);
@@ -124,9 +126,10 @@ function frame(now) {
 
 async function start() {
   document.body.classList.toggle('concept', concept);
-  const [atlas, blob] = await Promise.all([fetch('assets/atlas.json').then((r) => r.json()), fetch('assets/atlas.webp').then((r) => r.blob())]);
-  const image = await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' });
-  try { renderer = createRenderer(canvas, atlas, image); } catch (e) { console.error(e); $('nogl').hidden = false; return; }
+  try { renderer = createRenderer(canvas); } catch (e) { console.error(e); $('nogl').hidden = false; return; }
+  // the reefs are modelled here, in workers: a rough version at once, the fine one as it arrives
+  loadModels((id, level, built) => { renderer.setModel(id, level, built); dirty = true; if (renderer.ready) document.body.classList.add('loaded'); })
+    .then(() => document.body.classList.add('built'), (e) => console.error(e));
   attach(canvas, camera, {
     onMove: wake,
     onHover: (px, py) => { const found = hit(scene, ...camera.toWorld(px, py)); if (found?.capsule !== hover?.capsule || found?.reef !== hover?.reef) { hover = found; canvas.style.cursor = found ? 'pointer' : 'grab'; dirty = true; } },
@@ -151,6 +154,7 @@ async function start() {
       }
       if (panel.open) panel.show(panel.open, sessions, demo, harnesses);
       document.body.classList.add('ready');
+      wake();
     },
     onLink: (up) => { if (up !== online) { online = up; drawnAs = ''; counters(); } },
   });

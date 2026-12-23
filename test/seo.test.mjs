@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { ROOT } from './start.mjs';
 
 const read = (f) => fs.readFileSync(path.join(ROOT, 'public', f), 'utf8');
@@ -42,10 +43,23 @@ test('nothing is loaded from outside and no inline script or style', () => {
   }
 });
 
+/** Every module the page or its workers load, found by following imports from the entry. */
+function loaded() {
+  const seen = new Set(), walk = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const [, spec] of read(file).matchAll(/(?:from\s+|import\(|new URL\()\s*'(\.[^']+\.js)'/g)) walk(path.posix.join(path.posix.dirname(file), spec));
+  };
+  walk('app.js'); walk('model/worker.js');
+  return [...seen, 'index.html', 'style.css'];
+}
+
 test('weight budget', () => {
-  const size = (f) => fs.statSync(path.join(ROOT, 'public', f)).size;
-  const all = fs.readdirSync(path.join(ROOT, 'public'), { recursive: true }).filter((f) => fs.statSync(path.join(ROOT, 'public', f)).isFile());
-  const code = all.filter((f) => /\.(js|css|html)$/.test(f)).reduce((n, f) => n + size(f), 0);
-  assert.ok(size('assets/atlas.webp') < 320 * 1024, 'atlas over 320 KB');
-  assert.ok(code < 90 * 1024, `code is ${code} bytes`);
+  // what travels: the server compresses text
+  const sent = loaded().reduce((n, f) => n + zlib.gzipSync(fs.readFileSync(path.join(ROOT, 'public', f))).length, 0);
+  assert.ok(sent < 64 * 1024, `code is ${sent} bytes compressed`);
+});
+
+test('the scene is built by code: nothing the page loads asks for a picture', () => {
+  for (const f of loaded()) assert.doesNotMatch(read(f), /\.(png|jpe?g|webp|avif|gif)\b|createImageBitmap|new Image\b|texImage2D/, f);
 });
