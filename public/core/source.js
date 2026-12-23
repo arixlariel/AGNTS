@@ -11,7 +11,7 @@ function stop() {
   demo?.stop(); demo = null;
 }
 
-export async function refresh() {
+async function refresh() {
   if (state.mode !== 'live') return;
   try {
     const r = await fetch('/api/state', { cache: 'no-store' });

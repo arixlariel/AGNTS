@@ -4,10 +4,12 @@ Tus agentes como ferrofluido en 3D. Cada proyecto es un estanque, cada conversac
 
 ```bash
 npm install
-npm start          # http://127.0.0.1:4794, con Agent Canvas en marcha
+npm start          # http://127.0.0.1:4794, con tus datos reales
 ```
 
-`http://127.0.0.1:4794/?demo=1` enseña datos de ejemplo sin Agent Canvas. `?gl=1` fuerza WebGL2 si no hay WebGPU. `PORT` cambia el puerto y `AGENT_CANVAS_URL` dónde está Agent Canvas (por defecto `http://127.0.0.1:4747`). Necesita Node 22 o superior.
+`http://127.0.0.1:4794/?demo=1` enseña datos de ejemplo sin Agent Canvas. `?gl=1` fuerza WebGL2 si no hay WebGPU. `PORT` cambia el puerto.
+
+Los datos salen de tu Agent Canvas del puerto 4747. Si no está en marcha, o está enseñando datos de ejemplo, `npm start` arranca en el 4748 el Agent Canvas de la carpeta de al lado (`../Agent Canvas`, o la que diga `AGENT_CANVAS_DIR`) y lo apaga al salir. `AGENT_CANVAS_URL` fuerza otra dirección. Las aprobaciones de Claude Code solo llegan al Agent Canvas que tenga su aviso de permisos, normalmente el del 4747. Necesita Node 22 o superior.
 
 La interfaz está en español. `?lang=en` la pone en inglés; para que el inglés sea el idioma por defecto, cambia `FALLBACK` en `public/core/i18n.js`, donde cada texto nuevo lleva las dos versiones con `t('en', 'es')`.
 
@@ -15,7 +17,7 @@ El interruptor de arriba dice de dónde salen los datos: `EN VIVO` (Agent Canvas
 
 ## Qué se ve
 
-Un estudio con dos paredes y una losa con cuatro estanques, según el concepto `preview_04`. Encima flota la molécula: una esfera por agente.
+Un estudio con dos paredes y una losa con cuatro estanques. Encima flota la molécula: una esfera por agente.
 
 | En la escena | Qué significa |
 |---|---|
@@ -24,7 +26,7 @@ Un estudio con dos paredes y una losa con cuatro estanques, según el concepto `
 | Líquido dorado | Contexto grande |
 | Cristales de obsidiana carmesí | Error, bucle, coincidencia en carpeta o límite de uso |
 | Esfera con retícula roja | Ese agente espera tu permiso o tu respuesta |
-| Esfera irisada | Su contexto se está llenando |
+| Esfera irisada | El contexto más grande de los que pasan de 125.000 tokens y se han movido en las últimas 24 h |
 | Esfera carmesí | Su trabajo ha fallado |
 | Una esfera se vacía sobre su estanque y vuelve más pequeña | El contexto se ha compactado |
 
@@ -45,7 +47,7 @@ Del `/api/state` y `/api/session` de Agent Canvas, sin recalcular estados ni umb
 
 ## Privacidad y seguridad
 
-Solo escucha en `127.0.0.1`, rechaza otros orígenes y peticiones de otras webs, y lleva una política de contenido estricta. Reenvía cuatro lecturas y dos acciones (decidir un permiso y abrir el editor). No guarda nada.
+Solo escucha en `127.0.0.1`, rechaza otros orígenes y peticiones de otras webs, y lleva una política de contenido estricta. Reenvía tres lecturas y dos acciones (decidir un permiso y abrir el editor). No guarda nada.
 
 ## Desarrollo
 

@@ -12,6 +12,8 @@ function holdButton(label, c, done) {
   let raf = 0, t0 = 0, fired = false;
   const reset = () => { cancelAnimationFrame(raf); raf = 0; btn.style.setProperty('--p', 0); };
   const step = () => {
+    // a button that was rebuilt or locked under the finger decides nothing
+    if (!btn.isConnected || btn.disabled) return reset();
     const p = Math.min(1, (performance.now() - t0) / HOLD_MS);
     btn.style.setProperty('--p', p);
     if (p >= 1) { fired = true; reset(); done(); return; }
@@ -27,6 +29,8 @@ function holdButton(label, c, done) {
 }
 
 export function createChamber(anim) {
+  // the server says when Claude Code's permission hook points at another Agent Canvas
+  const elsewhere = Boolean(document.querySelector('meta[name="approvals"][content="elsewhere"]'));
   const body = h('div', { class: 'body' });
   const meta = h('b');
   const el = panel('chamber', t('APPROVAL CHAMBER', 'APROBACIONES'), meta, body);
@@ -38,12 +42,13 @@ export function createChamber(anim) {
     index = n ? index % n : 0;
     const req = state.hitl[index];
     el.classList.toggle('hot', !!req);
-    meta.textContent = offline ? t('UNKNOWN', 'SIN DATOS') : n ? `${n} ${t('PENDING', n > 1 ? 'PENDIENTES' : 'PENDIENTE')}` : t('SEALED', 'CERRADA');
-    const key = `${req?.id}|${index}|${n}|${offline}`;
+    meta.textContent = offline ? t('UNKNOWN', 'SIN DATOS') : n ? `${n} ${t('PENDING', n > 1 ? 'PENDIENTES' : 'PENDIENTE')}` : t('NONE', 'NINGUNA');
+    const away = elsewhere && state.mode === 'live';
+    const key = `${away}|${req?.id}|${index}|${n}|${offline}`;
     if (key === shownKey) return; // never rebuild under a finger that is holding
     shownKey = key;
     if (!req) {
-      body.replaceChildren(h('div', { class: 'seal' }, seal, h('div', {}, offline ? t('NO CONTACT WITH AGENT CANVAS', 'SIN CONTACTO CON AGENT CANVAS') : t('CONTAINMENT NOMINAL', 'TODO EN ORDEN'), h('br'), offline ? t('start it to see requests', 'arráncalo para ver las peticiones') : t('no decision required', 'no hay nada que decidir'))));
+      body.replaceChildren(h('div', { class: 'seal' }, seal, h('div', {}, offline ? t('NO CONTACT WITH AGENT CANVAS', 'SIN CONTACTO CON AGENT CANVAS') : away ? t('APPROVALS DO NOT ARRIVE HERE', 'AQUÍ NO LLEGAN APROBACIONES') : t('NO REQUESTS', 'SIN PETICIONES'), h('br'), offline ? t('start it to see requests', 'arráncalo para ver las peticiones') : away ? t('Claude Code asks the Agent Canvas on 4747', 'Claude Code avisa al Agent Canvas del 4747') : t('nothing to decide', 'no hay nada que decidir'))));
       return;
     }
     const text = req.summary || t('(the harness sent no details)', '(el harness no envió detalles)');

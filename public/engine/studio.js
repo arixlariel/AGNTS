@@ -1,12 +1,12 @@
 // The room of the concept: two walls meeting in a corner, ceiling softboxes, and a slab with four pools sunk into it.
 // The same room is rendered once into the reflection map, so the metal mirrors what is really around it.
 import * as THREE from 'three/webgpu';
-import { float, mx_noise_float, positionWorld, smoothstep, uv, vec3 } from 'three/tsl';
+import { mx_noise_float, positionWorld, smoothstep, uv, vec3 } from 'three/tsl';
 
 export const POOL_R = 1.06;
 // front, left, right, back
 export const POOLS = [{ x: 0, z: 1.95 }, { x: -2.55, z: 0.1 }, { x: 2.55, z: 0.1 }, { x: 0, z: -1.65 }];
-export const SLAB = { w: 8.6, front: 3.75, back: -3.1, h: 1.5 };
+const SLAB = { w: 8.6, front: 3.75, back: -3.1, h: 1.5 };
 
 function paint(hex, { rough = 0.95, speckle = 0.05, scale = 26 } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: 0, envMapIntensity: 0.35 });

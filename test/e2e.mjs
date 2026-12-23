@@ -54,6 +54,15 @@ try {
   check('PERMITIR stays locked until the whole request has been seen', await allow.isDisabled() || (await page.locator('.req pre').evaluate((e) => e.scrollHeight <= e.clientHeight + 2)));
   await page.locator('.req pre').evaluate((e) => (e.scrollTop = e.scrollHeight));
   await page.waitForTimeout(200);
+  // a second request arrives under a touch that takes no focus (so no blur cancels it): nothing may be sent
+  await page.locator('.req .hold').first().dispatchEvent('pointerdown');
+  await page.waitForTimeout(250);
+  await store(`(s.state.hitl.push({ ...s.state.hitl[0], id: 'h2' }), s.emit('change', s.state))`);
+  await page.waitForTimeout(1500);
+  check('a request rebuilt mid-hold is not approved', !canvas.calls.some((c) => c.url === '/api/hitl/resolve'));
+  await store(`(s.state.hitl.pop(), s.emit('change', s.state))`);
+  await page.locator('.req pre').evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await page.waitForTimeout(200);
   await hold(page, 'PERMITIR');
   const post = canvas.calls.find((c) => c.url === '/api/hitl/resolve');
   check('holding ALLOW reaches Agent Canvas', post && JSON.parse(post.body).decision === 'allow' && post.header === '1');

@@ -1,7 +1,6 @@
 // Callouts in the concept's manner: a dot on the pool, an elbow leader and two underlined lines of mono type.
 // Spheres that wait for a person also get a red targeting reticle.
 import { state, on, select, findProject } from '../core/store.js';
-import { statusText } from '../core/status.js';
 import { h, s, color, reduced } from './dom.js';
 import { t as tr, kindName } from '../core/i18n.js';
 
@@ -24,7 +23,7 @@ export function createLabels(stage, host) {
   function sight(id) {
     const frame = s('g', { class: 'sight' }), lines = s('path'), brackets = s('path');
     frame.append(lines, brackets); svg.append(frame);
-    const title = h('strong', {}, tr('RETICLE LOCK', 'RETÍCULA FIJADA')), sub = h('span');
+    const title = h('strong', {}, tr('WAITING FOR YOU', 'TE ESPERA')), sub = h('span');
     const btn = h('button', { class: 'tag sight-tag', type: 'button', onclick: () => select({ type: 'session', id }) }, title, sub);
     const lead = s('path'); layer.append(btn); svg.append(lead);
     return { frame, lines, brackets, btn, sub, lead };

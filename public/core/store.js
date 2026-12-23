@@ -29,7 +29,7 @@ export function emit(type, payload) {
   }
 }
 
-// One basin per folder. Two folders that share a name are told apart by the folder above.
+// One project per folder. Two folders that share a name are told apart by the folder above.
 const segments = (cwd) => String(cwd || '').split(/[\\/]/).filter(Boolean);
 function buildProjects(sessions) {
   const map = new Map();
@@ -45,7 +45,7 @@ function buildProjects(sessions) {
   for (const p of map.values()) uses.set(p.name, (uses.get(p.name) || 0) + 1);
   for (const p of map.values()) {
     if (uses.get(p.name) > 1) p.name = `${segments(p.cwd).at(-2) || p.cwd}/${p.name}`;
-    // from here on a session's project is the basin it belongs to
+    // from here on a session's project is the pool it belongs to
     for (const s of p.sessions) s.project = p.name;
   }
   return [...map.values()].map((p) => {
@@ -55,7 +55,7 @@ function buildProjects(sessions) {
     const kind = counts.waiting ? 'waiting' : counts.fault ? 'fault' : working ? 'working' : counts.context ? 'context' : 'idle';
     const lastActive = Math.max(0, ...p.sessions.map((s) => s.lastActive || 0));
     return { ...p, counts, working, kind, lastActive };
-  }).sort((a, b) => a.name.localeCompare(b.name)); // stable order: a basin never jumps between frames
+  }).sort((a, b) => a.name.localeCompare(b.name)); // stable order: a card never jumps between frames
 }
 
 let prev = new Map();

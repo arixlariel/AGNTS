@@ -24,16 +24,19 @@ const CALLOUTS = [
 ];
 
 const DAY = 86_400_000;
-// A droplet is someone in the room: busy, waiting on you, broken, or seen in the last day. The rest are in the lists.
+// A sphere is someone in the room: busy, waiting on you, broken, or seen in the last day. The rest are in the lists.
 const inRoom = (s) => ['waiting', 'fault'].includes(store.sessionKind(s)) || s.state === 'working' || Date.now() - (s.lastActive || 0) < DAY;
 const PLACE = { working: 0, idle: 1, context: 1, fault: 2, waiting: 3 };
 const URGENCY = { waiting: 5, fault: 4, working: 3, context: 2, idle: 1 };
 
 export async function createStage(canvas) {
+  // with reduced motion nothing drifts, bobs or ripples on its own; only real events move
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('gl') });
   await renderer.init();
   // full retina resolution, and some supersampling on ordinary screens; lowered in the loop if the machine cannot keep up
-  let ratio = Math.min(2, Math.max(1.5, devicePixelRatio || 1));
+  const best = Math.min(2, Math.max(1.5, devicePixelRatio || 1));
+  let ratio = best;
   renderer.setPixelRatio(ratio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -96,7 +99,7 @@ export async function createStage(canvas) {
     const room = store.state.sessions.filter((x) => x.id === picked || (only ? x.project === only && inRoom(x) : inRoom(x)))
       .sort((a, b) => (b.id === picked) - (a.id === picked) || store.bySalience(a, b));
     const list = room.slice(0, MAX_BLOBS);
-    // one filling context always gets a sphere: it is the only one that turns iridescent
+    // one large context always gets a sphere: the largest one is the iridescent sphere
     const filling = room.find((x) => store.sessionKind(x) === 'context');
     if (filling && !list.includes(filling)) list[list.length - 1] = filling;
     const ids = new Set(list.map((x) => x.id));
@@ -168,9 +171,13 @@ export async function createStage(canvas) {
     goal.el = agent ? 0.3 : 0.55;
     goal.az = THREE.MathUtils.clamp(goal.target.x * 0.12, -0.45, 0.45);
   }
-  const selected = () => store.state.selection;
+  // an agent that has left is not a subject to frame
+  const selected = () => {
+    const s = store.state.selection;
+    return s && (s.type === 'session' ? store.findSession(s.id) : store.findProject(s.id)) ? s : null;
+  };
   store.on('select', () => { assign(); focus(selected()); });
-  const resetCamera = () => { store.select(null); focus(null); };
+  const resetCamera = () => store.select(null);
 
   // ---- pointer: orbit, magnet, picking --------------------------------------------------------------
   const ray = new THREE.Raycaster();
@@ -261,15 +268,21 @@ export async function createStage(canvas) {
     w = Math.max(1, Math.floor(r.width)); h = Math.max(1, Math.floor(r.height));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // keep the whole ring in frame on narrow screens
+    // keep the whole slab in frame on narrow screens
     camera.fov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan((30 * Math.PI) / 360) * Math.max(1, 1.45 / camera.aspect)) * (180 / Math.PI), 30, 72);
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(canvas.parentElement);
   resize();
 
+  function sharpen(step) {
+    slow = 0; quick = 0;
+    ratio = Math.min(best, Math.max(1, ratio + step));
+    renderer.setPixelRatio(ratio); resize();
+  }
   const frameFns = new Set();
-  let last = performance.now(), t = 0, frames = 0, acc = 0, slow = 0;
+  const stats = (window.__stats = { fps: 0, webgpu: !!renderer.backend.isWebGPUBackend });
+  let last = performance.now(), t = 0, frames = 0, acc = 0, slow = 0, quick = 0, before = 0, settled = false;
   const v = new THREE.Vector3();
   const toScreen = (x, y, z) => {
     v.set(x, y, z).project(camera);
@@ -304,13 +317,15 @@ export async function createStage(canvas) {
     const sel = selected();
     molecule.blobs.forEach((b) => b.set(0, -50, 0, 0));
     const at = [];
+    // only one is iridescent, like the concept: among real agents a large context is common
+    const fullest = [...agents.values()].filter((a) => a.kind === 'context' && !a.leaving).sort((a, b) => (b.session.ctx?.used || 0) - (a.session.ctx?.used || 0))[0];
     for (const [id, a] of agents) {
       const i = a.seat;
       tmp.copy(SEATS[i]);
-      const busy = a.kind === 'working' ? 0.09 : a.kind === 'waiting' ? 0 : 0.035;
+      const busy = calm ? 0 : a.kind === 'working' ? 0.09 : a.kind === 'waiting' ? 0 : 0.035;
       tmp.x += Math.sin(t * 0.7 + a.seed) * busy;
       tmp.y += Math.sin(t * 1.1 + a.seed * 2) * busy;
-      if (a.kind === 'fault') { tmp.x += Math.sin(t * 17 + a.seed) * 0.03; tmp.y += Math.cos(t * 21 + a.seed) * 0.03; }
+      if (a.kind === 'fault' && !calm) { tmp.x += Math.sin(t * 17 + a.seed) * 0.03; tmp.y += Math.cos(t * 21 + a.seed) * 0.03; }
       if (a.leaving) tmp.y -= 1.2;
       // damped spring so the spheres wobble into place
       a.vel.addScaledVector(tmp.sub(a.pos), 9 * dt).multiplyScalar(Math.exp(-3.4 * dt));
@@ -329,7 +344,7 @@ export async function createStage(canvas) {
       const bristle = a.kind === 'fault' ? 0.3 : 0;
       a.bristle = (a.bristle || 0) + (bristle - (a.bristle || 0)) * (1 - Math.exp(-4 * dt));
       molecule.spikes[i] = a.bristle * a.radius;
-      molecule.film[i] = a.kind === 'context' ? 1 : 0;
+      molecule.film[i] = a === fullest ? 1 : 0;
       molecule.tints[i].set(a.kind === 'fault' ? '#8d1222' : a.kind === 'waiting' ? '#e2b4b4' : a.kind === 'working' ? '#dcecf7' : '#c9cbd0');
       at[i] = a;
       a.drip -= dt;
@@ -353,8 +368,13 @@ export async function createStage(canvas) {
     last = now; t += dt; acc += dt; frames++; idleFor += dt;
     if (acc > 0.5) {
       api.fps = Math.round(frames / acc); acc = 0; frames = 0;
-      slow = api.fps < 50 && !document.hidden && t > 6 ? slow + 1 : 0;
-      if (slow >= 8 && ratio > 1) { slow = 0; ratio = Math.max(1, ratio - 0.25); renderer.setPixelRatio(ratio); resize(); }
+      const counts = !document.hidden && t > 6 && !settled;
+      slow = counts && api.fps < 50 ? slow + 1 : 0;
+      quick = counts && api.fps >= 58 ? quick + 1 : 0;
+      // a lower resolution that buys nothing (a capped frame rate) is undone for good
+      if (slow >= 8 && before && api.fps < before * 1.1) { settled = true; sharpen(0.25); }
+      else if (slow >= 8 && ratio > 1) { before = api.fps; sharpen(-0.25); }
+      else if (quick >= 40 && ratio < best) { before = 0; sharpen(0.25); }
     }
 
     const sel = selected();
@@ -364,7 +384,7 @@ export async function createStage(canvas) {
     cam.el += (goal.el - cam.el) * k;
     cam.dist += (goal.dist - cam.dist) * k;
     cam.target.lerp(goal.target, k);
-    const drift = Math.min(1, Math.max(0, idleFor - 3) / 4);
+    const drift = calm ? 0 : Math.min(1, Math.max(0, idleFor - 3) / 4);
     const az = cam.az + Math.sin(t * 0.09) * 0.07 * drift;
     const el = Math.min(1.35, cam.el + Math.sin(t * 0.063) * 0.03 * drift + Math.max(0, 1 - camera.aspect) * 0.9);
     camera.position.set(
@@ -383,13 +403,14 @@ export async function createStage(canvas) {
       const f = s.vessel.ferro;
       f.gain = store.state.knobs.flux;
       f.tension = store.state.knobs.tension;
-      s.vessel.update(dt, t);
-      if (Math.random() < dt * 0.25) f.splash(Math.random() * 1.2 - 0.6, Math.random() * 1.2 - 0.6, 0.4);
+      s.vessel.update(dt, calm ? 0 : t);
+      if (!calm && Math.random() < dt * 0.25) f.splash(Math.random() * 1.2 - 0.6, Math.random() * 1.2 - 0.6, 0.4);
     }
+    molecule.clock.value = calm ? 0 : t;
     updateMolecule(dt);
     fx.update(dt);
     for (const fn of frameFns) fn(dt, t);
-    window.__stats = { fps: api.fps, webgpu: !!renderer.backend.isWebGPUBackend };
+    stats.fps = api.fps;
     post.render();
   });
 

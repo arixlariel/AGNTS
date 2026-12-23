@@ -3,7 +3,7 @@ import { t as tr } from '../core/i18n.js';
 import { state, on, emit, select, pulse, toast, bySalience } from '../core/store.js';
 import { statusText } from '../core/status.js';
 import { setMode } from '../core/source.js';
-import { h, panel, color, kindOf, fit, fmtTokens, reduced } from './dom.js';
+import { h, color, kindOf, fit, fmtTokens, reduced } from './dom.js';
 import { createBasins } from './basins.js';
 import { createQueue } from './queue.js';
 import { createDials } from './dials.js';
@@ -137,15 +137,6 @@ export function createUI(stage) {
     else if (e.key === 'r') resetView();
     else if (e.key === 'n') nextAlert();
   });
-  // specular light that follows the pointer across the glass panels
-  addEventListener('pointermove', (e) => {
-    const p = e.target.closest?.('.panel');
-    if (!p) return;
-    const r = p.getBoundingClientRect();
-    p.style.setProperty('--mx', `${e.clientX - r.left}px`);
-    p.style.setProperty('--my', `${e.clientY - r.top}px`);
-  }, { passive: true });
-
   // --- frame loop: DOM canvases on their own rAF, labels in step with the 3D frame
   let last = performance.now(), t = 0;
   function loop(now) {

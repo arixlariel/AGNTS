@@ -10,8 +10,8 @@ const TITLES = t(['Stream tokens to client', 'Refactor auth middleware', 'Fix fl
   ['Enviar tokens al cliente', 'Rehacer el middleware de sesión', 'Arreglar un test inestable', 'Migrar el esquema de cobros', 'Medir el bucle de dibujo', 'Escribir la referencia del SDK', 'Endurecer la integración continua', 'Buscar una fuga de memoria', 'Diseñar la bienvenida', 'Portar a Swift 6']);
 const LINES = ['Read src/router.ts', 'Edit lib/store.mjs', 'Bash npm test', 'Grep "TODO" lib/', 'Write docs/api.md', t('Tests passing: 214/214', 'Tests en verde: 214/214'), t('Planning next step', 'Planeando el siguiente paso'), 'Bash git diff --stat'];
 
-export function createDemo(ingest, { seed = 7 } = {}) {
-  let n = seed;
+export function createDemo(ingest) {
+  let n = 7;
   const rnd = () => ((n = (n * 16807) % 2147483647) / 2147483647);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const now = () => Date.now();
@@ -54,7 +54,19 @@ export function createDemo(ingest, { seed = 7 } = {}) {
       else sessions.push(make(Math.floor(rnd() * PROJECTS.length), null, 'working'));
     }
     if (tick % 37 === 0 && !hitl.length) wait(sessions[7]);
+    if (tick % 29 === 0) trouble(sessions[9]);
     publish();
+  }
+  // the rarer states take turns on one agent, so the demo shows every one of them
+  const TROUBLES = [
+    { status: 'loop', loop: { reason: 'errors', count: 4 } },
+    { status: 'collision', collision: { count: 2 } },
+    { status: 'quota', events: [{ t: now(), kind: 'quota', until: now() + 3_600_000 }] },
+    { status: null },
+  ];
+  let turn = 0;
+  function trouble(s) {
+    Object.assign(s, TROUBLES[turn++ % TROUBLES.length], { state: 'idle', lastActive: now() });
   }
   function wait(s) {
     const h = { id: `demo-h${tick}`, sessionId: s.id, cwd: s.cwd, toolName: 'Bash', summary: 'git push --force-with-lease' };

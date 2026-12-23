@@ -11,6 +11,14 @@ test('the kind follows the backend status, with no thresholds of its own', () =>
   assert.equal(sessionKind({ status: 'error', hitlPending: { toolName: 'Bash' } }), 'waiting');
 });
 
+test('an old large context or guessed question is no longer an alert', () => {
+  const lastActive = Date.now() - 2 * 86_400_000;
+  assert.equal(sessionKind({ status: 'context', lastActive }), 'idle');
+  assert.equal(sessionKind({ status: 'waiting', waitingFor: 'answer', lastActive }), 'idle');
+  assert.equal(sessionKind({ status: 'waiting', waitingFor: 'approval', lastActive }), 'waiting');
+  assert.equal(sessionKind({ status: 'context', lastActive: Date.now() }), 'context');
+});
+
 test('context fill is only given when the harness says where it ends', () => {
   assert.equal(contextFill({ ctx: { used: 10 } }), null);
   assert.equal(contextFill({}), null);

@@ -25,8 +25,10 @@ export function createParticles(scene, envTex) {
     b.life = 3; b.delay = delay; b.slot = slot; b.scale = 0.7 + Math.random() * 0.8; b.crown = false;
   }
   function stepPool(P, dt, gravity, onMove) {
+    let moved = false;
     for (const it of P.items) {
       if (it.life <= 0) continue;
+      moved = true;
       if (it.delay > 0) { it.delay -= dt; continue; }
       it.life -= dt;
       it.v.y -= gravity * dt;
@@ -40,7 +42,7 @@ export function createParticles(scene, envTex) {
       o.updateMatrix();
       P.mesh.setMatrixAt(it.i, o.matrix);
     }
-    P.mesh.instanceMatrix.needsUpdate = true;
+    if (moved) P.mesh.instanceMatrix.needsUpdate = true;
   }
 
   const land = (b) => {

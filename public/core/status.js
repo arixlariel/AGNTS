@@ -3,10 +3,13 @@
 import { t } from './i18n.js';
 const FAULTS = new Set(['error', 'loop', 'collision', 'quota']);
 
+// A large context, or a question guessed from the last message, stops being news after a day.
+const old = (s) => s.state !== 'working' && s.lastActive > 0 && Date.now() - s.lastActive > 86_400_000;
+
 export function sessionKind(s) {
-  if (s.hitlPending || s.status === 'waiting') return 'waiting';
+  if (s.hitlPending || (s.status === 'waiting' && !(s.waitingFor === 'answer' && old(s)))) return 'waiting';
   if (FAULTS.has(s.status)) return 'fault';
-  if (s.status === 'context') return 'context';
+  if (s.status === 'context' && !old(s)) return 'context';
   if (s.state === 'working') return 'working';
   return 'idle';
 }
@@ -22,7 +25,10 @@ export function statusText(s, now = Date.now()) {
     const when = new Date(until).toLocaleString(t('en-GB', 'es-ES'), { weekday: 'short', hour: '2-digit', minute: '2-digit' });
     return t(`Usage limit until ${when}`, `Límite de uso hasta ${when}`);
   }
-  if (s.status === 'loop') return s.loop?.reason === 'errors' ? t(`Looping: ${s.loop.count} errors`, `En bucle: ${s.loop.count} errores`) : t('Looping: repeats the same call', 'En bucle: repite la misma llamada');
+  if (s.status === 'loop') {
+    const what = s.loop?.target ? ` · ${String(s.loop.target).slice(0, 60)}` : '';
+    return (s.loop?.reason === 'errors' ? t(`Looping: ${s.loop.count} errors`, `En bucle: ${s.loop.count} errores`) : t('Looping: repeats the same call', 'En bucle: repite la misma llamada')) + what;
+  }
   if (s.status === 'collision') {
     const others = s.collision?.count > 2 ? s.collision.count - 1 : 1;
     return t(`Shares its folder with ${others > 1 ? `${others} agents` : 'another agent'}`, `Comparte carpeta con ${others > 1 ? `${others} agentes` : 'otro agente'}`);

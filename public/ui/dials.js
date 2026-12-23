@@ -3,7 +3,7 @@ import { t } from '../core/i18n.js';
 import { state, on, setKnob } from '../core/store.js';
 import { h, s, panel } from './dom.js';
 
-const DEFS = [['flux', t('FLUX', 'FLUJO'), 0, 1.6], ['tension', t('TENSION', 'TENSIÓN'), 0.4, 1.6], ['dispersion', t('PRISM', 'PRISMA'), 0, 1.8]];
+const DEFS = [['flux', t('FLUX', 'FLUJO'), 0, 1.6, t('How tall the ferrofluid peaks grow', 'Altura de las púas del ferrofluido')], ['tension', t('TENSION', 'TENSIÓN'), 0.4, 1.6, t('How stiff the ferrofluid surface is', 'Rigidez de la superficie del ferrofluido')], ['dispersion', t('PRISM', 'PRISMA'), 0, 1.8, t('Iridescence and colour fringe', 'Irisación y franja de color')]];
 const arc = (from, to, r = 27) => {
   const p = (a) => `${33 + r * Math.sin(a)} ${33 - r * Math.cos(a)}`;
   return `M ${p(from)} A ${r} ${r} 0 ${to - from > Math.PI ? 1 : 0} 1 ${p(to)}`;
@@ -12,7 +12,7 @@ const A0 = -2.4, A1 = 2.4;
 
 export function createDials() {
   const grid = h('div', { class: 'dials' });
-  for (const [key, label, min, max] of DEFS) {
+  for (const [key, label, min, max, hint] of DEFS) {
     const svg = s('svg', { viewBox: '0 0 66 66' });
     for (let i = 0; i <= 24; i++) {
       const a = A0 + (A1 - A0) * (i / 24);
@@ -27,7 +27,7 @@ export function createDials() {
     const needle = s('line', { x1: 33, y1: 20, x2: 33, y2: 13, stroke: '#fff', 'stroke-width': 2, 'stroke-linecap': 'round' });
     svg.append(defs, track, fill, cap, needle);
     const val = h('strong');
-    const el = h('div', { class: 'dial', tabindex: 0, role: 'slider', 'aria-label': label, 'aria-valuemin': min, 'aria-valuemax': max }, svg, val, h('span', {}, label));
+    const el = h('div', { class: 'dial', title: hint, tabindex: 0, role: 'slider', 'aria-label': label, 'aria-valuemin': min, 'aria-valuemax': max }, svg, val, h('span', {}, label));
     const set = (v) => setKnob(key, Math.round(Math.min(max, Math.max(min, v)) * 100) / 100);
     const paint = () => {
       const v = state.knobs[key], a = A0 + (A1 - A0) * ((v - min) / (max - min));

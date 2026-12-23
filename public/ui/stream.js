@@ -23,7 +23,7 @@ export function createStream() {
     push(e.kind, e.type === 'spawn' ? t('SPAWN', 'NUEVO') : e.type === 'compact' ? t('CONTEXT SHRANK', 'CONTEXTO REDUCIDO') : kindName(e.kind).toUpperCase(), `${x.project} · ${x.title || x.id}`);
   });
   on('change', () => {
-    meta.textContent = state.mode === 'demo' ? 'SIM' : state.online ? 'SSE' : t('OFFLINE', 'SIN CONEXIÓN');
+    meta.textContent = state.mode === 'demo' ? 'SIM' : state.online ? t('LIVE', 'EN VIVO') : t('OFFLINE', 'SIN CONEXIÓN');
     if (!ol.children.length) state.sessions.slice(0, 24).reverse().forEach((x) => push(kindOf(x), x.project || '', x.events?.at(-1)?.text || x.title || '', x.events?.at(-1)?.t || x.lastActive));
   });
   on('mode', () => { ol.replaceChildren(); last.clear(); });

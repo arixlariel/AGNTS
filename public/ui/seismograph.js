@@ -1,6 +1,6 @@
 // Seismograph + timeline: one lane per project, each event excites a damped oscillator on its trace.
 import { t } from '../core/i18n.js';
-import { state, on, select } from '../core/store.js';
+import { state, on, select, findSession } from '../core/store.js';
 import { h, panel, fit, color, hash } from './dom.js';
 
 const SPAN = 90, RATE = 30; // seconds shown, samples per second
@@ -40,7 +40,7 @@ export function createSeismograph(anim) {
   canvas.addEventListener('click', (e) => {
     const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const m = hits.find((k) => Math.hypot(k.x - x, k.y - y) < 9);
-    if (m) return select({ type: 'session', id: m.id });
+    if (m && findSession(m.id)) return select({ type: 'session', id: m.id });
     const name = shown[Math.floor((y / r.height) * shown.length)];
     if (name) select({ type: 'project', id: name });
   });

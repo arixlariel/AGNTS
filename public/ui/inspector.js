@@ -1,4 +1,4 @@
-import { t, kindName } from '../core/i18n.js';
+import { LANG, t, kindName } from '../core/i18n.js';
 import { state, on, select, findSession, findProject } from '../core/store.js';
 import { openEditor, sessionDetail } from '../core/source.js';
 import { statusText, contextFill } from '../core/status.js';
@@ -40,7 +40,7 @@ export function createInspector(anim, host) {
           ['GIT', g ? t(`${g.dirty} changed · ${g.ahead} ahead · ${g.behind} behind`, `${g.dirty} con cambios · ${g.ahead} por subir · ${g.behind} por bajar`) : null], [t('STEPS', 'PASOS'), x.steps],
           [t('CONTEXT', 'CONTEXTO'), x.ctx ? `${fmtTokens(x.ctx.used)}${fill ? ` ${t('of', 'de')} ${fmtTokens(fill.at)} ${fill.compacts ? t('before compacting', 'antes de compactar') : t('window', 'de ventana')}` : ''}` : null],
           [t('CACHE HIT', 'CACHÉ'), x.cache ? t(`${Math.round(x.cache.ratio * 100)}% of last input`, `${Math.round(x.cache.ratio * 100)}% de la última entrada`) : null],
-          [t('COMPACTS AT', 'LÍMITE'), fill?.compacts ? t('from your settings or the harness default', 'según tus ajustes o el valor por defecto') : null],
+          [t('COMPACTS AT', 'LÍMITE'), fill?.compacts ? `≈ ${fmtTokens(fill.at)} · ${(LANG === 'es' && x.compact.label) || t('from your settings or the harness default', 'según tus ajustes o el valor por defecto')}` : null],
           [t('STARTED', 'INICIO'), x.firstActive ? t(`${fmtAgo(x.firstActive)} ago`, `hace ${fmtAgo(x.firstActive)}`) : null], [t('ACTIVE', 'ACTIVIDAD'), t(`${fmtAgo(x.lastActive)} ago`, `hace ${fmtAgo(x.lastActive)}`)]]),
         h('div', { class: 'act' }, x.kind === 'local' || x.kind === 'api' ? null : editorBtn(x.cwd), h('button', { class: 'chip', type: 'button', onclick: () => select({ type: 'project', id: x.project }) }, t('PROJECT ↗', 'PROYECTO ↗'))),
         mine?.files?.length ? h('div', { class: 'sect' }, t('FILES NAMED IN ITS ACTIVITY', 'ARCHIVOS NOMBRADOS EN SU ACTIVIDAD')) : null,

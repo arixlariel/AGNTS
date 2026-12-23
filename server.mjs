@@ -6,12 +6,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { findAgentCanvas } from './agent-canvas.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUB = path.join(ROOT, 'public');
 const THREE = path.join(ROOT, 'node_modules', 'three');
 const PORT = Number(process.env.PORT || 4794);
-const UPSTREAM = new URL(process.env.AGENT_CANVAS_URL || 'http://127.0.0.1:4747');
+const canvas = await findAgentCanvas();
+const UPSTREAM = new URL(canvas.url);
+if (canvas.note) console.log(`Agent Canvas: ${canvas.note}`);
 const MAX_BODY = 16_000;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
@@ -87,7 +90,7 @@ function sendFile(res, pathname) {
   const type = TYPES[path.extname(file)];
   if (!type || !file.startsWith(root + path.sep) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return sendText(res, 404, 'not found');
   let body = fs.readFileSync(file);
-  if (type === TYPES['.html']) body = body.toString().replace('<head>', `<head>\n  <script type="importmap">${IMPORT_MAP}</script>`);
+  if (type === TYPES['.html']) body = body.toString().replace('<head>', `<head>\n  <script type="importmap">${IMPORT_MAP}</script>${canvas.approvals === false ? '\n  <meta name="approvals" content="elsewhere">' : ''}`);
   send(res, 200, type, body, vendor ? 'max-age=3600' : 'no-cache');
 }
 

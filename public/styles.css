@@ -2,7 +2,6 @@
   --bg:#141517; --panel:#1d1e21; --line:#37393d; --line2:#5a5d63;
   --ink:#e8e9eb; --ink2:#a9acb2; --ink3:#74777e; --working:#a8c8e0; --waiting:#ff4a42;
   --mono:"SF Mono",ui-monospace,Menlo,Consolas,monospace;
-  --din:var(--mono);
   --top:46px; --left:238px; --right:264px; --gap:6px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -54,7 +53,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 .clock{font:600 12px/1.2 var(--mono);letter-spacing:.06em;margin-right:6px;font-variant-numeric:tabular-nums;text-align:right}
 .clock small{display:block;font:9px/1.2 var(--mono);color:var(--ink3);letter-spacing:.1em}
 .chip{border:1px solid var(--line2);border-radius:2px;padding:6px 9px;letter-spacing:.12em;font-size:10px;color:var(--ink2);white-space:nowrap;transition:.2s}
-.chip:hover{border-color:var(--line2);color:var(--ink);background:rgba(255,255,255,.05)}
+.chip:hover{color:var(--ink);background:rgba(255,255,255,.05)}
 .chip[aria-pressed="true"]{color:#05060a;background:var(--ink);border-color:var(--ink)}
 .pip{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--c,var(--ink3));margin-right:6px;vertical-align:1px}
 
@@ -94,7 +93,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 .dial{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:ns-resize;touch-action:none;user-select:none}
 .dial svg{width:54px;height:54px}
 .dial span{font-size:8.5px;letter-spacing:.16em;color:var(--ink3)}
-.dial strong{font:700 15px/1 var(--din);letter-spacing:.08em}
+.dial strong{font:700 15px/1 var(--mono);letter-spacing:.08em}
 
 /* approval chamber */
 .chamber{flex:none;transition:border-color .3s,box-shadow .3s}
@@ -105,7 +104,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 .req .who{color:var(--ink2);letter-spacing:.08em}
 .req pre{margin:7px 0;padding:8px 9px;background:#030406;border:1px solid color-mix(in srgb,var(--waiting) 40%,transparent);border-radius:4px;white-space:pre-wrap;word-break:break-all;max-height:132px;overflow:auto;color:#ffd9ce}
 .decide{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.hold{position:relative;overflow:hidden;border:1px solid var(--c);border-radius:4px;padding:8px 0;letter-spacing:.2em;font:14px var(--din);color:var(--c);user-select:none;touch-action:none}
+.hold{position:relative;overflow:hidden;border:1px solid var(--c);border-radius:4px;padding:8px 0;letter-spacing:.2em;font:14px var(--mono);color:var(--c);user-select:none;touch-action:none}
 .hold u{position:absolute;inset:0;background:var(--c);transform-origin:left;transform:scaleX(var(--p,0));opacity:.34}
 .hold span{position:relative}
 .hint{margin-top:6px;color:var(--ink3);font-size:9px;letter-spacing:.14em;text-align:center}

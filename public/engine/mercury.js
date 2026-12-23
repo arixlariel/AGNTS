@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Break, Discard, Fn, If, Loop, cameraFar, cameraNear, cameraPosition, cameraViewMatrix, dot, float, int, length,
-  max, min, mix, normalize, pmremTexture, positionWorld, reflect, sin, smoothstep, time, uniform, uniformArray, vec2, vec3, vec4,
+  max, min, mix, normalize, pmremTexture, positionWorld, reflect, sin, smoothstep, uniform, uniformArray, vec2, vec3, vec4,
   viewZToPerspectiveDepth,
 } from 'three/tsl';
 
@@ -23,6 +23,7 @@ export function createCluster(envTex, centre, halfExtent, uPrism) {
   const uLinks = uniform(0, 'int');
   const uCenter = uniform(centre.clone());
   const uHalf = uniform(halfExtent.clone());
+  const uTime = uniform(0);
 
   const smin = (a, b, k) => {
     const h = max(float(k).sub(a.sub(b).abs()), 0).div(k);
@@ -40,11 +41,11 @@ export function createCluster(envTex, centre, halfExtent, uPrism) {
       // far from a sphere its distance is enough: the swell and the bristles are only worked out up close
       If(near.greaterThan(0.45), () => { d.assign(min(d, near.mul(0.8))); }).Else(() => {
         // a slow swell, long enough to keep the surface a clean curve
-        const wob = sin(rel.y.mul(9).add(time.mul(2)).add(float(i))).mul(sin(rel.x.mul(8).sub(time.mul(1.6)))).mul(0.0025);
+        const wob = sin(rel.y.mul(9).add(uTime.mul(2)).add(float(i))).mul(sin(rel.x.mul(8).sub(uTime.mul(1.6)))).mul(0.0025);
         const peak = float(0).toVar();
         If(uSpikes.element(i).greaterThan(0.001), () => {
           // Rosensweig bristles: peaks on the twelve icosahedron axes, slowly tumbling
-          const turn = time.mul(0.7).add(float(i));
+          const turn = uTime.mul(0.7).add(float(i));
           const c = turn.cos(), s = turn.sin();
           const n = vec3(rel.x.mul(c).sub(rel.z.mul(s)), rel.y, rel.x.mul(s).add(rel.z.mul(c))).div(max(dist, 0.0001)).abs();
           const axis = max(max(dot(n, vec3(0, 0.526, 0.851)), dot(n, vec3(0.526, 0.851, 0))), dot(n, vec3(0.851, 0, 0.526)));
@@ -60,7 +61,7 @@ export function createCluster(envTex, centre, halfExtent, uPrism) {
       const h = dot(rel, ba).div(max(dot(ba, ba), 0.0001)).clamp(0, 1);
       const neck = float(1).sub(h.mul(float(1).sub(h)).mul(2.4));
       // one smooth drop travelling along each filament
-      const bead = smoothstep(0.09, 0.0, h.sub(time.mul(0.22).add(float(i).mul(0.37)).fract()).abs()).mul(0.018);
+      const bead = smoothstep(0.09, 0.0, h.sub(uTime.mul(0.22).add(float(i).mul(0.37)).fract()).abs()).mul(0.018);
       const r = neck.mul(0.036).add(bead);
       d.assign(smin(d, length(rel.sub(ba.mul(h))).sub(r).mul(0.9), 0.13));
     });
@@ -147,5 +148,5 @@ export function createCluster(envTex, centre, halfExtent, uPrism) {
     mesh.position.copy(uCenter.value);
     mesh.scale.copy(uHalf.value).divide(halfExtent);
   }
-  return { mesh, blobs, tints, spikes, film, ends, links: uLinks, fit };
+  return { mesh, blobs, tints, spikes, film, ends, links: uLinks, clock: uTime, fit };
 }
