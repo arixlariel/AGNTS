@@ -19,14 +19,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts
       - name: Sintaxis, secretos, datos personales y tests
-        run: node scripts/prepush-check.mjs
-      - name: Arranque en modo demo
+        run: node tools/prepush-check.mjs
+      - name: Arranque de las tres vistas en modo demo
         shell: bash
         run: |
-          PORT=4790 node server.mjs --demo &
-          state=$(curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:4790/api/state)
+          node backend/server.mjs --demo &
+          state=$(curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:4747/api/state)
           [[ $state == *'"demo":true'* ]]
-          page=$(curl -fsS http://127.0.0.1:4790/)
-          [[ $page == *'<html'* ]]
+          for port in 4747 4795 4796; do
+            page=$(curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:$port/)
+            [[ $page == *'<html'* ]]
+          done
           kill %1

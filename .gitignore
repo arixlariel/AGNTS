@@ -1,16 +1,15 @@
 node_modules/
+captures/
 .DS_Store
 Thumbs.db
 *.log
-# Datos personales/locales: nunca se suben
+*.tmp
+# Datos personales y locales: nunca se suben
+data/
 canvas.config.json
 canvas.layout.json
 canvas.claims.json
 .canvas-folders.json
 aliases.json
-*.tmp
-previews/
-arrecife.png
-jardin.png
-sistema-solar.png
-tinta-en-agua.png
+# Concepto de referencia de Ferrofluid: nunca se ha versionado
+docs/concepts/

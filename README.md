@@ -1,29 +1,26 @@
-# Agent Canvas
+# AGNTS
 
-Un lienzo vivo con tus agentes de Claude Code, Codex y Antigravity. Cada proyecto es una mancha de acuarela, cada conversación vive dentro de ella y su color dice cómo va. Todo ocurre en tu máquina: lee los registros que esas herramientas ya guardan, no los cambia y no manda nada fuera.
+Tus agentes de Claude Code, Codex y Antigravity, en tres vistas sobre los mismos datos. Todo ocurre en tu máquina: se leen los registros que esas herramientas ya guardan, no se cambian y no se manda nada fuera.
+
+| Vista | Qué es | Dirección |
+|---|---|---|
+| [Agent Canvas](front/canvas) | Lienzo de acuarela: cada proyecto una mancha, cada conversación algo que vive dentro | http://127.0.0.1:4747 |
+| [Agent Ferrofluid](front/ferrofluid) | Un estudio 3D: estanques de ferrofluido y una esfera por agente | http://127.0.0.1:4795 |
+| [Agent Embryo](front/embryo) | Un atlas abisal: islas flotantes y cápsulas vivas | http://127.0.0.1:4796 |
 
 ```bash
 git clone https://github.com/arixlariel/agent-canvas.git
 cd agent-canvas
-npm start                # y abre http://127.0.0.1:4747
-npm run demo             # o con datos de ejemplo
+npm install              # solo lo necesita Ferrofluid (three)
+npm start                # las tres; o npm run canvas | ferrofluid | embryo
+npm run demo             # con datos de ejemplo
 ```
 
-Necesita [Node](https://nodejs.org) 22.13 o superior y nada más: no hay dependencias que instalar. Encuentra solo las conversaciones de cada herramienta y, si no hay ninguna, enseña datos de ejemplo. Para actualizarlo, `git pull` y vuelve a arrancarlo. `PORT=4800 node server.mjs` usa otro puerto y `--open` abre el navegador. [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md) explica la instalación paso a paso, con un prompt para que la haga tu agente.
+Necesita [Node](https://nodejs.org) 22.13 o superior. Encuentra solo las conversaciones de cada herramienta y, si no hay ninguna, enseña datos de ejemplo. `PORT=4800 node backend/server.mjs canvas` usa otro puerto y `--open` abre el navegador. [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md) explica la instalación paso a paso, con un prompt para que la haga tu agente.
 
-## Qué se ve
+## El color
 
-- **Proyectos.** Uno por carpeta, aunque trabajen en ella varias herramientas. Las conversaciones sin carpeta, o abiertas en la carpeta personal, no cuentan.
-- **Carpetas que cambian.** Si un proyecto, o la carpeta que lo contiene, cambia de nombre o de sitio, sigue siendo el mismo: conserva su lugar, su estilo, su rama, sus agentes y sus reservas.
-- **Estilos.** Cada proyecto nuevo toma uno por orden (Tinta, Arrecife, Jardín y vuelta a empezar) y se lo queda para siempre.
-- **Reposo.** Un proyecto con todas sus conversaciones archivadas, o en el que nadie trabaja desde hace más de siete días, pasa a ser un sistema solar. En cuanto alguien vuelve a trabajar en él recupera su estilo.
-- **Agentes.** Las conversaciones de los últimos 60 días y sus subagentes, unidos a quien los lanzó. También los modelos cargados en Ollama y LM Studio, y las API de modelos: las que tienen clave en el entorno y las que un agente acaba de llamar desde la terminal.
-- **Avisos en el borde.** Al acercarte, un dibujo del estilo de cada proyecto (gota, medusa, flor o planeta) señala hacia el que te necesita y no se ve. Púlsala para ir.
-- **Mientras no estabas.** Al volver después de 15 minutos o más, un resumen de lo que ha terminado o se ha parado.
-- **Mapa.** El fondo es un mapa topográfico: cada proyecto es un alto rodeado de curvas de nivel, y el agua queda en lo más bajo. Es solo dibujo, no indica nada.
-- **Sitio fijo.** La disposición se guarda y es la misma en cualquier navegador.
-
-El color solo depende del estado, nunca de la herramienta, y dura hasta que se resuelve lo que lo causó. Si coinciden varios, gana el de más arriba:
+El color es el mismo en las tres vistas: solo depende del estado, nunca de la herramienta, y dura hasta que se resuelve lo que lo causó. Si coinciden varios, gana el de más arriba:
 
 | Color | Qué pasa |
 |---|---|
@@ -36,7 +33,19 @@ El color solo depende del estado, nunca de la herramienta, y dura hasta que se r
 | Celeste | Trabaja |
 | Verde | Ha terminado |
 
-Los tres primeros te necesitan y son los únicos que avisan: en la pestaña, en el botón del menú y en el borde.
+Los tres primeros te necesitan y son los únicos que avisan.
+
+## Agent Canvas
+
+- **Proyectos.** Uno por carpeta, aunque trabajen en ella varias herramientas. Las conversaciones sin carpeta, o abiertas en la carpeta personal, no cuentan.
+- **Carpetas que cambian.** Si un proyecto, o la carpeta que lo contiene, cambia de nombre o de sitio, sigue siendo el mismo: conserva su lugar, su estilo, su rama, sus agentes y sus reservas.
+- **Estilos.** Cada proyecto nuevo toma uno por orden (Tinta, Arrecife, Jardín y vuelta a empezar) y se lo queda para siempre.
+- **Reposo.** Un proyecto con todas sus conversaciones archivadas, o en el que nadie trabaja desde hace más de siete días, pasa a ser un sistema solar. En cuanto alguien vuelve a trabajar en él recupera su estilo.
+- **Agentes.** Las conversaciones de los últimos 60 días y sus subagentes, unidos a quien los lanzó. También los modelos cargados en Ollama y LM Studio, y las API de modelos: las que tienen clave en el entorno y las que un agente acaba de llamar desde la terminal.
+- **Avisos en el borde.** Al acercarte, un dibujo del estilo de cada proyecto (gota, medusa, flor o planeta) señala hacia el que te necesita y no se ve. Púlsala para ir.
+- **Mientras no estabas.** Al volver después de 15 minutos o más, un resumen de lo que ha terminado o se ha parado.
+- **Mapa.** El fondo es un mapa topográfico: cada proyecto es un alto rodeado de curvas de nivel, y el agua queda en lo más bajo. Es solo dibujo, no indica nada.
+- **Sitio fijo.** La disposición se guarda y es la misma en cualquier navegador.
 
 | Tecla o gesto | Qué hace |
 |---|---|
@@ -51,21 +60,33 @@ Los tres primeros te necesitan y son los únicos que avisan: en la pestaña, en 
 | `F` | Verlo todo |
 | `Esc` | Cerrar el panel, luego el menú, luego el resumen y, sin nada abierto, verlo todo |
 
+## Agent Ferrofluid
+
+Cada proyecto es un estanque y cada agente una esfera. Estanque liso: nadie trabaja. Púas: alguien trabaja o su contexto es grande. Pinchos altos que tiemblan: error, bucle, coincidencia en carpeta o límite de uso. Retícula roja: te espera. Hay cuatro estanques y hasta nueve esferas, para lo más urgente y reciente; las listas lo tienen todo.
+
+Clic selecciona, arrastrar o WASD gira, la rueda acerca, `⌘K`/`Ctrl+K` o `/` busca, `N` salta a la siguiente alerta, espacio lanza un pulso, `R` recoloca y clic en el logo entra en modo cine. En la constelación se arrastra, se usa la rueda y las flechas. `?lang=en` pone la interfaz en inglés, `?demo=1` usa un simulador y `?gl=1` fuerza WebGL2.
+
+## Agent Embryo
+
+Cada proyecto es una isla y cada conversación una cápsula: con medusa si trabaja, publica, se comprueba o ha terminado; farol de latón si te necesita; tormenta si el contexto es grande. Los proyectos en reposo orbitan una perla. La escena se construye por código en el navegador (WebGL2), sin imágenes.
+
+Arrastrar, WASD o flechas mueven; la rueda, `+` y `-` acercan; `⌘K`/`Ctrl+K` o `/` busca; `N` va al siguiente que te espera; `F` lo ve todo; `I` abre el menú radial y `Esc` cierra. `?demo=1` enseña datos de ejemplo.
+
 ## Dentro del chat
 
-`mcp.mjs` dibuja el mismo lienzo dentro del programa, por MCP y sin abrir puertos. Regístralo una vez con la ruta completa y pide «enséñame el lienzo».
+`backend/mcp.mjs` dibuja el mismo lienzo dentro del programa, por MCP y sin abrir puertos. Regístralo una vez con la ruta completa y pide «enséñame el lienzo».
 
 | Programa | Registro |
 |---|---|
-| Claude Code | `claude mcp add --scope user agent-canvas -- node /ruta/mcp.mjs`; en esta carpeta ya está puesto (`.mcp.json`) |
-| Codex | `codex mcp add agent-canvas -- node /ruta/mcp.mjs` y `enable_mcp_apps = true` en `[features]` de `~/.codex/config.toml` |
-| Antigravity | `"agent-canvas": { "command": "node", "args": ["/ruta/mcp.mjs"] }` en `~/.gemini/config/mcp_config.json` |
+| Claude Code | `claude mcp add --scope user agent-canvas -- node /ruta/backend/mcp.mjs`; en esta carpeta ya está puesto (`.mcp.json`) |
+| Codex | `codex mcp add agent-canvas -- node /ruta/backend/mcp.mjs` y `enable_mcp_apps = true` en `[features]` de `~/.codex/config.toml` |
+| Antigravity | `"agent-canvas": { "command": "node", "args": ["/ruta/backend/mcp.mjs"] }` en `~/.gemini/config/mcp_config.json` |
 
 Los terminales no dibujan vistas: ahí usa la página.
 
 ## Para tus agentes
 
-`node cli.mjs` responde sin gastar tokens de más a «¿qué está haciendo cada uno?» y deja reservar una zona de trabajo para que otro agente no la pise. `node cli.mjs help` lista las órdenes. Si una conversación solo tiene por título lo primero que escribiste, pide a tu agente que le ponga nombre: `node cli.mjs unnamed` le enseña las que faltan y `node cli.mjs name` lo guarda en `~/.agents/names.json`. Con `node mcp.mjs --with-office` las mismas consultas se ofrecen también como herramientas MCP.
+`node backend/cli.mjs` responde sin gastar tokens de más a «¿qué está haciendo cada uno?» y deja reservar una zona de trabajo para que otro agente no la pise. `node backend/cli.mjs help` lista las órdenes. Si una conversación solo tiene por título lo primero que escribiste, pide a tu agente que le ponga nombre: `node backend/cli.mjs unnamed` le enseña las que faltan y `node backend/cli.mjs name` lo guarda en `~/.agents/names.json`. Con `node backend/mcp.mjs --with-office` las mismas consultas se ofrecen también como herramientas MCP.
 
 ## De dónde sale cada dato
 
@@ -92,7 +113,7 @@ El formato de estos registros no es público en Codex ni en Antigravity y puede 
 
 - El servidor solo escucha en `127.0.0.1` y rechaza lo que venga de otra web, aunque esté abierta en tu navegador.
 - De las claves de API solo se mira si la variable existe, nunca su valor.
-- Lo que guarda (ajustes, disposición y reservas) se queda junto al programa o en la carpeta que diga `AGENT_CANVAS_DATA`, y está en `.gitignore`.
+- Lo que guarda (ajustes, disposición y reservas) se queda en `data/` o en la carpeta que diga `AGENT_CANVAS_DATA`, y está en `.gitignore`.
 - «Abrir en» solo abre carpetas de proyectos que se ven en el lienzo. Sin un editor instalado, enseña el archivo en su carpeta y no lo ejecuta.
 
 ## Windows, macOS y Linux
@@ -108,10 +129,18 @@ El formato de estos registros no es público en Codex ni en Antigravity y puede 
 ## Desarrollo
 
 ```bash
-npm test        # tests
-npm run check   # sintaxis, secretos, rutas y correos personales, archivos grandes y tests: antes de subir
-npm run doctor  # qué encuentra en esta máquina
+npm test              # pruebas del backend y de las tres vistas
+npm run test:e2e      # Ferrofluid (Chrome) y Embryo (Chromium de Playwright) de principio a fin
+npm run check         # sintaxis, secretos, rutas y correos personales, archivos grandes y tests: antes de subir
+npm run doctor        # qué encuentra en esta máquina
 ```
+
+| Carpeta | Contenido |
+|---|---|
+| `backend/` | Lectores de cada herramienta, estado, API, servidor, terminal (`cli.mjs`) y vista embebida (`mcp.mjs`) |
+| `shared/` | Estados, colores, frases y formatos: los usan el backend y las tres vistas |
+| `front/` | Una carpeta por vista |
+| `data/` | Tus ajustes y disposición; no se sube |
 
 Las reglas del proyecto y el mapa del código están en [AGENTS.md](AGENTS.md).
 
