@@ -17,7 +17,7 @@ const UPSTREAM = new URL(canvas.url);
 if (canvas.note) console.log(`Agent Canvas: ${canvas.note}`);
 const MAX_BODY = 16_000;
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const TYPES = { '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 const IMPORT_MAP = JSON.stringify({ imports: {
   three: '/vendor/three/build/three.webgpu.js',
   'three/webgpu': '/vendor/three/build/three.webgpu.js',
@@ -57,7 +57,7 @@ async function readBody(req) {
 
 async function forward(req, res, upstreamPath) {
   const post = req.method === 'POST';
-  // the custom header forces a preflight, so no other site can fire an approval
+  // the custom header forces a preflight, so no other site can make the editor open
   if (post && req.headers['x-monolith-ui'] !== '1') return sendJson(res, 405, { error: 'missing x-monolith-ui header' });
   const body = post ? await readBody(req) : undefined;
   try {
@@ -112,11 +112,13 @@ function sendFile(res, pathname) {
   const type = TYPES[path.extname(file)];
   if (!type || !file.startsWith(root + path.sep) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return sendText(res, 404, 'not found');
   let body = fs.readFileSync(file);
-  if (type === TYPES['.html']) body = body.toString().replace('<head>', `<head>\n  <script type="importmap">${IMPORT_MAP}</script>${canvas.approvals === false ? '\n  <meta name="approvals" content="elsewhere">' : ''}`);
+  if (type === TYPES['.html']) body = body.toString().replace('<head>', `<head>\n  <script type="importmap">${IMPORT_MAP}</script>`);
   send(res, 200, type, body, vendor ? 'max-age=3600' : 'no-cache');
 }
 
-const POSTS = new Set(['/api/open-editor', '/api/hitl/resolve']);
+const POSTS = new Set(['/api/open-editor']);
+// read as they are: live state, the saved map of projects and the thresholds Agent Canvas is using
+const READS = new Set(['/api/state', '/api/layout', '/api/config']);
 
 async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
@@ -125,7 +127,7 @@ async function handle(req, res) {
   if (POSTS.has(pathname)) return req.method === 'POST' ? forward(req, res, pathname) : sendJson(res, 405, { error: 'method not allowed' });
   if (req.method !== 'GET') return sendJson(res, 405, { error: 'method not allowed' });
   if (pathname === '/events') return stream(req, res);
-  if (pathname === '/api/state') return forward(req, res, pathname);
+  if (READS.has(pathname)) return forward(req, res, pathname);
   if (pathname === '/api/history') return history(res);
   if (pathname === '/api/session') return forward(req, res, `/api/session?id=${encodeURIComponent(url.searchParams.get('id') || '')}`);
   if (pathname === '/favicon.ico') { res.writeHead(204, HEADERS); return res.end(); }

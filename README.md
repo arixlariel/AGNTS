@@ -9,7 +9,7 @@ npm start          # http://127.0.0.1:4794, con tus datos reales
 
 `http://127.0.0.1:4794/?demo=1` enseña datos de ejemplo sin Agent Canvas. `?gl=1` fuerza WebGL2 si no hay WebGPU. `PORT` cambia el puerto.
 
-Los datos salen de tu Agent Canvas del puerto 4747. Si no está en marcha, o está enseñando datos de ejemplo, `npm start` arranca en el 4748 el Agent Canvas de la carpeta de al lado (`../Agent Canvas`, o la que diga `AGENT_CANVAS_DIR`) y lo apaga al salir. `AGENT_CANVAS_URL` fuerza otra dirección. Las aprobaciones de Claude Code solo llegan al Agent Canvas que tenga su aviso de permisos, normalmente el del 4747. Necesita Node 22 o superior.
+Los datos salen de tu Agent Canvas del puerto 4747. Si no está en marcha, o está enseñando datos de ejemplo, `npm start` arranca en el 4748 el Agent Canvas de la carpeta de al lado (`../Agent Canvas`, o la que diga `AGENT_CANVAS_DIR`) y lo apaga al salir. `AGENT_CANVAS_URL` fuerza otra dirección. Necesita Node 22 o superior.
 
 La interfaz está en español. `?lang=en` la pone en inglés; para que el inglés sea el idioma por defecto, cambia `FALLBACK` en `public/core/i18n.js`, donde cada texto nuevo lleva las dos versiones con `t('en', 'es')`.
 
@@ -45,9 +45,8 @@ Los tres primeros te necesitan y son los únicos que avisan.
 
 Hay cuatro estanques, para los proyectos más urgentes y recientes; el que selecciones entra aunque no estuviera. Delante va uno que trabaja, a la izquierda uno en calma y a la derecha uno con fallo, cuando los hay. La molécula tiene como mucho nueve esferas: los agentes que te esperan, fallan, trabajan o se han movido en las últimas 24 horas, por urgencia. Las listas los tienen a todos.
 
-Los contadores de arriba abren en la lista lo que cuentan. El registro guarda las últimas 24 horas (hasta 100 acciones por agente). La constelación se arrastra y se acerca con la rueda; doble clic para verla entera. Los tres diales solo cambian el aspecto. En la escena, clic selecciona, arrastrar gira, la rueda acerca, pasar por encima del líquido mueve el imán. `⌘K`/`Ctrl+K` busca, `N` salta a la siguiente alerta, `R` recoloca la cámara, `M` modo cine, `S` sonido, espacio lanza un pulso.
+Los contadores de arriba abren en la lista lo que cuentan, y el número de avisos sale en el logo y en la pestaña. **Proyectos** tiene una línea por proyecto que salta cada vez que un agente suyo hace algo (últimos 90 segundos). El **registro** guarda las últimas 24 horas (hasta 100 acciones por agente). La **constelación** es el mismo mapa que Agent Canvas: lee los sitios que este guarda, sin escribirlos, y se explora arrastrando, con la rueda, WASD o flechas, Intro y Retroceso; no se puede ir más allá de lo que hay. Clic en el logo o F entra en modo cine, M activa el sonido y R recoloca. Los tres diales solo cambian el aspecto. En la escena, clic selecciona, arrastrar gira, la rueda acerca, pasar por encima del líquido mueve el imán. `⌘K`/`Ctrl+K` busca, `N` salta a la siguiente alerta y espacio lanza un pulso.
 
-Las aprobaciones se deciden manteniendo pulsado, y solo aparecen si Agent Canvas tiene conectado su aviso de permisos de Claude Code.
 
 ## De dónde sale cada dato
 
@@ -60,7 +59,7 @@ Del `/api/state` y `/api/session` de Agent Canvas, sin recalcular estados ni umb
 
 ## Privacidad y seguridad
 
-Solo escucha en `127.0.0.1`, rechaza otros orígenes y peticiones de otras webs, y lleva una política de contenido estricta. Reenvía cuatro lecturas y dos acciones (decidir un permiso y abrir el editor). No guarda nada.
+Solo escucha en `127.0.0.1`, rechaza otros orígenes y peticiones de otras webs, y lleva una política de contenido estricta. Solo lee de Agent Canvas (estado, actividad, mapa y umbrales) y su única acción es abrir el editor. No guarda nada.
 
 ## Desarrollo
 

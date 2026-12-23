@@ -9,7 +9,7 @@ const DAY = 86_400_000, MAX = 3000;
 export function createStream() {
   const ol = h('ol', { 'aria-live': 'off', tabindex: '0' });
   const meta = h('b');
-  const el = panel('stream', t('EXECUTION STREAM', 'REGISTRO EN DIRECTO'), meta, ol);
+  const el = panel('stream', t('LOG', 'REGISTRO'), meta, ol);
   const seen = new Set();
   let asked = false, epoch = 0;
 

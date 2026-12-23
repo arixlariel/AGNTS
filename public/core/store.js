@@ -10,7 +10,6 @@ export const state = {
   snapshot: null,
   sessions: [],
   harnesses: [],
-  hitl: [],
   projects: [], // ranked, see buildProjects()
   selection: null, // {type:'project'|'session', id}
   knobs: { flux: 1, tension: 1, dispersion: 1 },
@@ -50,9 +49,8 @@ function buildProjects(sessions) {
     const counts = Object.fromEntries(KINDS.map((k) => [k, 0]));
     p.sessions.forEach((s) => { counts[sessionKind(s)]++; });
     const working = p.sessions.filter((s) => s.state === 'working').length;
-    // an alert first; then what its busy agents are doing; only then the colour of the ones at rest
-    const top = (list) => KINDS.find((k) => list.some((s) => sessionKind(s) === k));
-    const kind = ALERT_KINDS.find((k) => counts[k]) || top(p.sessions.filter((s) => s.state === 'working')) || top(p.sessions) || 'done';
+    // Agent Canvas paints a project with the most urgent colour among all its agents
+    const kind = KINDS.find((k) => counts[k]) || 'done';
     const lastActive = Math.max(0, ...p.sessions.map((s) => s.lastActive || 0));
     return { ...p, counts, working, kind, lastActive };
   }).sort((a, b) => a.name.localeCompare(b.name)); // stable order: a card never jumps between frames
@@ -67,11 +65,6 @@ export function ingest(snap) {
   state.sessions = sessions;
   state.harnesses = snap.harnesses || [];
   state.projects = buildProjects(sessions);
-  state.hitl = (snap.hitl || []).map((h) => {
-    const own = sessions.find((s) => s.hitlPending?.id === h.id || s.id === h.sessionId);
-    return { ...h, sessionId: own?.id || h.sessionId, title: own?.title || '', project: own?.project || segments(h.cwd).at(-1) || 'agent', cwd: h.cwd || own?.cwd || '' };
-  });
-
   // Diff against the previous frame so the engine and UI can react to discrete events.
   const events = [];
   const next = new Map();

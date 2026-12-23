@@ -52,5 +52,5 @@ export function createDials() {
     paint();
     grid.append(el);
   }
-  return panel('field', t('MAGNETIC FIELD', 'CAMPO MAGNÉTICO'), null, grid, h('p', { class: 'note' }, t('Looks only: the data does not change', 'Solo cambian el aspecto, no los datos')));
+  return panel('field', t('MAGNETIC FIELD', 'CAMPO MAGNÉTICO'), null, grid);
 }

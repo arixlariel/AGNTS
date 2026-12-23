@@ -1,6 +1,7 @@
-// Where snapshots come from: the Agent Canvas bridge (SSE) or the built-in demo simulator. Plus the write actions.
+// Where snapshots come from: the Agent Canvas bridge (SSE) or the built-in demo simulator. Plus opening the editor.
 import { t } from './i18n.js';
 import { state, ingest, emit, toast, select } from './store.js';
+import { setContextWarn } from './status.js';
 import { createDemo } from './demo.js';
 
 let es = null, timer = null, demo = null;
@@ -39,6 +40,7 @@ export function setMode(mode) {
     demo = createDemo(ingest);
     return;
   }
+  fetch('/api/config').then((r) => r.json()).then((c) => setContextWarn(c.contextWarnTokens)).catch(() => {});
   const connect = () => {
     refresh();
     es = new EventSource('/events');
@@ -61,12 +63,6 @@ async function post(url, body) {
   return j;
 }
 
-export async function resolveHitl(id, decision) {
-  if (state.mode === 'demo') { demo?.resolve(id, decision); return; }
-  try { await post('/api/hitl/resolve', { id, decision }); toast(decision === 'allow' ? t('APPROVAL SENT', 'APROBACIÓN ENVIADA') : t('DENIAL SENT', 'RECHAZO ENVIADO')); refresh(); }
-  catch (e) { toast(t(`NOT SENT: ${e.message}`, `NO SE ENVIÓ: ${e.message}`)); }
-}
-
 export async function openEditor(cwd) {
   if (state.mode === 'demo') { toast(t('DEMO MODE: NO EDITOR', 'EN LA DEMO NO SE ABRE EL EDITOR')); return; }
   try { const j = await post('/api/open-editor', { cwd }); toast(t('OPENED IN ', 'ABIERTO EN ') + String(j.editor || 'editor').toUpperCase()); }
@@ -82,5 +78,11 @@ export async function fetchHistory() {
 export async function sessionDetail(id) {
   if (state.mode !== 'live') return null;
   try { const r = await fetch(`/api/session?id=${encodeURIComponent(id)}`, { cache: 'no-store' }); return r.ok ? await r.json() : null; } // { events, files }
+  catch { return null; }
+}
+
+/** Where Agent Canvas has each project and agent on its map (read only), or null. */
+export async function fetchLayout() {
+  try { const r = await fetch('/api/layout', { cache: 'no-store' }); return r.ok ? await r.json() : null; }
   catch { return null; }
 }

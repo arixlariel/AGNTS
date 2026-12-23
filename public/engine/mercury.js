@@ -116,10 +116,12 @@ export function createCluster(envTex, centre, halfExtent, uPrism) {
     const fres = float(1).sub(nv).pow(3);
     const env = pmremTexture(envTex, reflect(rd, n), float(0)).rgb.mul(1.25).add(0.01);
     const metal = mix(tint.mul(0.82), vec3(1), fres.mul(0.7));
-    // thin film: full colour on an agent whose context is filling up, a hint of it everywhere with the prism knob
+    // thin film: on the agent whose context is fullest, and on everything when the rainbow dial is turned up
     const sheen = vec3(0, 0.33, 0.67).add(fres.mul(1.4)).add(n.y.mul(0.55)).add(n.x.mul(0.25)).mul(Math.PI * 2).cos().mul(0.5).add(0.55);
-    const amount = oil.mul(0.85).add(uPrism.sub(1).mul(0.5).mul(fres)).clamp(0, 0.9);
-    return vec4(env.mul(metal).mul(mix(vec3(1), sheen.mul(1.45), amount)), 1);
+    // below 1 even the fullest sphere loses it; above 1 every sphere turns to oil on water, whatever its colour
+    const film = mix(vec3(1), sheen.mul(1.45), oil.mul(0.85).mul(uPrism.clamp(0, 1)));
+    const all = uPrism.sub(1).clamp(0, 0.8);
+    return vec4(env.mul(mix(metal.mul(film), sheen.mul(1.15), all)), 1);
   });
 
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false });

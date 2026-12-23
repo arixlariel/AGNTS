@@ -1,9 +1,11 @@
-// Usage and limits per harness: the exact tokens each one has spent, and its limits only when it reports them.
+// Usage and limits per harness: the exact tokens each one has spent, and its limits only when it reports them
+// (Claude and Antigravity only do when one runs out).
 import { t } from '../core/i18n.js';
 import { state, on } from '../core/store.js';
 import { h, panel, fmtTokens } from './dom.js';
 
-const hue = (p) => (p >= 90 ? '#ff4236' : p >= 70 ? '#ffd43b' : '#38ccff');
+// neutral until nearly spent: status colours are only for agents, pink meaning "at the limit" in both places
+const hue = (p) => (p >= 90 ? '#ff4eb8' : '#e8e9eb');
 const left = (at, now = Date.now()) => {
   const min = Math.round((at - now) / 60_000);
   return !(min > 0) ? '' : min < 60 ? `${min}m` : min < 2880 ? `${Math.round(min / 60)}h` : `${Math.round(min / 1440)}d`;
@@ -21,7 +23,7 @@ function limit(label, q) {
 
 export function createReservoirs() {
   const body = h('div', { class: 'body' });
-  const el = panel('reservoirs', t('QUOTAS', 'CUOTAS'), h('b', {}, t('TOKENS SPENT', 'TOKENS GASTADOS')), body);
+  const el = panel('reservoirs', t('QUOTAS', 'CUOTAS'), null, body);
   let last = '';
   on('change', () => {
     const list = state.harnesses.filter((x) => x.active !== false);
@@ -33,10 +35,9 @@ export function createReservoirs() {
       const limits = [x.quota5h && limit('5 h', x.quota5h), x.quotaWeek && limit(t('week', 'semana'), x.quotaWeek)].filter(Boolean);
       return h('div', { class: 'harness' },
         h('div', { class: 'line' }, h('strong', {}, x.label || x.id), h('span', {}, spent || t('no usage reported', 'sin consumo informado'))),
-        ...limits,
-        limits.length ? null : h('p', {}, t('No limit reported: it only says so when it runs out', 'Sin límite informado: solo avisa cuando se agota')));
+        ...limits);
     }));
-    body.title = t('Tokens include cache reads', 'Los tokens incluyen las lecturas de caché');
+    body.title = t('Tokens as Agent Canvas counts them: cache reads left out', 'Tokens como los cuenta Agent Canvas: sin las lecturas de caché');
   });
   return el;
 }

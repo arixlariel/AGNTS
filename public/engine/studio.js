@@ -36,10 +36,11 @@ export function buildRoom(scene, { forReflection = false } = {}) {
     const g = new THREE.Group();
     g.position.copy(corner);
     g.rotation.y = -dir * 0.55;
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(18, 14), wall(hex, 3));
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(18, 14), wall(hex, 3)); // one-sided: from behind it is not there
     plane.position.set(dir * 9, 3, 0);
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.7), softbox(forReflection ? 9 : lamp));
     panel.position.set(dir * 3.4, 3.0, 0.04);
+    if (!forReflection) panel.material.side = THREE.FrontSide;
     g.add(plane, panel);
     scene.add(g);
   };

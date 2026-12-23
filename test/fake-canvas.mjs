@@ -1,4 +1,4 @@
-// A stand-in for Agent Canvas with awkward data: many projects, hostile strings, missing fields, a long approval.
+// A stand-in for Agent Canvas with awkward data: many projects, hostile strings, missing fields.
 import http from 'node:http';
 
 export function fixture(now = Date.now()) {
@@ -12,9 +12,8 @@ export function fixture(now = Date.now()) {
   add('a'.repeat(200), { title: 'x'.repeat(200), state: 'working', ctx: { used: 2_000_000, max: 200_000 } });
   add('loops', { status: 'loop', loop: { reason: 'repeat', count: 3, target: 'x' } });
   add('asks', { status: 'waiting', waitingFor: 'answer' });
-  const hitl = [{ id: 'h1', tool: 'claude', sessionId: 'claude:unknown', toolName: 'Bash', summary: 'rm -rf build\n<script>window.pwned=1</script>', missing: 321, cwd: '/x/asks' }];
   return {
-    now, demo: false, sessions, hitl,
+    now, demo: false, sessions,
     harnesses: [{ id: 'claude', label: 'Claude', quota5h: null, quotaWeek: null, tokens7d: 1234, cacheHitPct: null }, { id: 'codex', label: 'Codex', quota5h: { pct: 0, resetsAt: null }, quotaWeek: { pct: 37 }, tokens7d: null, cacheHitPct: null }],
   };
 }
@@ -30,7 +29,9 @@ export function fakeCanvas() {
     if (req.url === '/events') { res.writeHead(200, { 'content-type': 'text/event-stream' }); return res.write(`data: ${JSON.stringify(data)}\n\n`); }
     if (req.url === '/api/state') return json(data);
     if (req.url.startsWith('/api/session')) return json({ id: 'x', events: [{ t: 1, kind: 'say', text: 'detail line' }], files: ['app.js'] });
-    if (req.url === '/api/hitl/resolve') { data = { ...data, hitl: [] }; return json({ ok: true }); }
+    // where Agent Canvas has two of the projects on its map
+    if (req.url === '/api/layout') return json({ 'pos2:dir:/x/project-00': [-9000, 0], 'rt5:dir:/x/project-00': [6000, 1], 'pos2:dir:/x/bare': [9000, 3000] });
+    if (req.url === '/api/config') return json({ contextWarnTokens: 125000 });
     json({ ok: true, editor: 'Test' });
   });
   return new Promise((done) => server.listen(0, '127.0.0.1', () => done({ server, calls, url: `http://127.0.0.1:${server.address().port}` })));

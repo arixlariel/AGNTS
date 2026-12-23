@@ -21,6 +21,14 @@ test('context fill is only given when the harness says where it ends', () => {
 
 test('every awkward session gets a phrase', () => {
   for (const s of fixture().sessions) assert.ok(statusText(s).length > 3);
-  assert.match(statusText({ status: 'quota', events: [] }), /agotado/);
+  assert.match(statusText({ status: 'quota', events: [] }), /Límite de uso/);
   assert.match(statusText({ status: 'waiting', waitingFor: 'answer' }), /respuesta/);
+});
+
+test('phrases read as on Agent Canvas', () => {
+  const now = 10_000_000;
+  assert.equal(statusText({ state: 'working', events: [{ kind: 'tool', text: 'Edit app.js', t: now }] }, now), 'Editando app.js');
+  assert.equal(statusText({ state: 'working', events: [{ kind: 'tool', text: 'Bash cd "/a b" && npm test --silent', t: now }] }, now), 'Ejecutando npm test');
+  assert.equal(statusText({ state: 'idle', lastActive: now - 7_200_000 }, now), 'Terminó hace 2h');
+  assert.equal(statusText({ status: 'context', ctx: { used: 150_000, max: 200_000 } }, now), 'Contexto al 75% de su límite');
 });

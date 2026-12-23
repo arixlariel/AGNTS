@@ -33,8 +33,6 @@ export function createDemo(ingest) {
     make(4, null, 'idle'), make(5, 'context', 'working'),
   ];
   sessions[10].ctx.used = 182_000;
-  const hitl = [{ id: 'demo-h1', sessionId: sessions[7].id, cwd: sessions[7].cwd, toolName: 'Bash', summary: 'npm publish' }];
-  sessions[7].hitlPending = hitl[0];
 
   let tick = 0;
   function frame() {
@@ -47,13 +45,14 @@ export function createDemo(ingest) {
         s.events = [...s.events.slice(-7), { t: now(), kind: 'tool', text: pick(LINES) }];
       }
     }
-    if (tick % 11 === 0) { const s = pick(sessions.slice(3, 10)); if (!s.hitlPending && s.status !== 'error') s.state = s.state === 'working' ? 'idle' : 'working'; }
+    if (tick % 11 === 0) { const s = pick(sessions.slice(3, 10)); if (s.status !== 'waiting' && s.status !== 'error') s.state = s.state === 'working' ? 'idle' : 'working'; }
     if (tick % 23 === 0) { const s = sessions[5]; s.status = s.status === 'error' ? null : 'error'; s.state = s.status ? 'idle' : 'working'; s.lastActive = now(); }
     if (tick % 17 === 0) {
       if (sessions.length > 13) sessions.pop();
       else sessions.push(make(Math.floor(rnd() * PROJECTS.length), null, 'working'));
     }
-    if (tick % 37 === 0 && !hitl.length) wait(sessions[7]);
+    // the one that asks is answered in its own window, and later asks again
+    if (tick % 37 === 0) Object.assign(sessions[7], sessions[7].status === 'waiting' ? { status: null, state: 'working' } : { status: 'waiting', state: 'idle' }, { lastActive: now() });
     if (tick % 29 === 0) trouble(sessions[9]);
     publish();
   }
@@ -68,10 +67,6 @@ export function createDemo(ingest) {
   function trouble(s) {
     Object.assign(s, TROUBLES[turn++ % TROUBLES.length], { state: 'idle', lastActive: now() });
   }
-  function wait(s) {
-    const h = { id: `demo-h${tick}`, sessionId: s.id, cwd: s.cwd, toolName: 'Bash', summary: 'git push --force-with-lease' };
-    hitl.push(h); s.hitlPending = h; s.status = 'waiting'; s.state = 'idle';
-  }
   function publish() {
     const harnesses = TOOLS.map((id) => {
       const own = sessions.filter((s) => s.tool === id);
@@ -84,19 +79,9 @@ export function createDemo(ingest) {
         tokens7d: own.length * 4_100_000,
       };
     });
-    ingest({ now: now(), demo: true, sessions: sessions.map((s) => ({ ...s, ctx: { ...s.ctx } })), harnesses, hitl: [...hitl] });
+    ingest({ now: now(), demo: true, sessions: sessions.map((s) => ({ ...s, ctx: { ...s.ctx } })), harnesses });
   }
   publish();
   const id = setInterval(frame, 1000);
-  return {
-    stop: () => clearInterval(id),
-    resolve(hid, decision) {
-      const i = hitl.findIndex((h) => h.id === hid);
-      if (i < 0) return;
-      const s = sessions.find((x) => x.hitlPending?.id === hid);
-      hitl.splice(i, 1);
-      if (s) { s.hitlPending = null; s.status = null; s.state = decision === 'allow' ? 'working' : 'idle'; s.lastActive = now(); }
-      publish();
-    },
-  };
+  return { stop: () => clearInterval(id) };
 }

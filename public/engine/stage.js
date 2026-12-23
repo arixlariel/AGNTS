@@ -29,7 +29,6 @@ const inRoom = (s) => store.ALERT_KINDS.includes(store.sessionKind(s)) || s.stat
 const PLACE = { working: 0, check: 0, ship: 0, done: 1, context: 1, fault: 2, quota: 2, waiting: 3 };
 // which projects get a pool: alerts, then whoever is busy
 const URGENCY = { waiting: 8, quota: 7, fault: 6, check: 5, ship: 4, working: 3, context: 2, done: 1 };
-const TINT = { waiting: '#ff9a90', quota: '#e79ac8', fault: '#565b66', context: '#aab6ff', check: '#f4f7ff', ship: '#f3dc9a', working: '#bfe6fa', done: '#c3d3c8' };
 
 export async function createStage(canvas) {
   // with reduced motion nothing drifts, bobs or ripples on its own; only real events move
@@ -45,6 +44,7 @@ export async function createStage(canvas) {
   renderer.shadowMap.enabled = true;
   
   const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#2a2b2e'); // seen once the camera goes round behind the walls
   const envTex = buildEnvironment(renderer);
   scene.environment = envTex;
   scene.environmentIntensity = 0.8;
@@ -163,16 +163,21 @@ export async function createStage(canvas) {
   const cam = { az: HOME.az - 0.5, el: 0.7, dist: 19, target: HOME.target.clone() };
   const goal = { az: HOME.az, el: HOME.el, dist: HOME.dist, target: HOME.target.clone() };
   let idleFor = 0;
+  const TURN = Math.PI * 2;
+  // turning back goes the short way, however many laps have been made
+  const nearest = (angle, to) => to + Math.round((angle - to) / TURN) * TURN;
   function focus(sel) {
     const agent = sel?.type === 'session' ? agents.get(sel.id) : null;
     const slot = sel?.type === 'project' ? slots.find((s) => s.project?.name === sel.id) : sel ? poolOf(store.findSession(sel.id)) : null;
-    if (!agent && !slot) { goal.target.copy(HOME.target); goal.dist = HOME.dist; goal.el = HOME.el; goal.az = HOME.az; return; }
+    if (!agent && !slot) { goal.target.copy(HOME.target); goal.dist = HOME.dist; goal.el = nearest(cam.el, HOME.el); goal.az = nearest(cam.az, HOME.az); return; }
     if (agent) goal.target.copy(SEATS[agent.seat]);
     else goal.target.set(slot.x, 0.25, slot.z);
     goal.dist = agent ? 8.4 : 7.4;
-    goal.el = agent ? 0.3 : 0.55;
-    goal.az = THREE.MathUtils.clamp(goal.target.x * 0.12, -0.45, 0.45);
+    goal.el = nearest(cam.el, agent ? 0.3 : 0.55);
+    goal.az = nearest(cam.az, THREE.MathUtils.clamp(goal.target.x * 0.12, -0.45, 0.45));
   }
+  const turn = (az, el) => { idleFor = 0; goal.az += Math.cos(cam.el) < 0 ? -az : az; goal.el += el; };
+  const zoomBy = (factor) => { idleFor = 0; goal.dist = THREE.MathUtils.clamp(goal.dist * factor, 3.6, 19); };
   // an agent that has left is not a subject to frame
   const selected = () => {
     const s = store.state.selection;
@@ -221,8 +226,7 @@ export async function createStage(canvas) {
       if (drag.moved || Math.hypot(dx, dy) > 4) {
         drag.moved = true;
         drag.x = e.clientX; drag.y = e.clientY;
-        goal.az = THREE.MathUtils.clamp(goal.az - dx * 0.005, -0.7, 0.7);
-        goal.el = THREE.MathUtils.clamp(goal.el + dy * 0.004, 0.16, 1.2);
+        turn(-dx * 0.006, dy * 0.005);
       }
     }
     const f = fluidAt();
@@ -245,7 +249,7 @@ export async function createStage(canvas) {
     }
     drag = null;
   });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); idleFor = 0; goal.dist = THREE.MathUtils.clamp(goal.dist * Math.exp(e.deltaY * 0.001), 3.6, 19); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(Math.exp(e.deltaY * 0.001)); }, { passive: false });
   canvas.addEventListener('dblclick', resetCamera);
 
   // ---- post -------------------------------------------------------------------------------------
@@ -264,23 +268,36 @@ export async function createStage(canvas) {
   post.outputNode = vec4(vec3(mono).mix(rgb, 0.88).mul(vignette).add(grain), 1);
 
   // ---- resize + loop ----------------------------------------------------------------------------
-  let w = 1, h = 1, shift = 0;
-  function resize() {
-    const r = canvas.parentElement.getBoundingClientRect();
+  // (w, h) is the visible stage, (cw, ch) what is rendered. In cinema mode the canvas is the whole window and
+  // the stage is a window onto it, so the stage can change size every frame without reallocating anything.
+  let w = 1, h = 1, cw = 1, ch = 1, ox = 0, oy = 0, shift = 0, wide = false;
+  const host = canvas.parentElement;
+  function measure() {
+    const r = host.getBoundingClientRect();
     w = Math.max(1, Math.floor(r.width)); h = Math.max(1, Math.floor(r.height));
-    renderer.setSize(w, h, false);
+    ox = wide ? r.left : 0; oy = wide ? r.top : 0;
+    canvas.style.cssText = wide ? `left:${-ox}px;top:${-oy}px;width:${cw}px;height:${ch}px` : '';
     camera.aspect = w / h;
     // keep the whole slab in frame on narrow screens
     camera.fov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan((30 * Math.PI) / 360) * Math.max(1, 1.45 / camera.aspect)) * (180 / Math.PI), 30, 72);
+  }
+  function resize(force = false) {
+    const r = host.getBoundingClientRect();
+    const nw = Math.max(1, Math.floor(wide ? innerWidth : r.width)), nh = Math.max(1, Math.floor(wide ? innerHeight : r.height));
+    if (!force && nw === cw && nh === ch) return;
+    cw = nw; ch = nh;
+    renderer.setSize(cw, ch, false);
+    measure();
     camera.updateProjectionMatrix();
   }
-  new ResizeObserver(resize).observe(canvas.parentElement);
+  new ResizeObserver(() => resize()).observe(host);
+  addEventListener('resize', () => resize());
   resize();
 
   function sharpen(step) {
     slow = 0; quick = 0;
     ratio = Math.min(best, Math.max(1, ratio + step));
-    renderer.setPixelRatio(ratio); resize();
+    renderer.setPixelRatio(ratio); resize(true);
   }
   const frameFns = new Set();
   const stats = (window.__stats = { fps: 0, webgpu: !!renderer.backend.isWebGPUBackend });
@@ -288,15 +305,21 @@ export async function createStage(canvas) {
   const v = new THREE.Vector3();
   const toScreen = (x, y, z) => {
     v.set(x, y, z).project(camera);
-    return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, visible: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 };
+    const px = (v.x * 0.5 + 0.5) * cw - ox, py = (-v.y * 0.5 + 0.5) * ch - oy;
+    return { x: px, y: py, visible: v.z < 1 && px > 0 && px < w && py > 0 && py < h };
   };
   const api = {
     fps: 60,
     azimuth: 0,
     resetCamera,
+    turn,
+    zoomBy,
+    /** Render the whole window (for cinema mode) or just the stage. */
+    setWide: (on) => { wide = on; resize(true); },
     onFrame: (fn) => { frameFns.add(fn); return () => frameFns.delete(fn); },
     /** One callout per occupied pool: the point it names (x, y) and where its text goes (lx, ly). */
     anchors() {
+      if (Math.sin(cam.el) < 0) return []; // from underneath there are no pools to name
       return slots.filter((s) => s.project).map((s) => {
         const c = CALLOUTS[s.i];
         const p = toScreen(s.x + c.rim[0] * s.r, 0.03, s.z + c.rim[1] * s.r);
@@ -314,6 +337,7 @@ export async function createStage(canvas) {
     },
   };
 
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const tmp = new THREE.Vector3();
   function updateMolecule(dt) {
     const sel = selected();
@@ -347,7 +371,7 @@ export async function createStage(canvas) {
       a.bristle = (a.bristle || 0) + (bristle - (a.bristle || 0)) * (1 - Math.exp(-4 * dt));
       molecule.spikes[i] = a.bristle * a.radius;
       molecule.film[i] = a === fullest ? 1 : 0;
-      molecule.tints[i].set(TINT[a.kind]);
+      molecule.tints[i].set(store.KIND_COLOR[a.kind]);
       at[i] = a;
       a.drip -= dt;
       if (a.session.state === 'working' && a.drip <= 0) { a.drip = 1.4 + Math.random() * 2.6; dripFrom(a); }
@@ -388,17 +412,16 @@ export async function createStage(canvas) {
     cam.target.lerp(goal.target, k);
     const drift = calm ? 0 : Math.min(1, Math.max(0, idleFor - 3) / 4);
     const az = cam.az + Math.sin(t * 0.09) * 0.07 * drift;
-    const el = Math.min(1.35, cam.el + Math.sin(t * 0.063) * 0.03 * drift + Math.max(0, 1 - camera.aspect) * 0.9);
-    camera.position.set(
-      cam.target.x + Math.sin(az) * Math.cos(el) * cam.dist,
-      cam.target.y + Math.sin(el) * cam.dist,
-      cam.target.z + Math.cos(az) * Math.cos(el) * cam.dist,
-    );
-    camera.lookAt(cam.target);
+    const el = cam.el + Math.sin(t * 0.063) * 0.03 * drift + Math.max(0, 1 - camera.aspect) * 0.9;
+    // an orientation rather than a "look at", so going over the top is continuous
+    camera.quaternion.setFromEuler(euler.set(-el, az, 0));
+    camera.position.set(0, 0, cam.dist).applyQuaternion(camera.quaternion).add(cam.target);
     api.azimuth = az;
     // the inspector sheet covers the right side of the stage: slide the framing so the subject stays clear of it
     shift += ((sel && w > 820 ? 180 : 0) - shift) * k;
-    if (shift > 0.5) camera.setViewOffset(w, h, shift, 0, w, h); else camera.clearViewOffset();
+    if (wide) { measure(); camera.setViewOffset(w, h, shift - ox, -oy, cw, ch); }
+    else if (shift > 0.5) camera.setViewOffset(w, h, shift, 0, w, h);
+    else { camera.clearViewOffset(); camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
 
     for (const s of slots) {

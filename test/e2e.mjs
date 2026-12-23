@@ -20,36 +20,45 @@ async function open(path, viewport = { width: 1600, height: 1000 }) {
   return { page, errors, store };
 }
 const shot = (page, name) => shots && page.screenshot({ path: `${shots}/${name}.png` });
-async function hold(page, label) {
-  const b = await page.getByText(label, { exact: true }).first().boundingBox();
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await page.mouse.down(); await page.waitForTimeout(1500); await page.mouse.up();
-  await page.waitForTimeout(800);
-}
-
 try {
   // --- live data, awkward on purpose
   const { page, errors, store } = await open('/');
   const text = await page.locator('body').innerText();
   check('live stream connected', /ÚLTIMAS 24 H/.test(text) && !/SIN CONEXIÓN/.test(text));
-  check('nothing injected', !(await page.evaluate(() => window.pwned)) && !(await page.locator('.q-list img, .req script').count()));
-  check('long approval shown verbatim with what is missing', text.includes('rm -rf build') && text.includes('Faltan 321 caracteres'));
-  check('approval names its project from the folder', text.includes('asks pide usar Bash'));
-  check('unreported quota is not drawn as unlimited', /Claude[^]*?Sin límite informado/.test(await page.locator('.reservoirs').innerText()) && (await page.locator('.reservoirs .harness').first().locator('.limit').count()) === 0);
-  check('no demo switch, no UTC', !/\bDEMO\b|UTC/.test(await page.locator('.top').innerText()));
+  check('nothing injected', !(await page.evaluate(() => window.pwned)) && !(await page.locator('.q-list img').count()));
+  check('no approvals panel, no old panels', !(await page.locator('.chamber, .basins, .seismo').count()));
+  check('quotas show only what is reported', !/Sin límite|TOKENS GASTADOS/.test(await page.locator('.reservoirs').innerText()) && (await page.locator('.reservoirs .harness').first().locator('.limit').count()) === 0);
+  check('the alert count is on the logo and the tab', (await page.locator('.logo b').innerText()) === '4' && (await page.title()) === '(4) Agent Ferrofluid');
+  check('one agent is singular', /\b1\s+ACTIVO\b/.test(await page.locator('.top').innerText()));
+  check('no demo switch, no UTC, no cinema button', !/\bDEMO\b|UTC|CINE/.test(await page.locator('.top').innerText()));
   check('the log has the last 24 hours and scrolls', canvas.calls.some((c) => c.url.startsWith('/api/session')) && await page.locator('.stream ol').evaluate((e) => getComputedStyle(e).overflowY === 'auto'));
   // every counter opens exactly what it counts
   for (const [label, only] of [['ESPERAN', 'waiting'], ['CONTEXTO', 'context'], ['FALLOS', 'fault']]) {
-    const counter = page.locator('.top .stat', { hasText: label });
+    const counter = page.locator('.top .stat', { hasText: new RegExp(label.replace(/(AN|S)$/, ''), 'i') }).first();
     const n = Number(await counter.locator('strong').innerText());
     await counter.click();
     check(`counter ${only} lists its own`, (await page.locator('.q-list .q').count()) === Math.min(80, n) && (await page.locator('.queue .only').isVisible()), String(n));
   }
-  await page.locator('.top .stat', { hasText: 'AGENTES' }).click();
+  await page.locator('.top .stat', { hasText: 'AGENTE' }).click();
   check('the agents counter lists all again', !(await page.locator('.queue .only').isVisible()));
+  // the map: same places as Agent Canvas, never written, explorable and bounded
+  const view = () => page.evaluate(() => window.__stage.map.view());
+  const whole = await view();
   const map = await page.locator('.constel canvas').boundingBox();
+  await page.mouse.move(map.x + map.width / 2, map.y + map.height / 2);
+  await page.keyboard.press('Enter');
+  const closer = await view();
+  check('Enter zooms the map in', closer.zoom > whole.zoom * 1.5, JSON.stringify([whole.zoom, closer.zoom]));
+  await page.keyboard.down('d'); await page.waitForTimeout(1500); await page.keyboard.up('d');
+  const moved = await view();
+  await page.keyboard.down('d'); await page.waitForTimeout(500); await page.keyboard.up('d');
+  check('WASD moves it and stops at the edge', moved.x > closer.x && Math.abs((await view()).x - moved.x) < 1, JSON.stringify([closer.x, moved.x]));
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Backspace');
+  check('it cannot be zoomed out past what there is', Math.abs((await view()).zoom - whole.zoom) < 1e-6);
+  await store('s.select(null)');
   await page.mouse.move(map.x + 20, map.y + 20); await page.mouse.down(); await page.mouse.move(map.x + 90, map.y + 70, { steps: 5 }); await page.mouse.up();
   check('dragging the constellation selects nothing', !(await store('s.state.selection')));
+  check('Agent Canvas map is read and never written', canvas.calls.some((c) => c.url === '/api/layout') && !canvas.calls.some((c) => c.method !== 'GET'));
   check('agent list says how many are left out', /\+\d+ MÁS/.test(text));
   check('four pools at most', (await page.evaluate(() => window.__stage.anchors().length)) <= 4);
   check('a waiting agent wears the reticle', (await page.locator('.labels .sight').count()) >= 1);
@@ -64,27 +73,11 @@ try {
   check('inspector shows backend detail', sheet.includes('detail line') && sheet.includes('app.js'));
   await shot(page, 'inspector');
   await store('s.select(null)');
-  const allow = page.locator('.req .hold').first();
-  check('PERMITIR stays locked until the whole request has been seen', await allow.isDisabled() || (await page.locator('.req pre').evaluate((e) => e.scrollHeight <= e.clientHeight + 2)));
-  await page.locator('.req pre').evaluate((e) => (e.scrollTop = e.scrollHeight));
-  await page.waitForTimeout(200);
-  // a second request arrives under a touch that takes no focus (so no blur cancels it): nothing may be sent
-  await page.locator('.req .hold').first().dispatchEvent('pointerdown');
-  await page.waitForTimeout(250);
-  await store(`(s.state.hitl.push({ ...s.state.hitl[0], id: 'h2' }), s.emit('change', s.state))`);
-  await page.waitForTimeout(1500);
-  check('a request rebuilt mid-hold is not approved', !canvas.calls.some((c) => c.url === '/api/hitl/resolve'));
-  await store(`(s.state.hitl.pop(), s.emit('change', s.state))`);
-  await page.locator('.req pre').evaluate((e) => (e.scrollTop = e.scrollHeight));
-  await page.waitForTimeout(200);
-  await hold(page, 'PERMITIR');
-  const post = canvas.calls.find((c) => c.url === '/api/hitl/resolve');
-  check('holding ALLOW reaches Agent Canvas', post && JSON.parse(post.body).decision === 'allow' && post.header === '1');
   canvas.server.closeAllConnections();
   canvas.server.close();
   await page.waitForTimeout(6000);
   const gone = await page.locator('body').innerText();
-  check('losing Agent Canvas is said, not hidden', /SIN CONEXIÓN/.test(gone) && /SIN CONTACTO/.test(gone));
+  check('losing Agent Canvas is said, not hidden', /SIN CONEXIÓN/.test(gone));
   check('no console errors', !errors.filter((e) => !/502|Failed to load/.test(e)).length, errors.join(' | ').slice(0, 300));
   await page.close();
 
@@ -113,15 +106,37 @@ try {
   check('no console errors (demo)', !demo.errors.length, demo.errors.join(' | '));
   await demo.page.close();
 
+  // cinema: the panels leave, the canvas takes the window and comes back afterwards; the camera goes all the way round
+  const room = await open('/?demo=1');
+  const size = () => room.page.locator('#gl-canvas').boundingBox();
+  const before = await size();
+  await room.page.locator('.logo').click(); await room.page.waitForTimeout(1200);
+  check('the logo enters cinema', (await size()).width === 1600 && (await room.page.locator('.stage').boundingBox()).width > 1500);
+  await shot(room.page, 'cinema');
+  await room.page.keyboard.press('f'); await room.page.waitForTimeout(1500);
+  check('F leaves it and the canvas is the stage again', Math.abs((await size()).width - before.width) < 2);
+  await room.page.keyboard.press('m');
+  check('M turns the sound on', (await room.page.getByRole('button', { name: 'SONIDO' }).getAttribute('aria-pressed')) === 'true');
+  const azimuth = () => room.page.evaluate(() => window.__stage.azimuth);
+  await room.page.keyboard.down('d'); await room.page.waitForTimeout(4500); await room.page.keyboard.up('d');
+  check('the table turns a full lap sideways', Math.abs(await azimuth()) > Math.PI * 2, String(await azimuth()));
+  await room.page.keyboard.down('w'); await room.page.waitForTimeout(1900); await room.page.keyboard.up('w');
+  await room.page.waitForTimeout(900);
+  await shot(room.page, 'over-the-top');
+  await room.page.keyboard.press('r'); await room.page.waitForTimeout(2500);
+  await shot(room.page, 'recentred');
+  check('no console errors (cinema and orbit)', !room.errors.length, room.errors.join(' | '));
+  await room.page.close();
+
   const english = await open('/?demo=1&lang=en');
   const words = await english.page.locator('body').innerText();
-  check('?lang=en brings the English interface back', /APPROVAL CHAMBER/.test(words) && !/APROBACIONES|PROYECTOS/.test(words));
+  check('?lang=en brings the English interface back', /CONSTELLATION/.test(words) && !/CONSTELACIÓN|PROYECTOS/.test(words));
   await english.page.close();
 
   const phone = await open('/?demo=1&gl=1', { width: 390, height: 844 });
   await phone.page.getByText('PANELES').click();
   await phone.page.waitForTimeout(800);
-  check('phone can reach the approval chamber', await phone.page.locator('.req .decide').isVisible() && (await phone.page.locator('.rail.right').boundingBox()).x >= 0);
+  check('phone can reach the panels', await phone.page.locator('.stream').isVisible() && (await phone.page.locator('.rail.right').boundingBox()).x >= 0);
   check('phone, WebGL2 fallback: renders without page overflow', await phone.page.evaluate(() => window.__stats && !window.__stats.webgpu && document.documentElement.scrollWidth <= 390));
   check('no console errors (phone)', !phone.errors.length, phone.errors.join(' | '));
 } finally {

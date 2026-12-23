@@ -2,14 +2,13 @@
 import { t as tr } from '../core/i18n.js';
 import { state, on, emit, select, pulse, toast, bySalience, ALERT_KINDS } from '../core/store.js';
 import { statusText } from '../core/status.js';
-import { h, color, kindOf, fit, fmtTokens, reduced, MOD_K } from './dom.js';
-import { createBasins } from './basins.js';
+import { h, color, kindOf, fmtTokens, reduced, MOD_K } from './dom.js';
 import { createQueue } from './queue.js';
 import { createDials } from './dials.js';
-import { createChamber } from './chamber.js';
 import { createReservoirs } from './reservoirs.js';
 import { createConstellation } from './constellation.js';
-import { createSeismograph } from './seismograph.js';
+import { createProjects } from './projects.js';
+import { createLogo } from './logo.js';
 import { createStream } from './stream.js';
 import { createLabels } from './labels.js';
 import { createInspector } from './inspector.js';
@@ -24,56 +23,48 @@ export function createUI(stage) {
   const toggleSound = createAudio();
 
   // --- top bar
-  const logo = h('canvas', { 'aria-hidden': 'true' });
-  let energy = 0;
-  anim((dt, t) => {
-    const f = fit(logo);
-    if (!f) return;
-    const { ctx, w } = f, c = w / 2;
-    energy = Math.max(0, energy - dt * 1.6);
-    const busy = state.sessions.filter((x) => x.state === 'working').length;
-    ctx.beginPath();
-    for (let i = 0; i <= 72; i++) {
-      const a = (i / 72) * Math.PI * 2;
-      const spike = i % 6 === 0 ? 4 + Math.min(busy, 8) * 0.5 + energy * 5 + Math.sin(t * 3 + i) * 1.5 : 0;
-      const r = 10 + spike + Math.sin(a * 3 - t * 2) * 0.7;
-      ctx[i ? 'lineTo' : 'moveTo'](c + Math.cos(a + t * 0.3) * r, c + Math.sin(a + t * 0.3) * r);
-    }
-    const g = ctx.createRadialGradient(c - 5, c - 6, 1, c, c, 20);
-    g.addColorStop(0, '#fff'); g.addColorStop(0.3, '#6b748c'); g.addColorStop(0.75, '#0a0c12'); g.addColorStop(1, '#8b97b5');
-    ctx.fillStyle = g; ctx.fill();
-  });
+  const logo = createLogo(() => cinema());
 
   // every counter opens what it counts; its colour is the same one the agent wears everywhere
   const view = (filter, kind = null) => () => { emit('view', { filter, kind }); if (matchMedia('(max-width:860px)').matches) app.classList.add('drawers'); };
   const tokens = () => { const n = state.harnesses.filter((x) => x.tokens7d != null); return n.length ? fmtTokens(n.reduce((a, x) => a + x.tokens7d, 0)) : '--'; };
   const toQuotas = () => { const q = document.querySelector('.reservoirs'); q.scrollIntoView({ block: 'nearest' }); q.classList.remove('flash'); void q.offsetWidth; q.classList.add('flash'); };
   const count = (k) => state.sessions.filter((x) => kindOf(x) === k).length;
+  const one = (n, many, single) => (n === 1 ? single : many);
   const statDefs = [
-    [tr('AGENTS', 'AGENTES'), null, () => state.sessions.length, view('ALL')],
-    [tr('WORKING', 'ACTIVOS'), 'working', () => state.sessions.filter((x) => x.state === 'working').length, view('ACTIVE')],
-    [tr('CONTEXT', 'CONTEXTO'), 'context', () => count('context'), view('ALL', 'context')],
-    [tr('WAITING', 'ESPERAN'), 'waiting', () => count('waiting'), view('ATTN', 'waiting')],
-    [tr('AT LIMIT', 'SIN CUPO'), 'quota', () => count('quota'), view('ATTN', 'quota')],
-    [tr('FAULTS', 'FALLOS'), 'fault', () => count('fault'), view('ATTN', 'fault')],
-    [tr('TOKENS 7D', 'TOKENS 7D'), null, tokens, toQuotas],
+    [(n) => tr(one(n, 'AGENTS', 'AGENT'), one(n, 'AGENTES', 'AGENTE')), null, () => state.sessions.length, view('ALL')],
+    [(n) => tr('WORKING', one(n, 'ACTIVOS', 'ACTIVO')), 'working', () => state.sessions.filter((x) => x.state === 'working').length, view('ACTIVE')],
+    [() => tr('CONTEXT', 'CONTEXTO'), 'context', () => count('context'), view('ALL', 'context')],
+    [(n) => tr('WAITING', one(n, 'ESPERAN', 'ESPERA')), 'waiting', () => count('waiting'), view('ATTN', 'waiting')],
+    [() => tr('AT LIMIT', 'SIN CUPO'), 'quota', () => count('quota'), view('ATTN', 'quota')],
+    [(n) => tr(one(n, 'FAULTS', 'FAULT'), one(n, 'FALLOS', 'FALLO')), 'fault', () => count('fault'), view('ATTN', 'fault')],
+    [() => tr('TOKENS 7D', 'TOKENS 7D'), null, tokens, toQuotas],
   ];
   const stats = statDefs.map(([label, kind, get, open]) => {
-    const v = h('strong', {}, '0');
-    const box = h('button', { class: 'stat', type: 'button', onclick: open }, kind ? h('i') : null, v, h('span', {}, label));
+    const v = h('strong', {}, '0'), name = h('span');
+    const box = h('button', { class: 'stat', type: 'button', onclick: open }, kind ? h('i') : null, v, name);
     if (kind) box.style.setProperty('--c', color(kind));
-    return { box, v, get };
+    return { box, v, name, label, get };
   });
 
   const clock = h('span'), sub = h('small');
   const srcPip = h('span', { class: 'pip' }), srcText = h('span');
   // only said when what is on screen is not your live data
   const source = h('span', { class: 'chip', role: 'status' }, srcPip, srcText);
-  const cinemaBtn = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', title: tr('Cinema mode (M)', 'Modo cine (M)'), onclick: () => cinema() }, tr('CINEMA', 'CINE'));
-  const soundBtn = h('button', { class: 'chip opt', type: 'button', 'aria-pressed': 'false', title: tr('Sonification (S)', 'Sonido (S)'), onclick: () => sound() }, tr('SOUND', 'SONIDO'));
-  const cinema = () => cinemaBtn.setAttribute('aria-pressed', String(app.classList.toggle('cinema')));
+  const soundBtn = h('button', { class: 'chip opt', type: 'button', 'aria-pressed': 'false', title: tr('Sound (M)', 'Sonido (M)'), onclick: () => sound() }, tr('SOUND', 'SONIDO'));
+  // cinema: the side panels slide away and the stage takes their room. The 3D canvas is rendered window-wide
+  // meanwhile, so nothing is reallocated while it moves
+  let narrowing = 0;
+  const cinema = (on = !app.classList.contains('cinema')) => {
+    if (on === app.classList.contains('cinema')) return;
+    clearTimeout(narrowing);
+    stage.setWide(true);
+    app.classList.toggle('cinema', on);
+    logo.el.setAttribute('aria-pressed', String(on));
+    if (!on) narrowing = setTimeout(() => stage.setWide(false), reduced ? 0 : 700);
+  };
   const sound = () => soundBtn.setAttribute('aria-pressed', String(toggleSound()));
-  const resetView = () => stage.resetCamera();
+  const resetView = () => { stage.resetCamera(); map.fitAll(); };
   const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
   const nextAlert = () => {
     const list = state.sessions.filter((x) => ALERT_KINDS.includes(kindOf(x))).sort(bySalience);
@@ -84,14 +75,16 @@ export function createUI(stage) {
   const palette = createPalette([[tr('Cinema mode', 'Modo cine'), cinema], [tr('Toggle sound', 'Activar o quitar sonido'), sound], [tr('Reset camera', 'Recolocar la cámara'), resetView], [tr('Jump to next alert', 'Ir al siguiente aviso'), nextAlert], [tr('Fullscreen', 'Pantalla completa'), fullscreen]]);
 
   const top = h('header', { class: 'panel top' },
-    h('div', { class: 'brand' }, logo, h('div', {}, h('h1', {}, 'AGENT FERROFLUID'), h('p', {}, tr('AGENT MONITOR', 'MONITOR DE AGENTES')))),
+    h('div', { class: 'brand' }, logo.el, h('div', {}, h('h1', {}, 'AGENT FERROFLUID'), h('p', {}, tr('AGENT MONITOR', 'MONITOR DE AGENTES')))),
     h('div', { class: 'stats' }, stats.map((x) => x.box)),
-    h('div', { class: 'tools' }, h('div', { class: 'clock' }, clock, sub), source, soundBtn, cinemaBtn,
+    h('div', { class: 'tools' }, h('div', { class: 'clock' }, clock, sub), source, soundBtn,
       h('button', { class: 'chip opt', type: 'button', onclick: () => palette.open() }, MOD_K),
       h('button', { class: 'chip only-narrow', type: 'button', onclick: () => app.classList.toggle('drawers') }, tr('PANELS', 'PANELES'))));
 
-  const left = h('aside', { class: 'rail left', 'aria-label': tr('Basins and agents', 'Proyectos y agentes') }, createBasins(anim), createQueue(), createSeismograph(anim), createDials());
-  const right = h('aside', { class: 'rail right', 'aria-label': tr('Approvals, quotas and topology', 'Aprobaciones, cuotas y mapa') }, createChamber(anim), createReservoirs(), createStream(), createConstellation(anim));
+  const map = createConstellation(anim);
+  stage.map = map;
+  const left = h('aside', { class: 'rail left', 'aria-label': tr('Projects, quotas and agents', 'Proyectos, cuotas y agentes') }, createProjects(anim), createReservoirs(), createQueue(), createDials());
+  const right = h('aside', { class: 'rail right', 'aria-label': tr('Log and map', 'Registro y mapa') }, createStream(), map.el);
   app.prepend(top, left);
   app.append(right);
 
@@ -99,7 +92,7 @@ export function createUI(stage) {
   // the plotting marks of the concept: a compass that really shows where the camera looks from
   const compass = h('div', { class: 'compass', 'aria-hidden': 'true' }, h('i'), h('b', {}, 'N'));
   const toastEl = h('div', { class: 'toast off', role: 'status', 'aria-live': 'polite' });
-  host.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), compass, toastEl, h('div', { class: 'keys' }, tr(`${MOD_K} COMMAND · SPACE PULSE · N NEXT ALERT · R RESET · M CINEMA · S SOUND`, `${MOD_K} BUSCAR · ESPACIO PULSO · N SIGUIENTE AVISO · R RECOLOCAR · M CINE · S SONIDO`)));
+  host.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), compass, toastEl, h('div', { class: 'keys' }, tr(`${MOD_K} SEARCH · WASD MOVE · ENTER/⌫ ZOOM · SPACE PULSE · N NEXT ALERT · R RESET · F CINEMA · M SOUND`, `${MOD_K} BUSCAR · WASD MOVER · INTRO/⌫ ZOOM · ESPACIO PULSO · N AVISO · R RECOLOCAR · F CINE · M SONIDO`)));
   createInspector(anim, host);
   const labels = createLabels(stage, host);
 
@@ -111,7 +104,8 @@ export function createUI(stage) {
 
   function refreshTop() {
     for (const x of stats) {
-      const val = String(x.get());
+      const got = x.get(), val = String(got);
+      x.name.textContent = x.label(got);
       if (x.v.textContent !== val) { x.v.textContent = val; x.box.classList.remove('bump'); void x.box.offsetWidth; x.box.classList.add('bump'); }
     }
     const demo = state.mode === 'demo';
@@ -119,13 +113,15 @@ export function createUI(stage) {
     const sample = !demo && state.online && state.snapshot?.demo;
     source.hidden = !demo && state.online && !sample;
     srcText.textContent = demo ? 'DEMO' : !state.online ? tr('OFFLINE', 'SIN CONEXIÓN') : tr('SAMPLE DATA', 'DATOS DE MUESTRA');
-    srcPip.style.setProperty('--c', demo ? '#58e1ff' : !state.online ? '#ff2448' : '#ffc04d');
-    document.title = `${state.hitl.length ? `(${state.hitl.length}) ` : ''}Agent Ferrofluid`;
+    srcPip.style.setProperty('--c', demo ? '#38ccff' : !state.online ? '#ff4236' : '#ffd43b');
+    // the alert count, on the logo and on the browser tab, as Agent Canvas does
+    const alerts = state.sessions.filter((x) => ALERT_KINDS.includes(kindOf(x))).length;
+    logo.setAlerts(alerts);
+    document.title = `${alerts ? `(${alerts}) ` : ''}Agent Ferrofluid`;
   }
   on('change', refreshTop);
   on('mode', refreshTop);
   on('event', (e) => {
-    energy = Math.min(1.5, energy + (e.type === 'activity' ? 0.35 : 1));
     if (e.type !== 'spawn' && e.type !== 'status') return;
     if (ALERT_KINDS.includes(e.kind)) toast(`${e.session.project} · ${statusText(e.session)}`);
   });
@@ -139,16 +135,32 @@ export function createUI(stage) {
   tick();
   setInterval(tick, 500);
 
-  // --- input
+  // --- input. WASD/arrows and Enter/Backspace drive the map while the pointer or the focus is on it, the room otherwise
+  const PAN = { w: [0, 1], a: [1, 0], s: [0, -1], d: [-1, 0], arrowup: [0, 1], arrowleft: [1, 0], arrowdown: [0, -1], arrowright: [-1, 0] };
+  const held = new Set();
+  anim((dt) => {
+    let ax = 0, ay = 0;
+    for (const k of held) { ax += PAN[k][0]; ay += PAN[k][1]; }
+    if (map.hot()) map.drive(Math.sign(ax), Math.sign(ay), dt);
+    else if (ax || ay) stage.turn(Math.sign(ax) * dt * 1.8, Math.sign(ay) * dt * 1.4);
+  });
+  addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
+  addEventListener('blur', () => held.clear());
   addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return palette.isOpen ? palette.close() : palette.open(); }
-    if (e.metaKey || e.ctrlKey || e.altKey || palette.isOpen || e.target.matches?.('input,textarea')) return;
-    if (e.key === 'Escape') { select(null); app.classList.remove('drawers'); }
-    else if (e.key === ' ' && !e.target.closest?.('button,[role="slider"]')) { e.preventDefault(); pulse(state.selection?.type === 'project' ? state.selection.id : null); }
-    else if (e.key === 'm') cinema();
-    else if (e.key === 's') sound();
-    else if (e.key === 'r') resetView();
-    else if (e.key === 'n') nextAlert();
+    const key = e.key.toLowerCase();
+    if ((e.metaKey || e.ctrlKey) && key === 'k') { e.preventDefault(); return palette.isOpen ? palette.close() : palette.open(); }
+    if (e.metaKey || e.ctrlKey || e.altKey) return held.clear();
+    if (palette.isOpen || e.defaultPrevented || e.target.matches?.('input,textarea,[role="slider"]')) return;
+    const onButton = e.target.closest?.('button');
+    if (PAN[key]) { e.preventDefault(); held.add(key); }
+    else if (key === 'backspace' || (key === 'enter' && (!onButton || map.hot()))) { e.preventDefault(); if (map.hot()) map.zoom(key === 'enter' ? 1.9 : 1 / 1.9); else stage.zoomBy(key === 'enter' ? 0.7 : 1 / 0.7); }
+    else if (key === 'escape') { if (state.selection) select(null); else cinema(false); app.classList.remove('drawers'); }
+    else if (key === ' ' && !onButton) { e.preventDefault(); pulse(state.selection?.type === 'project' ? state.selection.id : null); }
+    else if (e.repeat) return;
+    else if (key === 'f') cinema();
+    else if (key === 'm') sound();
+    else if (key === 'r') resetView();
+    else if (key === 'n') nextAlert();
   });
   // --- frame loop: DOM canvases on their own rAF, labels in step with the 3D frame
   let last = performance.now(), t = 0;

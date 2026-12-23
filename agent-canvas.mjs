@@ -19,12 +19,12 @@ export async function findAgentCanvas(env = process.env) {
   if (env.AGENT_CANVAS_URL) return { url: env.AGENT_CANVAS_URL };
   if (await probe(MAIN) === 'real') return { url: MAIN };
   const own = await probe(OWN);
-  if (own === 'real') return { url: OWN, approvals: false };
+  if (own === 'real') return { url: OWN };
   if (own) return { url: MAIN, note: '4748 is taken by an Agent Canvas showing sample data' };
   const dir = path.resolve(env.AGENT_CANVAS_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'Agent Canvas'));
   if (!existsSync(path.join(dir, 'server.mjs'))) return { url: MAIN };
   const child = spawn(process.execPath, ['server.mjs'], { cwd: dir, env: { ...env, PORT: '4748' }, stdio: 'ignore' });
   process.on('exit', () => child.kill());
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => process.exit(0));
-  return { url: OWN, approvals: false, note: `started the Agent Canvas in ${dir}` };
+  return { url: OWN, note: `started the Agent Canvas in ${dir}` };
 }

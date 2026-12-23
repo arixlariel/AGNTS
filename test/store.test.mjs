@@ -5,7 +5,7 @@ globalThis.location = { search: '' };
 const store = await import('../public/core/store.js');
 const seen = [];
 store.on('event', (e) => seen.push(e.type));
-const snap = (sessions, hitl = []) => ({ sessions, hitl });
+const snap = (sessions) => ({ sessions });
 const s = (extra) => ({ id: 'a', project: 'p', state: 'working', lastActive: 1000, ...extra });
 
 test('turns snapshot differences into events', () => {
@@ -18,9 +18,9 @@ test('turns snapshot differences into events', () => {
   assert.deepEqual(seen, ['compact', 'activity', 'status', 'spawn', 'exit', 'exit']);
 });
 
-test('names each approval after its conversation or its folder', () => {
-  store.ingest(snap([s({ hitlPending: { id: 'h1' } })], [{ id: 'h1', sessionId: 'x' }, { id: 'h2', sessionId: 'y', cwd: 'C:\\work\\thing' }]));
-  assert.deepEqual(store.state.hitl.map((h) => [h.sessionId, h.project]), [['a', 'p'], ['y', 'thing']]);
+test('a project wears the most urgent colour among its agents, as in Agent Canvas', () => {
+  store.ingest(snap([s({}), s({ id: 'b', status: 'context', state: 'idle' })]));
+  assert.equal(store.state.projects[0].kind, 'context');
 });
 
 test('survives rubbish', () => {

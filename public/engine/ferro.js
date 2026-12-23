@@ -1,5 +1,6 @@
 // Rosensweig ferrofluid: a lattice of interacting peaks plus a capillary wave field, baked into a displaced disk mesh.
 import * as THREE from 'three/webgpu';
+import { KIND_COLOR } from '../core/status.js';
 
 const SPACING = 0.235; // peak spacing in unit-disk coordinates (the capillary wavelength)
 const PEAK_R = 0.245; // support radius of a single peak
@@ -7,16 +8,16 @@ const WAVE_N = 72;
 
 // Per status: field strength, spike height, swirl, jitter, ripple rings, and what the liquid is made of.
 const shape = (field, height, swirl, jitter, rings, tint, rough = 0.08) => ({ field, height, swirl, jitter, rings, tint, rough });
-const busy = (tint) => shape(0.9, 0.76, 0.2, 0.04, 0, tint, 0.045); // ferrofluid
+const busy = (tint) => shape(0.9, 0.76, 0.2, 0.04, 0, tint, 0.06); // ferrofluid
 const PRESET = {
-  done: shape(0.0, 0.1, 0.04, 0.0, 1, '#c3d6c8', 0.07), // still mercury
-  working: busy('#2c4652'),
-  check: busy('#8d929c'),
-  ship: busy('#7a672a'),
-  context: shape(0.55, 0.74, 0.08, 0.0, 0, '#3b478f', 0.1),
-  waiting: shape(0.5, 0.34, 0.0, 0.0, 0.4, '#8a332e'),
-  quota: shape(0.55, 0.3, -0.5, 0.6, 0, '#7a2257', 0.1),
-  fault: shape(0.55, 0.3, -0.5, 0.6, 0, '#2a2c31', 0.1),
+  done: shape(0.0, 0.1, 0.04, 0.0, 1, KIND_COLOR.done, 0.07), // still mercury
+  working: busy(KIND_COLOR.working),
+  check: busy(KIND_COLOR.check),
+  ship: busy(KIND_COLOR.ship),
+  context: shape(0.55, 0.74, 0.08, 0.0, 0, KIND_COLOR.context, 0.1),
+  waiting: shape(0.5, 0.34, 0.0, 0.0, 0.4, KIND_COLOR.waiting),
+  quota: shape(0.55, 0.3, -0.5, 0.6, 0, KIND_COLOR.quota, 0.1),
+  fault: shape(0.55, 0.3, -0.5, 0.6, 0, KIND_COLOR.fault, 0.1),
 };
 const NUMBERS = ['field', 'height', 'swirl', 'jitter', 'rings', 'rough'];
 
@@ -160,7 +161,10 @@ export class Ferro {
   #bake() {
     const n = this.n, h = this.h, cell = 2 / (n - 1);
     h.fill(0);
-    const R = PEAK_R, eps = 0.045 * this.tension ** 3, e1 = Math.sqrt(1 + eps * eps) - eps;
+    // roundness runs from needle (-1) through the natural peak (0) to soft dome (1)
+    const round = (this.tension - 1) / 0.6, needle = Math.max(0, -round), soft = Math.max(0, round);
+    const R = PEAK_R * (1 - 0.18 * needle + 0.22 * soft), tall = 1 + 0.45 * needle - 0.3 * soft;
+    const eps = 0.045, e1 = Math.sqrt(1 + eps * eps) - eps;
     for (const p of this.peaks) {
       if (p.a < 0.004) continue;
       const i0 = Math.max(0, Math.ceil((p.x - R + 1) / cell)), i1 = Math.min(n - 1, Math.floor((p.x + R + 1) / cell));
@@ -172,7 +176,10 @@ export class Ferro {
           const q = Math.sqrt(dx * dx + dz * dz) / R;
           if (q >= 1) continue;
           const s = 1 - (Math.sqrt(q * q + eps * eps) - eps) / e1; // rounded apex, concave flanks
-          const v = p.a * s * s * (0.35 + 0.65 * s);
+          let shape = s * s * (0.35 + 0.65 * s);
+          if (needle) shape += (s * s * s * s - shape) * needle;
+          else if (soft) shape += ((1 - q * q) ** 2 - shape) * soft;
+          const v = p.a * tall * shape;
           h[j * n + i] += v * v * v; // p-norm blend: smooth saddles between neighbours
         }
       }

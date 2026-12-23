@@ -44,14 +44,15 @@ test('never serves files outside public/ and three', async () => {
   assert.equal((await call('/%E0%A4%A')).status, 400);
 });
 
-test('actions need POST and the preflight header', async () => {
-  const body = JSON.stringify({ id: 'h1', decision: 'allow' });
-  assert.equal((await call('/api/hitl/resolve', { method: 'POST', body })).status, 405);
-  assert.equal((await call('/api/hitl/resolve')).status, 405);
+test('the only action needs POST and the preflight header', async () => {
+  const body = JSON.stringify({ cwd: '/x/bare' });
+  assert.equal((await call('/api/open-editor', { method: 'POST', body })).status, 405);
+  assert.equal((await call('/api/open-editor')).status, 405);
   assert.equal((await call('/api/state', { method: 'DELETE' })).status, 405);
-  assert.equal((await call('/api/claims/release', { method: 'POST', headers: { 'x-monolith-ui': '1' } })).status, 405);
-  assert.equal(canvas.calls.filter((c) => c.method === 'POST').length, 0);
-  assert.equal((await call('/api/hitl/resolve', { method: 'POST', headers: { 'x-monolith-ui': '1' }, body })).status, 200);
+  // nothing else of Agent Canvas can be changed from here: not its map, its claims or its approvals
+  for (const p of ['/api/layout', '/api/claims/release', '/api/hitl/resolve']) assert.equal((await call(p, { method: 'POST', headers: { 'x-monolith-ui': '1' }, body })).status, 405, p);
+  assert.equal(canvas.calls.filter((c) => c.method !== 'GET').length, 0);
+  assert.equal((await call('/api/open-editor', { method: 'POST', headers: { 'x-monolith-ui': '1' }, body })).status, 200);
   const sent = canvas.calls.at(-1);
   assert.deepEqual([sent.header, sent.body], ['1', body]);
 });

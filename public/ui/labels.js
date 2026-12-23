@@ -5,7 +5,7 @@ import { h, s, color, reduced } from './dom.js';
 import { t as tr, kindName } from '../core/i18n.js';
 
 // what needs you first, then who is busy
-export const needs = (p) => [p.counts.waiting && `${p.counts.waiting} ${tr('WAITING', p.counts.waiting > 1 ? 'ESPERAN' : 'ESPERA')}`, p.counts.quota && `${p.counts.quota} ${tr('AT LIMIT', 'SIN CUPO')}`, p.counts.fault && `${p.counts.fault} ${tr('FAULT', 'FALLO')}${p.counts.fault > 1 ? 'S' : ''}`, `${p.working}/${p.sessions.length} ${tr('WORKING', 'ACTIVOS')}`].filter(Boolean).join(' · ');
+export const needs = (p) => [p.counts.waiting && `${p.counts.waiting} ${tr('WAITING', p.counts.waiting > 1 ? 'ESPERAN' : 'ESPERA')}`, p.counts.quota && `${p.counts.quota} ${tr('AT LIMIT', 'SIN CUPO')}`, p.counts.fault && `${p.counts.fault} ${tr('FAULT', 'FALLO')}${p.counts.fault > 1 ? 'S' : ''}`, `${p.working}/${p.sessions.length} ${tr('WORKING', p.working === 1 ? 'ACTIVO' : 'ACTIVOS')}`].filter(Boolean).join(' · ');
 
 export function createLabels(stage, host) {
   const svg = s('svg');
@@ -25,7 +25,7 @@ export function createLabels(stage, host) {
     frame.append(lines, brackets); svg.append(frame);
     const title = h('strong', {}, tr('WAITING FOR YOU', 'TE ESPERA')), sub = h('span');
     const btn = h('button', { class: 'tag sight-tag', type: 'button', onclick: () => select({ type: 'session', id }) }, title, sub);
-    const lead = s('path'); layer.append(btn); svg.append(lead);
+    const lead = s('path', { class: 'lead' }); layer.append(btn); svg.append(lead);
     return { frame, lines, brackets, btn, sub, lead };
   }
 
