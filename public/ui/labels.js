@@ -5,7 +5,9 @@ import { h, s, color, reduced } from './dom.js';
 import { t as tr, kindName } from '../core/i18n.js';
 
 // what needs you first, then who is busy
-export const needs = (p) => [p.counts.waiting && `${p.counts.waiting} ${tr('WAITING', p.counts.waiting > 1 ? 'ESPERAN' : 'ESPERA')}`, p.counts.quota && `${p.counts.quota} ${tr('AT LIMIT', 'SIN CUPO')}`, p.counts.fault && `${p.counts.fault} ${tr('FAULT', 'FALLO')}${p.counts.fault > 1 ? 'S' : ''}`, `${p.working}/${p.sessions.length} ${tr('WORKING', p.working === 1 ? 'ACTIVO' : 'ACTIVOS')}`].filter(Boolean).join(' · ');
+/** What a project is asking for, most urgent first. */
+export const asks = (p) => [p.counts.waiting && `${p.counts.waiting} ${tr('WAITING', p.counts.waiting > 1 ? 'ESPERAN' : 'ESPERA')}`, p.counts.quota && `${p.counts.quota} ${tr('QUOTA', 'CUOTA')}`, p.counts.fault && `${p.counts.fault} ${tr('FAULT', 'FALLO')}${p.counts.fault > 1 ? 'S' : ''}`].filter(Boolean);
+export const needs = (p) => [...asks(p), `${p.working}/${p.sessions.length} ${tr('WORKING', p.working === 1 ? 'ACTIVO' : 'ACTIVOS')}`].join(' · ');
 
 export function createLabels(stage, host) {
   const svg = s('svg');

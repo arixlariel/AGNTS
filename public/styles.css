@@ -5,7 +5,8 @@
   --top:46px; --left:238px; --right:264px; --gap:6px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:var(--bg);color:var(--ink);font:11px/1.45 var(--mono);overflow:hidden;-webkit-font-smoothing:antialiased}
+html,body{height:100%;background:var(--bg);color:var(--ink);font:11px/1.45 var(--mono);overflow:hidden;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none}
+input,textarea{-webkit-user-select:text;user-select:text}
 button,input{font:inherit;color:inherit;background:none;border:0}
 button{cursor:pointer}
 button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);outline-offset:2px}
@@ -37,11 +38,9 @@ button:focus-visible,[tabindex]:focus-visible{outline:1px solid var(--working);o
 /* top bar */
 .top{grid-area:top;flex-direction:row;align-items:center;justify-content:space-between;padding:0 12px;gap:14px}
 .brand{display:flex;align-items:center;gap:10px;min-width:0}
-.logo{position:relative;flex:none;width:32px;height:32px;padding:0;border-radius:50%;transition:scale .2s}
+.logo{flex:none;width:32px;height:32px;padding:0;border-radius:50%;transition:scale .2s}
 .logo img{display:block;width:32px;height:32px}
 .logo:hover{scale:1.08}
-.logo b{position:absolute;top:-4px;right:-7px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:var(--waiting);color:#fff;font:700 9px/15px var(--mono);text-align:center}
-.logo b[hidden]{display:none}
 .brand h1{font:600 13px/1.1 var(--mono);letter-spacing:.04em;white-space:nowrap}
 .brand p{color:var(--ink3);letter-spacing:.1em;font-size:9px;white-space:nowrap}
 .stats{display:flex;gap:9px}
@@ -89,7 +88,7 @@ span.chip{cursor:default}
 .field{flex:none}
 .note{padding:0 9px 6px;color:var(--ink3);font-size:9px;letter-spacing:.06em;text-align:center}
 .dials{display:grid;grid-template-columns:repeat(3,1fr);padding:6px 4px 8px}
-.dial{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:ns-resize;touch-action:none;user-select:none}
+.dial{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:ns-resize;touch-action:none}
 .dial svg{width:54px;height:54px}
 .dial span{font-size:8.5px;letter-spacing:.16em;color:var(--ink3)}
 .dial strong{font:700 15px/1 var(--mono);letter-spacing:.08em}

@@ -36,7 +36,7 @@ export function createUI(stage) {
     [(n) => tr('WORKING', one(n, 'ACTIVOS', 'ACTIVO')), 'working', () => state.sessions.filter((x) => x.state === 'working').length, view('ACTIVE')],
     [() => tr('CONTEXT', 'CONTEXTO'), 'context', () => count('context'), view('ALL', 'context')],
     [(n) => tr('WAITING', one(n, 'ESPERAN', 'ESPERA')), 'waiting', () => count('waiting'), view('ATTN', 'waiting')],
-    [() => tr('AT LIMIT', 'SIN CUPO'), 'quota', () => count('quota'), view('ATTN', 'quota')],
+    [() => tr('QUOTA', 'CUOTA'), 'quota', () => count('quota'), view('ATTN', 'quota')],
     [(n) => tr(one(n, 'FAULTS', 'FAULT'), one(n, 'FALLOS', 'FALLO')), 'fault', () => count('fault'), view('ATTN', 'fault')],
     [() => tr('TOKENS 7D', 'TOKENS 7D'), null, tokens, toQuotas],
   ];
@@ -60,7 +60,7 @@ export function createUI(stage) {
     clearTimeout(narrowing);
     stage.setWide(true);
     app.classList.toggle('cinema', on);
-    logo.el.setAttribute('aria-pressed', String(on));
+    logo.setAttribute('aria-pressed', String(on));
     if (!on) narrowing = setTimeout(() => stage.setWide(false), reduced ? 0 : 700);
   };
   const sound = () => soundBtn.setAttribute('aria-pressed', String(toggleSound()));
@@ -75,7 +75,7 @@ export function createUI(stage) {
   const palette = createPalette([[tr('Cinema mode', 'Modo cine'), cinema], [tr('Toggle sound', 'Activar o quitar sonido'), sound], [tr('Reset camera', 'Recolocar la cámara'), resetView], [tr('Jump to next alert', 'Ir al siguiente aviso'), nextAlert], [tr('Fullscreen', 'Pantalla completa'), fullscreen]]);
 
   const top = h('header', { class: 'panel top' },
-    h('div', { class: 'brand' }, logo.el, h('div', {}, h('h1', {}, 'AGENT FERROFLUID'), h('p', {}, tr('AGENT MONITOR', 'MONITOR DE AGENTES')))),
+    h('div', { class: 'brand' }, logo, h('div', {}, h('h1', {}, 'AGENT FERROFLUID'), h('p', {}, tr('AGENT MONITOR', 'MONITOR DE AGENTES')))),
     h('div', { class: 'stats' }, stats.map((x) => x.box)),
     h('div', { class: 'tools' }, h('div', { class: 'clock' }, clock, sub), source, soundBtn,
       h('button', { class: 'chip opt', type: 'button', onclick: () => palette.open() }, MOD_K),
@@ -114,9 +114,8 @@ export function createUI(stage) {
     source.hidden = !demo && state.online && !sample;
     srcText.textContent = demo ? 'DEMO' : !state.online ? tr('OFFLINE', 'SIN CONEXIÓN') : tr('SAMPLE DATA', 'DATOS DE MUESTRA');
     srcPip.style.setProperty('--c', demo ? '#38ccff' : !state.online ? '#ff4236' : '#ffd43b');
-    // the alert count, on the logo and on the browser tab, as Agent Canvas does
+    // the alert count, on the browser tab, as Agent Canvas does
     const alerts = state.sessions.filter((x) => ALERT_KINDS.includes(kindOf(x))).length;
-    logo.setAlerts(alerts);
     document.title = `${alerts ? `(${alerts}) ` : ''}Agent Ferrofluid`;
   }
   on('change', refreshTop);

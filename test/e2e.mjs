@@ -28,7 +28,8 @@ try {
   check('nothing injected', !(await page.evaluate(() => window.pwned)) && !(await page.locator('.q-list img').count()));
   check('no approvals panel, no old panels', !(await page.locator('.chamber, .basins, .seismo').count()));
   check('quotas show only what is reported', !/Sin límite|TOKENS GASTADOS/.test(await page.locator('.reservoirs').innerText()) && (await page.locator('.reservoirs .harness').first().locator('.limit').count()) === 0);
-  check('the alert count is on the logo and the tab', (await page.locator('.logo b').innerText()) === '4' && (await page.title()) === '(4) Agent Ferrofluid');
+  check('the alert count is on the tab, not on the logo', !(await page.locator('.logo b').count()) && (await page.title()) === '(4) Agent Ferrofluid');
+  check('text cannot be selected, the search field can', await page.evaluate(() => getComputedStyle(document.body).userSelect === 'none' && [...document.querySelectorAll('input')].every((i) => getComputedStyle(i).userSelect === 'text')));
   check('one agent is singular', /\b1\s+ACTIVO\b/.test(await page.locator('.top').innerText()));
   check('no demo switch, no UTC, no cinema button', !/\bDEMO\b|UTC|CINE/.test(await page.locator('.top').innerText()));
   check('the log has the last 24 hours and scrolls', canvas.calls.some((c) => c.url.startsWith('/api/session')) && await page.locator('.stream ol').evaluate((e) => getComputedStyle(e).overflowY === 'auto'));

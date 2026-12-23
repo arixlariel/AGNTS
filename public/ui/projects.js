@@ -3,7 +3,7 @@
 import { t } from '../core/i18n.js';
 import { state, on, select, findSession } from '../core/store.js';
 import { h, panel, fit, color } from './dom.js';
-import { needs } from './labels.js';
+import { asks } from './labels.js';
 
 const SPAN = 90, RATE = 30; // seconds shown, samples per second
 const LEN = SPAN * RATE, LANE = 27, LEFT = 100;
@@ -52,7 +52,7 @@ export function createProjects(anim) {
   });
   canvas.addEventListener('pointermove', (e) => {
     const p = lanes.get(nameAt(e).name)?.p;
-    canvas.title = p ? `${p.name} · ${needs(p)}` : '';
+    canvas.title = p ? [p.name, ...asks(p)].join(' · ') : '';
   });
 
   anim((dt) => {
