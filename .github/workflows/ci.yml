@@ -28,7 +28,7 @@ jobs:
           node backend/server.mjs --demo &
           state=$(curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:4747/api/state)
           [[ $state == *'"demo":true'* ]]
-          for port in 4747 4795 4796; do
+          for port in 4747 4795 4798; do
             page=$(curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:$port/)
             [[ $page == *'<html'* ]]
           done

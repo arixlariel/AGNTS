@@ -3,7 +3,7 @@ import path from 'node:path';
 import { pathKey } from './util.mjs';
 import { readJsonCached, writeJsonAtomic } from './storage.mjs';
 
-const KEY = /^(pos2|rt5|style1|item5|meadow1|species6):/, MAX = 5000;
+const KEY = /^(pos2|rt5|style1|item5|meadow1|species6|origami1):/, MAX = 5000;
 const valid = (k, v) => KEY.test(k) && k.length < 600 && Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(n) && Math.abs(n) < 1e6);
 const fileOf = (dir) => path.join(dir, 'canvas.layout.json');
 

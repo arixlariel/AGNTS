@@ -15,7 +15,7 @@ export const APPS = {
   // los editores la abren en un marco propio y sus textos llevan estilos en línea
   canvas: { name: 'Agent Canvas', port: 4747, inlineStyle: true, frames: ' vscode-webview: vscode-file:' },
   ferrofluid: { name: 'Agent Ferrofluid', port: 4795, inlineStyle: true },
-  embryo: { name: 'Agent Embryo', port: 4796 },
+  origami: { name: 'Agent Origami', port: 4798 },
 };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 

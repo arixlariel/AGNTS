@@ -1,12 +1,12 @@
 # AGNTS — Project Rules
 
 ## Stack
-- Node.js ESM (`>=22.13`). One backend (`backend/`), modules shared with the browser (`shared/`) and three fronts (`front/canvas` Canvas 2D, `front/ferrofluid` three.js/WebGPU, `front/embryo` own WebGL2).
+- Node.js ESM (`>=22.13`). One backend (`backend/`), modules shared with the browser (`shared/`) and three fronts (`front/canvas` Canvas 2D, `front/ferrofluid` and `front/origami` three.js/WebGPU).
 - The backend and Canvas have no runtime dependencies; `three` is only for drawing Ferrofluid.
 
 ## Commands
-- `npm start`: the three fronts in one process (4747 Canvas, 4795 Ferrofluid, 4796 Embryo). `npm run canvas|ferrofluid|embryo` for one; `PORT` only with one; `--demo`, `--open`.
-- `npm test`: unit tests. `npm run test:e2e`: Ferrofluid and Embryo in a browser over a fake backend. `npm run parity`: Embryo against `test/embryo/concept.jpg` (needs a running server).
+- `npm start`: the three fronts in one process (4747 Canvas, 4795 Ferrofluid, 4798 Origami). `npm run canvas|ferrofluid|origami` for one; `PORT` only with one; `--demo`, `--open`.
+- `npm test`: unit tests. `npm run test:e2e`: Ferrofluid and Origami in a browser over a fake backend. The concept images are kept outside git in `docs/concepts/`.
 - `npm run check`: syntax, secrets, personal paths and emails (files and unpushed commits), big files and tests; run it before every push.
 - `npm run doctor`: what the app finds on this machine.
 - `node backend/cli.mjs <cmd>`: zero-token CLI for agents (`status`, `brief`, `handoff`, `claim`, `release`, `claims`, `unnamed`, `name`).
@@ -24,7 +24,7 @@
 2. `sessions.mjs` joins them, `projects.mjs` groups folders and `folders.mjs` follows the ones that are renamed or moved, `signals.mjs` decides the status, `compaction.mjs` and `git.mjs` add their part.
 3. `snapshot.mjs` is the only source of truth for the web server (`backend/http.mjs` serves any front, `backend/server.mjs` starts them), the embedded view (`mcp.mjs` + `view.mjs`) and the terminal (`cli.mjs`). `api.mjs` holds every route; `activity.mjs`, `office.mjs`, `claims.mjs`, `editor.mjs`, `layout.mjs` and `config.mjs` do the work behind them.
 
-**Fronts**: `front/ferrofluid` is `core/` (data), `engine/` (3D), `ui/` (panels), with `importmap.json` for three. `front/embryo` is `data/` (model, no DOM), `model/` (islands as distance fields, meshed in workers), `render/`, `scene/`, `ui/`.
+**Fronts**: `front/ferrofluid` is `core/` (data), `engine/` (3D), `ui/` (panels), with `importmap.json` for three. `front/origami` is `data/` (model and demo, no DOM), `engine/` (camera, materials, folded and built pieces, clusters, stage), `ui/` (captions, panel, search, away).
 
 **A new front or route**: every front gets the same API and the same `x-agent-canvas` header for writes. What may differ per front lives only in `APPS` (`backend/http.mjs`).
 
@@ -47,5 +47,5 @@
 - **Ages in words, names in one line:** a finished agent says `Hace 4 días` (`doneText`), never `4d` nor `Terminó hace`; durations (`3h 20m`) stay short. A conversation whose title is only a raw prompt takes its name from `~/.agents/names.json` (`backend/lib/names.mjs`), shared with the other Agent apps and keyed by session id: `node backend/cli.mjs unnamed` lists the ones left and `node backend/cli.mjs name <id> "<text>"` names one. No model is ever called from the app.
 - **Text and focus:** texts cannot be selected, except the search box and the activity of the panel. The focus ring only shows while moving with Tab (`body.keys`), dashed in ink, never the blue one of the browser. Escape and a click outside close one thing at a time (`closeOne` in `front/canvas/app.js`), even if the key is held: the right panel, then the radial menu; on narrow screens the menu covers the panel, so it goes first. The separator dots (`.dot`) sit at half the height of the capitals.
 - **UI specificity & cleanup (`front/canvas/style.css`, `front/canvas/panel.js`, `front/canvas/app.js`):** use `:where(...)` (not `:is(#detail, ...)`) for generic button styling so `.orow` and `.hcard` keep priority; never show phase names (`Arrecife`/`Tinta`/etc.) or redundant color dots next to clicked item names, and never include a `resume` copy button. The stroke of the status phrase is a canvas inside `.phrase` (`dressPhrase`), so it scrolls and is cut with its text: do not paint it on `#art-layer`. The tab icon is the drawing of the menu button on its watercolor stain, with no count.
-- **Embryo draws by code:** nothing its page loads may ask for a picture (`test/embryo/seo.test.mjs`), no `innerHTML`, no inline style, code under 64 KB compressed.
+- **Origami, one cluster per project (`front/origami`):** place and architecture are for life and saved through `/api/layout` as `origami1:dir:<cwd>` = `[slot, variant]`. Desks are coloured with the shared status colours (`GARDEN_COLOR`), everything else stays paper, concrete, wood and copper. All geometry and textures are made by code. No `innerHTML`, no inline style.
 - **Ferrofluid never re-derives a status:** words are checked one by one against `shared/status.js` (`test/ferrofluid/status.test.mjs`); its camera never leaves the room or goes under the table.

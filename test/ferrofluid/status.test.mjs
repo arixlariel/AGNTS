@@ -32,7 +32,7 @@ test('phrases read as on Agent Canvas', () => {
   assert.equal(statusText({ status: 'context', ctx: { used: 150_000, max: 200_000 } }, now), 'Contexto al 75%');
 });
 
-// word for word against the shared module Canvas and Embryo use: a change there shows up here
+// word for word against the shared module Canvas and Origami use: a change there shows up here
 test('phrases and activity lines match the shared ones', async () => {
   const { statusPhrase } = await import('../../shared/status.js');
   const their = await import('../../shared/tools.js');

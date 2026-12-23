@@ -6,7 +6,7 @@ const browser = await chromium.launch(launchArgs), page = await browser.newPage(
 page.on('console', (m) => m.type() === 'error' && console.log('console:', m.text()));
 page.on('pageerror', (e) => console.log('pageerror:', e.message));
 await page.goto(url);
-await page.waitForSelector('body.ready.built', { timeout: 40_000 }).catch(() => console.log('not ready'));
-await page.waitForTimeout(900);
+await page.waitForSelector('body.ready', { timeout: 40_000 }).catch(() => console.log('not ready'));
+await page.waitForTimeout(2500);
 await page.screenshot({ path: out });
 await browser.close();

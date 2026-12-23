@@ -1,10 +1,10 @@
 # Instalar AGNTS
 
-El backend y Canvas no tienen dependencias; Ferrofluid necesita `npm install` para dibujar (three). Descárgalo con `git clone https://github.com/arixlariel/AGNTS.git` y sigue los pasos a mano dentro de su carpeta, o abre en ella Claude Code, Codex o Antigravity y pega el [prompt del final](#prompt-para-tu-agente).
+El backend y Canvas no tienen dependencias; Ferrofluid y Origami necesitan `npm install` para dibujar (three). Descárgalo con `git clone https://github.com/arixlariel/AGNTS.git` y sigue los pasos a mano dentro de su carpeta, o abre en ella Claude Code, Codex o Antigravity y pega el [prompt del final](#prompt-para-tu-agente).
 
 1. Instala [Node](https://nodejs.org) 22.13 o superior. `node --version` dice cuál tienes.
 2. `npm run doctor` comprueba la máquina: qué herramientas encuentra, dónde guardan sus sesiones y con qué se abren las carpetas.
-3. `npm install` y `npm start`. Abre `http://127.0.0.1:4747` (Canvas), `:4795` (Ferrofluid) o `:4796` (Embryo).
+3. `npm install` y `npm start`. Abre `http://127.0.0.1:4747` (Canvas), `:4795` (Ferrofluid) o `:4798` (Origami).
 
 Sin ninguna conversación de Claude Code, Codex o Antigravity se muestran datos de ejemplo.
 

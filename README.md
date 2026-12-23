@@ -6,13 +6,13 @@ Tus agentes de Claude Code, Codex y Antigravity, en tres vistas sobre los mismos
 |---|---|---|
 | [Agent Canvas](front/canvas) | Lienzo de acuarela: cada proyecto una mancha, cada conversación algo que vive dentro | http://127.0.0.1:4747 |
 | [Agent Ferrofluid](front/ferrofluid) | Un estudio 3D: estanques de ferrofluido y una esfera por agente | http://127.0.0.1:4795 |
-| [Agent Embryo](front/embryo) | Un atlas abisal: islas flotantes y cápsulas vivas | http://127.0.0.1:4796 |
+| [Agent Origami](front/origami) | Maquetas de papel y hormigón: un clúster por proyecto | http://127.0.0.1:4798 |
 
 ```bash
 git clone https://github.com/arixlariel/AGNTS.git
 cd AGNTS
-npm install              # solo lo necesita Ferrofluid (three)
-npm start                # las tres; o npm run canvas | ferrofluid | embryo
+npm install              # lo necesitan Ferrofluid y Origami (three)
+npm start                # las tres; o npm run canvas | ferrofluid | origami
 npm run demo             # con datos de ejemplo
 ```
 
@@ -66,11 +66,11 @@ Cada proyecto es un estanque y cada agente una esfera. Estanque liso: nadie trab
 
 Clic selecciona, arrastrar o WASD gira, la rueda acerca, `⌘K`/`Ctrl+K` o `/` busca, `N` salta a la siguiente alerta, espacio lanza un pulso, `R` recoloca y clic en el logo entra en modo cine. En la constelación se arrastra, se usa la rueda y las flechas. `?lang=en` pone la interfaz en inglés, `?demo=1` usa un simulador y `?gl=1` fuerza WebGL2.
 
-## Agent Embryo
+## Agent Origami
 
-Cada proyecto es una isla y cada conversación una cápsula: con medusa si trabaja, publica, se comprueba o ha terminado; farol de latón si te necesita; tormenta si el contexto es grande. Los proyectos en reposo orbitan una perla. La escena se construye por código en el navegador (WebGL2), sin imágenes.
+Cada proyecto es un clúster de papel y hormigón con su arquitectura (núcleo plegado, taller con pabellón o bloques escalonados), que conserva para siempre igual que su sitio. Cada agente tiene una mesa del color de su estado: grulla si trabaja, sobre lacrado si te espera o llegó a su límite, papel arrugado y chispas si se paró, avión si publica, escarabajo si pasa tests, estrella si el contexto es grande y cubo si ha terminado. Los subagentes son grullas pequeñas junto a su mesa. Un puente con un sello de lacre señala la aprobación pendiente. Los proyectos en reposo quedan plegados en un paquete. Los hilos rojos y los aviones entre clústeres son solo ambiente.
 
-Arrastrar, WASD o flechas mueven; la rueda, `+` y `-` acercan; `⌘K`/`Ctrl+K` o `/` busca; `N` va al siguiente que te espera; `F` lo ve todo; `I` abre el menú radial y `Esc` cierra. `?demo=1` enseña datos de ejemplo.
+Arrastrar, WASD o flechas mueven; la rueda, `+` y `-` acercan; `⌘K`/`Ctrl+K` o `/` busca; `N` va al siguiente que te espera; `F` lo ve todo y `Esc` cierra. `?demo=1` enseña datos de ejemplo y `?gl=1` fuerza WebGL2. Todo se dibuja por código, sin imágenes.
 
 ## Dentro del chat
 
@@ -130,7 +130,7 @@ El formato de estos registros no es público en Codex ni en Antigravity y puede 
 
 ```bash
 npm test              # pruebas del backend y de las tres vistas
-npm run test:e2e      # Ferrofluid (Chrome) y Embryo (Chromium de Playwright) de principio a fin
+npm run test:e2e      # Ferrofluid (Chrome) y Origami (Chromium de Playwright) de principio a fin
 npm run check         # sintaxis, secretos, rutas y correos personales, archivos grandes y tests: antes de subir
 npm run doctor        # qué encuentra en esta máquina
 ```

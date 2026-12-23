@@ -29,5 +29,8 @@ export const STATUS_COLOR = { waiting: 'bermellon', quota: 'garanza', error: 'si
 export const COLOR_PRIORITY = ['bermellon', 'garanza', 'siena', 'violeta', 'plomo', 'ocre', 'indigo', 'salvia'];
 export const ALERT_COLORS = COLOR_PRIORITY.slice(0, 3);
 export const isAlertStatus = (status) => ALERT_COLORS.includes(STATUS_COLOR[status]);
+export const pigmentOf = (s) => STATUS_COLOR[s.status] || (s.state === 'working' ? 'indigo' : 'salvia');
+/** De más a menos urgente y, a igualdad, lo más reciente. */
+export const bySalience = (a, b) => COLOR_PRIORITY.indexOf(pigmentOf(a)) - COLOR_PRIORITY.indexOf(pigmentOf(b)) || (b.lastActive || 0) - (a.lastActive || 0);
 // Al pasar a uno de estos colores cae una gota sobre el agente
 export const PULSE = new Set(['bermellon', 'ocre', 'siena', 'violeta', 'garanza', 'plomo']);
