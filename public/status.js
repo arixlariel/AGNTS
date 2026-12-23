@@ -7,7 +7,7 @@ export const ctxWarnHit = (s, cfg = {}) => Boolean(s.ctx && s.ctx.used >= (cfg.c
 
 /** Lo esencial de un comando: programa, subcomando y objetivo, sin opciones ni carpetas. */
 const shortCommand = (c) => {
-  const parts = String(c).split(/\s*(?:&&|\|\||[|;])\s*/).filter(Boolean);
+  const parts = String(c).split(/&&|\|\||[|;]/).map((x) => x.trim()).filter(Boolean);
   const words = (parts.find((x) => !/^cd\s/.test(x)) || parts[0] || '').split(/\s+/).filter((w) => w && !w.startsWith('-'));
   return words.slice(0, 3).map((w) => (/[\\/]/.test(w) && w.length > 18 ? w.split(/[\\/]/).filter(Boolean).pop() : w)).join(' ');
 };

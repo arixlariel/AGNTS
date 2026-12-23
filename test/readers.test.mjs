@@ -128,6 +128,13 @@ test('Claude: subagentes con su padre y su encargo; fuera las copias huérfanas 
   assert.deepEqual([sub.parentId, sub.title, sub.state], ['claude:padre', 'Explorar el repo', 'idle']);
 });
 
+test('registros: una línea con otra forma se salta, y releer no apunta nada dos veces', () => {
+  const file = claude('raro', [asks(now - 9000, 'Uno'), { type: 'assistant', cwd: app, timestamp: iso(now - 8000), message: { content: [null] } }, says(now - 7000, [{ type: 'text', text: 'Dos' }])]);
+  for (let i = 0; i < 3; i++) assert.deepEqual(eventsOf(read()[0]).map((e) => e.text), ['Uno', 'Dos']);
+  fs.appendFileSync(file, jsonl([asks(now - 6000, 'Tres')]));
+  assert.deepEqual(eventsOf(read()[0]).map((e) => e.text), ['Uno', 'Dos', 'Tres']);
+});
+
 test('registros: CRLF, líneas dañadas, una línea a medias, archivo recortado y líneas enormes', () => {
   const line = JSON.stringify(uses(now, 'a', 'Bash', { command: 'uno' }));
   const file = put('.claude/projects/-p/s.jsonl', `${line}\r\n{"roto":\n\n${line.slice(0, 60)}`);

@@ -85,8 +85,19 @@ test('tipo de tarea: cuenta el programa que se lanza, no las palabras que nombra
   for (const [command, task] of [
     ['cd app && git commit -m "arregla el build"', 'shipped'], ['npm test 2>&1 | tail -5', 'debug'], ['CI=1 npx playwright test', 'debug'], ['node --test', 'debug'], ['pnpm run build', 'build'], ['npm test && git push', 'shipped'],
     ['vercel --prod', 'deploy'], ['docker build -t x .', 'build'], ['npm audit', 'security'], ['npx lighthouse http://localhost', 'seo'], ['python3 -m pytest', 'debug'],
-    ['grep -rn "npm test|git push" .', undefined], ["cat > a.sh <<'EOF'\ngit push\nEOF", undefined], ['echo git push', undefined], ['ls make', undefined], ['git status', undefined], ['makeup', undefined], ['', undefined],
+    ['grep -rn "npm test|git push" .', undefined], ["cat > a.sh <<'EOF'\ngit push\nEOF", undefined], ['cat <<EOF > a.txt && npm test\ngit push\nEOF', 'debug'], ['grep x <<< foo && npm run build', 'build'], ['echo "git push', undefined], ['echo git push', undefined], ['ls make', undefined], ['git status', undefined], ['makeup', undefined], ['', undefined],
   ]) assert.equal(taskOf(command), task, command);
+});
+
+test('textos enormes y repetitivos: no dejan pensando al servidor', () => {
+  const t0 = performance.now();
+  for (const bit of ['a', ' ', '\n', '\\', '\\"', '"', "'", '<<a', '<<a\n', '[', '[a](', '**a', 'a/', 'A=1 ', 'cd a && ']) {
+    for (const head of ['', 'cmd:"', 'node ']) {
+      const text = head + bit.repeat(100_000 / bit.length);
+      toolEvent(1, 'Bash', { command: text }); toolEvent(1, 'exec', text); toolEvent(1, 'apply_patch', text); event(1, 'say', text);
+    }
+  }
+  assert.ok(performance.now() - t0 < 8000, `${Math.round(performance.now() - t0)} ms`);
 });
 
 test('frases: dicen qué hace cada herramienta y caben en una línea', () => {
