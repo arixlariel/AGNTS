@@ -44,7 +44,7 @@ const api = createApi({ dir: DIR, config, hitl, getState: () => { fresh(); retur
 
 /* ───────── peticiones ───────── */
 const HEADERS = {
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin',
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin', 'Cross-Origin-Opener-Policy': 'same-origin',
   // los editores lo abren en un marco propio; ninguna web puede hacerlo
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self' vscode-webview: vscode-file:",
 };
@@ -57,14 +57,17 @@ function send(req, res, status, type, body, headers = {}) {
 }
 const sendJson = (req, res, { status, data }) => send(req, res, status, 'application/json', JSON.stringify(data));
 
+const isData = (pathname) => pathname === '/events' || pathname.startsWith('/api/');
 /** Una web abierta en el navegador también alcanza 127.0.0.1: solo se atiende a esta página y a programas de esta máquina. */
-function isForeign({ headers }) {
+function isForeign({ headers }, pathname) {
   const { host = '', origin } = headers, site = headers['sec-fetch-site'];
-  return !/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) || (origin && origin !== `http://${host}`) || (site && !/^(same-origin|none)$/.test(site));
+  const visit = headers['sec-fetch-mode'] === 'navigate' && !isData(pathname); // un enlace puede traer hasta aquí, pero no pedir datos
+  return !/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) || (origin && origin !== `http://${host}`) || (site && !visit && !/^(same-origin|none)$/.test(site));
 }
 
 function openStream(req, res) {
   fresh();
+  if (!json) return send(req, res, 503, 'text/plain; charset=utf-8', 'Sin datos todavía'); // la página lo vuelve a intentar
   res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
   res.write(`data: ${json}\n\n`);
   clients.add(res);
@@ -89,11 +92,11 @@ function sendFile(req, res, pathname) {
 }
 
 async function handle(req, res) {
-  if (isForeign(req)) return send(req, res, 403, 'text/plain; charset=utf-8', 'Solo desde esta máquina');
   const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (isForeign(req, pathname)) return send(req, res, 403, 'text/plain; charset=utf-8', 'Solo desde esta máquina');
   if (pathname === '/events') return openStream(req, res);
   if (pathname === '/api/hooks/claude' && req.method === 'POST') return claudeHook(req, res);
-  if (!pathname.startsWith('/api/')) return sendFile(req, res, pathname);
+  if (!isData(pathname)) return sendFile(req, res, pathname);
   if (req.method === 'GET') return sendJson(req, res, api({ route: req.url }));
   // esta cabecera obliga al navegador a pedir permiso antes de mandar nada desde otra web
   if (req.headers['x-agent-canvas'] !== '1') return sendJson(req, res, { status: 405, data: { error: 'método no permitido' } });

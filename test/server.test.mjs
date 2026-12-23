@@ -61,6 +61,9 @@ test('ninguna web abierta en el navegador puede leer, mandar ni enmarcar nada', 
   }
   assert.deepEqual((await call('/api/state')).json().hitl, []);
   assert.equal((await call('/api/state', { headers: { host: `localhost:${PORT}`, origin: `http://localhost:${PORT}`, 'sec-fetch-site': 'same-origin' } })).status, 200);
+  // un enlace de otra web sí abre la página, pero no los datos
+  const link = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' };
+  assert.deepEqual(await Promise.all(['/', '/api/state', '/%61pi/state', '/events'].map(async (p) => (await call(p, { headers: link })).status)), [200, 403, 403, 403]);
   const { headers } = await call('/');
   assert.match(headers['content-security-policy'], /default-src 'none'.*frame-ancestors 'self' vscode-webview:/);
   assert.equal(headers['x-content-type-options'], 'nosniff');

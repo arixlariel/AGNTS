@@ -112,12 +112,13 @@ test('permisos: responden a quien preguntó y caducan sin decidir nada', async (
   const q = createHitlQueue({ timeoutMs: 30, onChange: () => { changes++; } });
   const a = q.ask({ session_id: 's1', tool_name: 'Bash', tool_input: { command: `echo ${'x'.repeat(9000)}` } }), b = q.ask({ tool_name: 'Edit', tool_input: { file_path: '/r/a.js' } }), c = q.ask(null);
   assert.deepEqual(q.list().map((h) => [h.sessionId, h.toolName]), [['claude:s1', 'Bash'], ['', 'Edit'], ['', 'acción']]);
-  assert.deepEqual([q.list()[0].summary.length, q.list()[1].summary], [160, 'a.js · /r/a.js']);
+  assert.deepEqual([q.list()[0].summary.length, q.list()[0].missing, q.list()[1].summary], [4000, 5005, 'a.js · /r/a.js']);
   assert.deepEqual([q.resolve(a.id, 'deny'), q.resolve(a.id, 'allow')], [true, false]);
   assert.equal((await a.answer).hookSpecificOutput.decision.behavior, 'deny');
   assert.deepEqual([await b.answer, await c.answer, q.list(), changes], [{}, {}, [], 6]);
-  const full = createHitlQueue(), ids = Array.from({ length: 60 }, () => full.ask({}));
+  const full = createHitlQueue(), ids = Array.from({ length: 60 }, () => full.ask({ tool_input: { command: 'echo hola\nrm -rf \u202eogla', description: 'Saluda' } }));
   assert.equal(full.list().length, 50, 'no se acumulan sin fin');
+  assert.equal(full.list()[0].summary, 'echo hola\nrm -rf \ufffdogla', 'se ve lo que se va a ejecutar, no lo que dice que hace');
   assert.deepEqual(await ids[59].answer, {});
   ids.forEach(({ id }) => full.cancel(id));
 });
