@@ -37,7 +37,8 @@ try {
   check('approval names its project from the folder', text.includes('asks pide usar Bash'));
   check('unreported quota is not drawn as unlimited', (await page.locator('.reservoirs canvas').getAttribute('aria-label')).includes('Claude sin informar'));
   check('agent list says how many are left out', /\+\d+ MÁS/.test(text));
-  check('seven chambers at most', (await page.evaluate(() => window.__stage.anchors().length)) <= 7);
+  check('four pools at most', (await page.evaluate(() => window.__stage.anchors().length)) <= 4);
+  check('a waiting agent wears the reticle', (await page.locator('.labels .sight').count()) >= 1);
   await shot(page, 'live');
   const off = await page.evaluate(`import('/core/store.js').then((s) => s.state.projects.map((p) => p.name).find((n) => !window.__stage.anchors().some((a) => a.name === n)))`);
   await store(`s.select({ type: 'project', id: ${JSON.stringify(off)} })`);
@@ -68,7 +69,7 @@ try {
   const demo = await open('/?demo=1');
   const anchor = await demo.page.evaluate(() => window.__stage.anchors()[0]);
   const box = await demo.page.locator('#gl-canvas').boundingBox();
-  await demo.page.mouse.click(box.x + anchor.x, box.y + anchor.y + 150);
+  await demo.page.mouse.click(box.x + anchor.cx, box.y + anchor.cy);
   await demo.page.waitForTimeout(1200);
   check('click in the scene selects', !!(await demo.store('s.state.selection')), anchor.name);
   await demo.page.keyboard.press('r');
@@ -77,6 +78,9 @@ try {
   await demo.page.keyboard.type('atlas');
   await demo.page.keyboard.press('Enter');
   check('palette selects', (await demo.store('s.state.selection'))?.id === 'atlas-api');
+  await demo.store("s.select({ type: 'session', id: s.state.sessions[0].id })");
+  await demo.page.waitForTimeout(800);
+  check('a sheet with nothing extra to show prints no "null"', !(await demo.page.locator('.inspector').innerText()).includes('null'));
   await demo.page.keyboard.press('Escape');
   await demo.store("(s.setKnob('flux', 1.8), s.setKnob('dispersion', 1.8), s.pulse(), 1)");
   await demo.page.waitForTimeout(30_000);

@@ -71,22 +71,22 @@ export function createUI(stage) {
   const palette = createPalette([[tr('Cinema mode', 'Modo cine'), cinema], [tr('Toggle sound', 'Activar o quitar sonido'), sound], [tr('Reset camera', 'Recolocar la cámara'), resetView], [tr('Jump to next alert', 'Ir al siguiente aviso'), nextAlert], [tr('Switch live / demo data', 'Cambiar entre datos reales y demo'), () => source.click()], [tr('Fullscreen', 'Pantalla completa'), fullscreen]]);
 
   const top = h('header', { class: 'panel top' },
-    h('div', { class: 'brand' }, logo, h('div', {}, h('h1', {}, 'SYNAPSE'), h('p', {}, tr('MONOLITH · FERROFLUID AGENT OFFICE', 'MONOLITH · OFICINA DE AGENTES EN FERROFLUIDO')))),
+    h('div', { class: 'brand' }, logo, h('div', {}, h('h1', {}, 'SYNAPSE // MONOLITH'), h('p', {}, tr('LIVE AGENT MONITOR', 'MONITOR DE AGENTES EN VIVO')))),
     h('div', { class: 'stats' }, stats.map((x) => x.box)),
     h('div', { class: 'tools' }, h('div', { class: 'clock' }, clock, sub), source, soundBtn, cinemaBtn,
       h('button', { class: 'chip opt', type: 'button', onclick: () => palette.open() }, '⌘K'),
       h('button', { class: 'chip only-narrow', type: 'button', onclick: () => app.classList.toggle('drawers') }, tr('PANELS', 'PANELES'))));
 
-  const left = h('aside', { class: 'rail left', 'aria-label': tr('Basins and agents', 'Proyectos y agentes') }, createBasins(anim), createQueue(), createDials());
-  const right = h('aside', { class: 'rail right', 'aria-label': tr('Approvals, quotas and topology', 'Aprobaciones, cuotas y mapa') }, createChamber(anim), createReservoirs(anim), createConstellation(anim));
-  const dock = h('div', { class: 'dock' }, createSeismograph(anim), createStream());
+  const left = h('aside', { class: 'rail left', 'aria-label': tr('Basins and agents', 'Proyectos y agentes') }, createBasins(anim), createQueue(), createSeismograph(anim), createDials());
+  const right = h('aside', { class: 'rail right', 'aria-label': tr('Approvals, quotas and topology', 'Aprobaciones, cuotas y mapa') }, createChamber(anim), createReservoirs(anim), createStream(), createConstellation(anim));
   app.prepend(top, left);
-  app.append(right, dock);
+  app.append(right);
 
   // --- stage overlays
-  const alarm = h('div', { class: 'alarm' });
+  // the plotting marks of the concept: a compass that really shows where the camera looks from
+  const compass = h('div', { class: 'compass', 'aria-hidden': 'true' }, h('i'), h('b', {}, 'N'));
   const toastEl = h('div', { class: 'toast off', role: 'status', 'aria-live': 'polite' });
-  host.append(...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), alarm, toastEl, h('div', { class: 'keys' }, tr('⌘K COMMAND · SPACE PULSE · N NEXT ALERT · R RESET · M CINEMA · S SOUND', '⌘K BUSCAR · ESPACIO PULSO · N SIGUIENTE AVISO · R RECOLOCAR · M CINE · S SONIDO')));
+  host.append(h('div', { class: 'gridlines', 'aria-hidden': 'true' }), ...['tl', 'tr', 'bl', 'br'].map((c) => h('i', { class: `corner ${c}` })), compass, toastEl, h('div', { class: 'keys' }, tr('⌘K COMMAND · SPACE PULSE · N NEXT ALERT · R RESET · M CINEMA · S SOUND', '⌘K BUSCAR · ESPACIO PULSO · N SIGUIENTE AVISO · R RECOLOCAR · M CINE · S SONIDO')));
   createInspector(anim, host);
   const labels = createLabels(stage, host);
 
@@ -107,11 +107,6 @@ export function createUI(stage) {
     const sample = !demo && state.online && state.snapshot?.demo;
     srcText.textContent = demo ? 'DEMO' : !state.online ? tr('OFFLINE', 'SIN CONEXIÓN') : sample ? tr('SAMPLE DATA', 'DATOS DE MUESTRA') : tr('LIVE', 'EN VIVO');
     srcPip.style.setProperty('--c', demo ? '#58e1ff' : !state.online ? '#ff2448' : sample ? '#ffc04d' : '#63f2a8');
-    // the whole office only breathes for what happened today; older alerts stay in the counters and lists
-    const fresh = (k) => state.sessions.some((x) => kindOf(x) === k && Date.now() - (x.lastActive || 0) < 86_400_000);
-    const attention = state.hitl.length || fresh('waiting') ? 'waiting' : fresh('fault') ? 'fault' : null;
-    alarm.classList.toggle('on', !!attention);
-    if (attention) alarm.style.setProperty('--c', color(attention));
     document.title = `${state.hitl.length ? `(${state.hitl.length}) ` : ''}SYNAPSE // MONOLITH`;
   }
   on('change', refreshTop);
@@ -162,7 +157,7 @@ export function createUI(stage) {
     for (const paint of painters) paint(dt, t);
   }
   requestAnimationFrame(loop);
-  stage.onFrame((dt) => labels(dt));
+  stage.onFrame((dt) => { labels(dt); compass.firstChild.style.rotate = `${(-stage.azimuth * 180) / Math.PI}deg`; });
   // ages ("12s", "3m") move on even when nothing else does
   setInterval(() => emit('tick'), 15_000);
 }

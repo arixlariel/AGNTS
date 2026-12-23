@@ -16,6 +16,9 @@ export function createInspector(anim, host) {
   const kv = (rows) => h('dl', { class: 'kv' }, rows.filter((r) => r[1] != null && r[1] !== '').flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, String(v))]));
   const editorBtn = (cwd) => h('button', { class: 'chip', type: 'button', onclick: () => openEditor(cwd) }, t('OPEN EDITOR', 'ABRIR EDITOR'));
 
+  // replaceChildren would print a missing section as the word "null"
+  const show = (...kids) => body.replaceChildren(...kids.filter(Boolean));
+
   function render() {
     const sel = state.selection;
     const x = sel?.type === 'session' ? findSession(sel.id) : null;
@@ -32,7 +35,7 @@ export function createInspector(anim, host) {
       const past = mine?.events || [], since = past.at(-1)?.t || 0;
       const events = [...past, ...(x.events || []).filter((e) => e.t > since)];
       gauge.setAttribute('aria-label', fill ? t(`Context ${Math.round(ratio * 100)} percent`, `Contexto al ${Math.round(ratio * 100)} por ciento`) : t('Context size unknown', 'Tamaño de contexto desconocido'));
-      body.replaceChildren(h('h2', {}, x.title || x.id), gauge,
+      show(h('h2', {}, x.title || x.id), gauge,
         kv([[t('STATUS', 'ESTADO'), statusText(x)], [t('PROJECT', 'PROYECTO'), x.project], [t('TOOL', 'HERRAMIENTA'), x.tool], [t('TYPE', 'TIPO'), x.kind === 'thread' ? t('subagent', 'subagente') : x.kind === 'agent' ? t('agent', 'agente') : x.kind], [t('MODEL', 'MODELO'), x.model], [t('BRANCH', 'RAMA'), x.branch || g?.branch],
           ['GIT', g ? t(`${g.dirty} changed · ${g.ahead} ahead · ${g.behind} behind`, `${g.dirty} con cambios · ${g.ahead} por subir · ${g.behind} por bajar`) : null], [t('STEPS', 'PASOS'), x.steps],
           [t('CONTEXT', 'CONTEXTO'), x.ctx ? `${fmtTokens(x.ctx.used)}${fill ? ` ${t('of', 'de')} ${fmtTokens(fill.at)} ${fill.compacts ? t('before compacting', 'antes de compactar') : t('window', 'de ventana')}` : ''}` : null],
@@ -48,7 +51,7 @@ export function createInspector(anim, host) {
       kind = p.kind; ratio = p.sessions.length ? p.working / p.sessions.length : 0;
       badge.textContent = `${t('BASIN', 'PROYECTO')} · ${kindName(kind).toUpperCase()}`;
       gauge.setAttribute('aria-label', t(`${p.working} of ${p.sessions.length} working`, `${p.working} de ${p.sessions.length} trabajando`));
-      body.replaceChildren(h('h2', {}, p.name), gauge,
+      show(h('h2', {}, p.name), gauge,
         kv([[t('PATH', 'RUTA'), p.cwd], [t('BRANCH', 'RAMA'), p.git?.branch], [t('CHANGED', 'CON CAMBIOS'), p.git?.dirty], [t('AHEAD', 'POR SUBIR'), p.git?.ahead], [t('BEHIND', 'POR BAJAR'), p.git?.behind], [t('AGENTS', 'AGENTES'), p.sessions.length], [t('LAST', 'ÚLTIMA'), t(`${fmtAgo(p.lastActive)} ago`, `hace ${fmtAgo(p.lastActive)}`)]]),
         h('div', { class: 'act' }, p.cwd.startsWith('local:') ? null : editorBtn(p.cwd)),
         ...p.sessions.map((q) => h('button', { class: 'q', type: 'button', style: `--c:${color(kindOf(q))}`, onclick: () => select({ type: 'session', id: q.id }) }, h('i'), h('div', { style: 'min-width:0' }, h('span', { class: 't' }, q.title || q.id), h('span', { class: 's' }, `${q.tool} · ${statusText(q)}`)), h('div', { class: 'r' }, fmtTokens(q.ctx?.used)))));

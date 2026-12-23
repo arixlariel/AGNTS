@@ -16,13 +16,13 @@ export function createDials() {
     const svg = s('svg', { viewBox: '0 0 66 66' });
     for (let i = 0; i <= 24; i++) {
       const a = A0 + (A1 - A0) * (i / 24);
-      svg.append(s('line', { x1: 33 + 30 * Math.sin(a), y1: 33 - 30 * Math.cos(a), x2: 33 + 32.5 * Math.sin(a), y2: 33 - 32.5 * Math.cos(a), stroke: '#5d667c' }));
+      svg.append(s('line', { x1: 33 + 30 * Math.sin(a), y1: 33 - 30 * Math.cos(a), x2: 33 + 32.5 * Math.sin(a), y2: 33 - 32.5 * Math.cos(a), stroke: '#6a6d74' }));
     }
     const defs = s('defs'), grad = s('radialGradient', { id: `knob-${key}`, cx: '35%', cy: '28%', r: '80%' });
     for (const [o, c] of [['0', '#f4f7ff'], ['0.28', '#7d879c'], ['0.6', '#1b1f2a'], ['1', '#05060a']]) grad.append(s('stop', { offset: o, 'stop-color': c }));
     defs.append(grad);
     const track = s('path', { d: arc(A0, A1), stroke: 'rgba(190,205,235,.14)', 'stroke-width': 3, fill: 'none' });
-    const fill = s('path', { stroke: '#58e1ff', 'stroke-width': 3, fill: 'none' });
+    const fill = s('path', { stroke: '#e8e9eb', 'stroke-width': 3, fill: 'none' });
     const cap = s('circle', { cx: 33, cy: 33, r: 21, fill: `url(#knob-${key})`, stroke: 'rgba(255,255,255,.25)' });
     const needle = s('line', { x1: 33, y1: 20, x2: 33, y2: 13, stroke: '#fff', 'stroke-width': 2, 'stroke-linecap': 'round' });
     svg.append(defs, track, fill, cap, needle);

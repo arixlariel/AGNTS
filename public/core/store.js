@@ -1,7 +1,7 @@
 // Data layer: one normalized state for engine (3D) and UI (DOM). No rendering here.
 import { sessionKind } from './status.js';
 export { sessionKind };
-export const KIND_COLOR = { idle: '#aeb6c6', working: '#58e1ff', context: '#ffc04d', waiting: '#ff5a2e', fault: '#ff2448' };
+export const KIND_COLOR = { idle: '#8f939a', working: '#a8c8e0', context: '#e2b54c', waiting: '#ff4a42', fault: '#c32a40' };
 const PRIORITY = { waiting: 100, fault: 90, working: 80, context: 65, idle: 10 };
 export const bySalience = (a, b) => (PRIORITY[sessionKind(b)] - PRIORITY[sessionKind(a)]) || ((b.lastActive || 0) - (a.lastActive || 0));
 

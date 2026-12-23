@@ -1,30 +1,33 @@
-// The 3D observatory: layout, camera, reactions to store events, particles, post-processing.
-import { t as tr } from '../core/i18n.js';
+// The 3D observatory: four pools in a studio, the floating molecule of agents, camera and reactions to store events.
 import * as THREE from 'three/webgpu';
 import {
-  float, mx_noise_float, pass, renderOutput, screenCoordinate, screenUV, smoothstep, time, uniform, uv, vec2, vec3, vec4,
-  interleavedGradientNoise, convertToTexture,
+  float, interleavedGradientNoise, convertToTexture, pass, renderOutput, screenCoordinate, screenUV, smoothstep, time, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
-import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
-import { buildEnvironment, buildStage } from './studio.js';
+import { buildEnvironment, buildLights, buildRoom, buildSlab, POOLS } from './studio.js';
 import { Vessel } from './vessel.js';
-import { createCluster, MAX_BLOBS } from './mercury.js';
+import { createCluster, MAX_BLOBS, MAX_LINKS } from './mercury.js';
 import { createParticles } from './particles.js';
-import { createArcs, createConduits, createFieldStreams, createGimbals, createWand } from './effects.js';
 import * as store from '../core/store.js';
 import { contextFill } from '../core/status.js';
 
-const SLOTS = [{ x: 0, z: 0.15, r: 1.18 }];
-for (const [deg, d] of [[62, 2.95], [-62, 2.95], [112, 3.05], [-112, 3.05], [0, 2.95], [180, 2.75]]) {
-  const a = (deg * Math.PI) / 180;
-  SLOTS.push({ x: Math.sin(a) * d * 1.05, z: Math.cos(a) * d * 0.92, r: 0.8 });
-}
-const HOME = { az: 0, el: 0.6, dist: 12.2, target: new THREE.Vector3(0, 0.25, 0.55) };
+const HOME = { az: 0, el: 0.4, dist: 11.7, target: new THREE.Vector3(0, 0.42, 0.25) };
+// where each agent floats in the molecule, and which of them a filament joins
+const SEATS = [[-0.85, 2.25, 0.2], [-2.35, 1.4, 0.55], [0.15, 1.6, -0.9], [0.2, 0.95, 0.65], [1.75, 2.05, 0.15], [-1.35, 0.95, -0.75], [1.35, 1.05, -0.8], [0.75, 2.6, -0.45], [-2.15, 2.4, -0.55]].map((p) => new THREE.Vector3(...p));
+const LINKS = [[0, 1], [0, 3], [0, 2], [3, 4], [2, 4], [5, 1], [6, 4], [7, 0], [8, 0]];
+// label of each pool: the point on its rim it names, and where the text sits from there (in pixels), front, left, right, back
+const CALLOUTS = [
+  { rim: [-0.65, 0.65], dx: -170, dy: 34, tone: 'paper' },
+  { rim: [-0.75, -0.5], dx: -74, dy: -118, tone: 'ink' },
+  { rim: [0.6, -0.55], dx: 0, dy: -84, tone: 'paper' },
+  { rim: [0.75, -0.45], dx: 56, dy: -44, tone: 'paper' },
+];
+
 const DAY = 86_400_000;
 // A droplet is someone in the room: busy, waiting on you, broken, or seen in the last day. The rest are in the lists.
 const inRoom = (s) => ['waiting', 'fault'].includes(store.sessionKind(s)) || s.state === 'working' || Date.now() - (s.lastActive || 0) < DAY;
+const PLACE = { working: 0, idle: 1, context: 1, fault: 2, waiting: 3 };
 const URGENCY = { waiting: 5, fault: 4, working: 3, context: 2, idle: 1 };
 
 export async function createStage(canvas) {
@@ -32,46 +35,34 @@ export async function createStage(canvas) {
   await renderer.init();
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   
   const scene = new THREE.Scene();
   const envTex = buildEnvironment(renderer);
   scene.environment = envTex;
-  buildStage(scene);
+  scene.environmentIntensity = 0.8;
+  buildRoom(scene);
+  buildSlab(scene);
+  buildLights(scene);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
 
-  // ---- vessels, clusters, particles -------------------------------------------------------------
+  // ---- pools, molecule, beads ------------------------------------------------------------------
   const uPrism = uniform(1);
-  const slots = SLOTS.map((s, i) => {
-    const vessel = new Vessel({ radius: s.r });
-    vessel.group.position.set(s.x, 0, s.z);
+  const slots = POOLS.map((p, i) => {
+    const vessel = new Vessel();
+    vessel.group.position.set(p.x, 0, p.z);
     scene.add(vessel.group);
-    const cluster = createCluster(envTex, new THREE.Vector3(s.r * 1.15, 0.85, s.r * 1.15), uPrism);
-    cluster.center.value.set(s.x, 1.25, s.z);
-    cluster.mesh.position.copy(cluster.center.value);
-    scene.add(cluster.mesh);
-    const slot = { i, ...s, vessel, cluster, project: null, agents: new Map() };
+    const slot = { i, ...p, r: vessel.radius, vessel, project: null };
     vessel.hit.userData.slot = slot;
-    vessel.setKind('idle');
     return slot;
   });
+  const molecule = createCluster(envTex, new THREE.Vector3(-0.2, 1.75, 0), new THREE.Vector3(2.9, 1.35, 1.5), uPrism);
+  scene.add(molecule.mesh);
+  const agents = new Map(); // id -> floating sphere
   const fx = createParticles(scene, envTex);
-  const conduits = createConduits(scene, slots);
-  const streams = createFieldStreams(scene, slots);
-  const arcs = createArcs(scene, slots);
-  const gimbals = createGimbals(scene);
-  const wand = createWand(scene);
-  const fire = (slot) => { if (slot.i === 0) conduits.forEach((c) => c.fire()); else conduits[slot.i - 1].fire(); };
 
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 3.2, 96, 1, true), new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
-  const beamColor = uniform(new THREE.Color('#58e1ff'));
-  const beamPower = uniform(0);
-  const streak = mx_noise_float(vec3(uv().x.mul(60), uv().y.mul(2).sub(time.mul(0.5)), 0)).mul(0.5).add(0.75);
-  beam.material.colorNode = beamColor.mul(beamPower).mul(float(1).sub(uv().y).pow(3)).mul(streak).mul(0.11);
-  scene.add(beam);
-
-  // Seven chambers, any number of projects: the most urgent and most recent get one, and so does whatever is selected.
+  // Four pools, any number of projects: the most urgent and most recent get one, and so does whatever is selected.
   // what is happening today comes before an alert nobody has touched in days
   const today = (p) => Date.now() - p.lastActive < DAY;
   const rank = (a, b) => (today(b) - today(a)) || (URGENCY[b.kind] - URGENCY[a.kind]) || (b.lastActive - a.lastActive);
@@ -84,113 +75,102 @@ export async function createStage(canvas) {
     for (const s of slots) {
       if (!s.project) continue;
       if (keep.has(s.project.name)) s.project = present.get(s.project.name);
-      else { s.project = null; s.agents.clear(); }
+      else s.project = null;
     }
     const shown = new Set(slots.map((s) => s.project?.name));
     for (const p of top) {
       if (shown.has(p.name)) continue;
-      const slot = slots.find((s) => !s.project);
+      // the concept's arrangement when there is room: busy in front, calm on the left, broken on the right
+      const slot = [PLACE[p.kind], 0, 1, 2, 3].map((i) => slots[i]).find((s) => s && !s.project);
       slot.project = p;
-      slot.agents.clear();
     }
-    for (const s of slots) {
-      const p = s.project;
-      s.vessel.setKind(p ? p.kind : 'idle');
-      s.vessel.plate(p ? p.name : tr('standby', 'libre'), p ? `${p.sessions.length} ${p.sessions.length === 1 ? tr('agent', 'agente') : tr('agents', 'agentes')} · ${p.working} ${tr('active', p.working === 1 ? 'activo' : 'activos')}` : `${tr('basin', 'hueco')} ${s.i + 1}`);
-      const list = p ? p.sessions.filter((x) => inRoom(x) || x.id === store.state.selection?.id).sort((a, b) => (b.id === store.state.selection?.id) - (a.id === store.state.selection?.id) || store.bySalience(a, b)).slice(0, MAX_BLOBS - 1) : [];
-      const ids = new Set(list.map((x) => x.id));
-      for (const [id, a] of s.agents) if (!ids.has(id)) a.leaving = true;
-      for (const session of list) {
-        let a = s.agents.get(session.id);
-        if (!a) {
-          const used = new Set([...s.agents.values()].map((v) => v.seat));
-          let seat = 0; while (used.has(seat)) seat++;
-          a = { seat, grow: 0, radius: 0, pos: new THREE.Vector3(s.x, 0.25, s.z), vel: new THREE.Vector3(), seed: seat * 2.399 + s.i, drip: Math.random() * 2 };
-          s.agents.set(session.id, a);
+    for (const s of slots) s.vessel.setKind(s.project ? s.project.kind : 'idle');
+    seat();
+  }
+  // One molecule for the whole office: the most urgent agents in the room, plus the selected one.
+  function seat() {
+    const sel = store.state.selection;
+    const only = sel?.type === 'project' ? sel.id : null;
+    const picked = sel?.type === 'session' ? sel.id : null;
+    const list = store.state.sessions.filter((x) => x.id === picked || (only ? x.project === only && inRoom(x) : inRoom(x)))
+      .sort((a, b) => (b.id === picked) - (a.id === picked) || store.bySalience(a, b)).slice(0, MAX_BLOBS);
+    const ids = new Set(list.map((x) => x.id));
+    for (const [id, a] of agents) if (!ids.has(id)) a.leaving = true;
+    for (const session of list) {
+      const kind = store.sessionKind(session);
+      let a = agents.get(session.id);
+      if (!a) {
+        const used = new Set([...agents.values()].map((v) => v.seat));
+        // waiting agents take the right-hand seat of the concept, filling ones the prism seat
+        const wish = kind === 'waiting' ? 4 : kind === 'context' ? 0 : -1;
+        let n = wish >= 0 && !used.has(wish) ? wish : 0;
+        while (used.has(n)) n++;
+        if (n >= MAX_BLOBS) { // one still merging away gives up its seat
+          const [gone, old] = [...agents].find(([, v]) => v.leaving) || [];
+          if (!old) continue;
+          agents.delete(gone); n = old.seat;
         }
-        a.leaving = false;
-        a.session = session;
-        a.kind = store.sessionKind(session);
+        a = { seat: n, grow: 0, radius: 0, pos: SEATS[n].clone().setY(SEATS[n].y - 1.2), vel: new THREE.Vector3(), seed: n * 2.399, drip: 1 + Math.random() * 2 };
+        agents.set(session.id, a);
       }
+      a.leaving = false;
+      a.session = session;
+      a.kind = kind;
     }
   }
   store.on('change', assign);
-  store.on('mode', () => { slots.forEach((s) => { s.project = null; s.agents.clear(); }); });
+  store.on('mode', () => { slots.forEach((s) => { s.project = null; }); agents.clear(); });
   if (store.state.snapshot) assign();
 
-  function locate(sessionId) {
-    for (const s of slots) if (s.agents.has(sessionId)) return { slot: s, agent: s.agents.get(sessionId) };
-    return null;
-  }
-  function dripFrom(slot, agent, count = 1) {
+  const poolOf = (session) => slots.find((s) => s.project?.name === session?.project) || null;
+  function dripFrom(agent, count = 1) {
+    const slot = poolOf(agent.session);
+    if (!slot) return;
+    // beads leave the sphere and fly to the pool of its project
     for (let i = 0; i < count; i++) fx.drop(agent.pos, slot, i * 0.07);
   }
   store.on('event', (ev) => {
-    const found = ev.session && locate(ev.session.id);
-    if (!found) return;
-    const { slot, agent } = found;
-    fire(slot);
-    if (ev.type === 'activity') dripFrom(slot, agent, 2);
-    if (ev.type === 'spawn') { dripFrom(slot, agent, 5); slot.vessel.ferro.kick(0.9); }
-    if (ev.type === 'compact') { // the droplet collapses into its pool and reforms smaller
-      dripFrom(slot, agent, 14);
-      agent.grow = 0.25;
-      slot.vessel.ferro.splash(0, 0, 3);
-      shock(slot, store.KIND_COLOR.context);
+    const agent = ev.session && agents.get(ev.session.id);
+    const slot = ev.session && poolOf(ev.session);
+    if (ev.type === 'activity') { if (agent) dripFrom(agent, 2); return; }
+    if (ev.type === 'spawn') { if (agent) dripFrom(agent, 5); slot?.vessel.ferro.kick(0.9); }
+    if (ev.type === 'compact') { // the sphere collapses into its pool and reforms smaller
+      if (agent) { dripFrom(agent, 14); agent.grow = 0.25; }
+      slot?.vessel.ferro.splash(0, 0, 3);
     }
     if (ev.type === 'status') {
-      dripFrom(slot, agent, 8);
-      slot.vessel.ferro.kick(1.2);
-      shock(slot, store.KIND_COLOR[ev.kind]);
+      if (agent) dripFrom(agent, 8);
+      slot?.vessel.ferro.kick(1.2);
+      slot?.vessel.ferro.splash(0, 0, 4);
     }
   });
   store.on('pulse', ({ project }) => {
-    for (const s of slots) if (!project || s.project?.name === project) { s.vessel.ferro.kick(1.2); s.vessel.ferro.splash(0, 0, 3); shock(s, `#${s.vessel.target.getHexString()}`); }
+    for (const s of slots) if (!project || s.project?.name === project) { s.vessel.ferro.kick(1.2); s.vessel.ferro.splash(0, 0, 4); }
+    for (const a of agents.values()) if (!project || a.session.project === project) a.vel.y += 1.4;
   });
-
-  // expanding floor shockwaves
-  const waves = Array.from({ length: 10 }, () => {
-    const u = { color: uniform(new THREE.Color()), power: uniform(0) };
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    m.colorNode = u.color.mul(u.power);
-    const mesh = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 160), m);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.visible = false;
-    scene.add(mesh);
-    return { mesh, u, age: 9, r: 1 };
-  });
-  let waveHead = 0;
-  function shock(slot, hex) {
-    const w = waves[waveHead++ % waves.length];
-    w.age = 0; w.r = slot.r;
-    w.u.color.value.set(hex);
-    w.mesh.position.set(slot.x, 0.012 + (waveHead % 10) * 0.0004, slot.z);
-    w.mesh.visible = true;
-  }
 
   // ---- camera -----------------------------------------------------------------------------------
-  const cam = { az: HOME.az - 0.5, el: 1.0, dist: 17, target: HOME.target.clone() };
+  const cam = { az: HOME.az - 0.5, el: 0.7, dist: 19, target: HOME.target.clone() };
   const goal = { az: HOME.az, el: HOME.el, dist: HOME.dist, target: HOME.target.clone() };
   let idleFor = 0;
-  function focus(slot) {
-    if (!slot) { goal.target.copy(HOME.target); goal.dist = HOME.dist; goal.el = HOME.el; goal.az = HOME.az; return; }
-    goal.target.set(slot.x, 0.7, slot.z);
-    goal.dist = 4.4 + slot.r * 1.6;
-    goal.el = 0.46;
-    goal.az = THREE.MathUtils.clamp(Math.atan2(slot.x, slot.z + 5) * 0.7, -0.7, 0.7);
+  function focus(sel) {
+    const agent = sel?.type === 'session' ? agents.get(sel.id) : null;
+    const slot = sel?.type === 'project' ? slots.find((s) => s.project?.name === sel.id) : sel ? poolOf(store.findSession(sel.id)) : null;
+    if (!agent && !slot) { goal.target.copy(HOME.target); goal.dist = HOME.dist; goal.el = HOME.el; goal.az = HOME.az; return; }
+    if (agent) goal.target.copy(SEATS[agent.seat]);
+    else goal.target.set(slot.x, 0.25, slot.z);
+    goal.dist = agent ? 8.4 : 7.4;
+    goal.el = agent ? 0.3 : 0.55;
+    goal.az = THREE.MathUtils.clamp(goal.target.x * 0.12, -0.45, 0.45);
   }
-  const selectedSlot = () => {
-    const sel = store.state.selection;
-    if (!sel) return null;
-    return sel.type === 'project' ? slots.find((s) => s.project?.name === sel.id) || null : locate(sel.id)?.slot || null;
-  };
-  store.on('select', () => { assign(); focus(selectedSlot()); });
+  const selected = () => store.state.selection;
+  store.on('select', () => { assign(); focus(selected()); });
   const resetCamera = () => { store.select(null); focus(null); };
 
-  // ---- pointer: orbit, magnet wand, picking -----------------------------------------------------
+  // ---- pointer: orbit, magnet, picking --------------------------------------------------------------
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2(9, 9);
-  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.34);
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.03);
   const onPlane = new THREE.Vector3();
   let drag = null, hover = null;
   const setNdc = (e) => {
@@ -200,12 +180,9 @@ export async function createStage(canvas) {
   function pick() {
     ray.setFromCamera(ndc, camera);
     let best = null, bestD = Infinity;
-    for (const slot of slots) {
-      for (const [id, a] of slot.agents) {
-        const d = ray.ray.distanceToPoint(a.pos);
-        const depth = a.pos.distanceTo(ray.ray.origin);
-        if (d < a.radius * 1.35 && depth < bestD) { bestD = depth; best = { type: 'session', id }; }
-      }
+    for (const [id, a] of agents) {
+      const depth = a.pos.distanceTo(ray.ray.origin);
+      if (ray.ray.distanceToPoint(a.pos) < a.radius * 1.2 && depth < bestD) { bestD = depth; best = { type: 'session', id }; }
     }
     if (best) return best;
     const hit = ray.intersectObjects(slots.map((s) => s.vessel.hit), false)[0];
@@ -230,14 +207,13 @@ export async function createStage(canvas) {
       if (drag.moved || Math.hypot(dx, dy) > 4) {
         drag.moved = true;
         drag.x = e.clientX; drag.y = e.clientY;
-        goal.az = THREE.MathUtils.clamp(goal.az - dx * 0.005, -1.3, 1.3);
-        goal.el = THREE.MathUtils.clamp(goal.el + dy * 0.004, 0.16, 1.35);
+        goal.az = THREE.MathUtils.clamp(goal.az - dx * 0.005, -0.7, 0.7);
+        goal.el = THREE.MathUtils.clamp(goal.el + dy * 0.004, 0.16, 1.2);
       }
     }
     const f = fluidAt();
     if (hover && hover !== f?.slot) hover.vessel.ferro.magnet.target = 0;
     hover = f?.slot || null;
-    if (f) wand.show(onPlane.x, onPlane.z, 0.72); else wand.hide();
     if (f) {
       const m = f.slot.vessel.ferro.magnet;
       m.x = f.x; m.z = f.z; m.target = 1;
@@ -245,12 +221,12 @@ export async function createStage(canvas) {
     canvas.style.cursor = drag?.moved ? 'grabbing' : pick() ? 'pointer' : 'grab';
   });
   canvas.addEventListener('pointercancel', () => { drag = null; });
-  canvas.addEventListener('pointerleave', () => { wand.hide(); if (hover) hover.vessel.ferro.magnet.target = 0; hover = null; });
+  canvas.addEventListener('pointerleave', () => { if (hover) hover.vessel.ferro.magnet.target = 0; hover = null; });
   canvas.addEventListener('pointerup', (e) => {
     if (drag && !drag.moved) {
       setNdc(e);
       const f = fluidAt();
-      if (f) { f.slot.vessel.ferro.splash(f.x, f.z, 2.6); fx.burst(onPlane, 26, `#${f.slot.vessel.target.getHexString()}`); }
+      if (f) f.slot.vessel.ferro.splash(f.x, f.z, 2.6);
       store.select(pick());
     }
     drag = null;
@@ -263,16 +239,17 @@ export async function createStage(canvas) {
   post.outputColorTransform = false;
   const scenePass = pass(scene, camera);
   const uFocus = uniform(HOME.dist);
-  const uBokeh = uniform(0.6);
-  const soft = dof(scenePass.getTextureNode(), scenePass.getViewZNode(), uFocus, float(4.2), uBokeh);
-  const lit = soft.add(bloom(soft, 0.17, 0.4, 1.5));
-  const graded = convertToTexture(smaa(renderOutput(lit)));
+  const uBokeh = uniform(0);
+  const soft = dof(scenePass.getTextureNode(), scenePass.getViewZNode(), uFocus, float(3.5), uBokeh);
+  const graded = convertToTexture(smaa(renderOutput(soft)));
   const fromCentre = screenUV.sub(0.5);
-  const spread = fromCentre.mul(fromCentre.dot(fromCentre)).mul(uPrism.mul(0.0055));
+  const spread = fromCentre.mul(fromCentre.dot(fromCentre)).mul(uPrism.mul(0.0028));
   const rgb = vec3(graded.sample(screenUV.sub(spread)).r, graded.sample(screenUV).g, graded.sample(screenUV.add(spread)).b);
-  const vignette = smoothstep(1.05, 0.3, fromCentre.mul(vec2(1.0, 1.1)).length()).mul(0.45).add(0.55);
-  const grain = interleavedGradientNoise(screenCoordinate.add(time.fract().mul(1000))).sub(0.5).mul(0.028);
-  post.outputNode = vec4(rgb.mul(vignette).add(grain), 1);
+  const vignette = smoothstep(1.15, 0.35, fromCentre.mul(vec2(1.0, 1.1)).length()).mul(0.2).add(0.8);
+  const grain = interleavedGradientNoise(screenCoordinate.add(time.fract().mul(1000))).sub(0.5).mul(0.03);
+  // the concept is nearly monochrome: keep the colour for what matters
+  const mono = rgb.dot(vec3(0.2126, 0.7152, 0.0722));
+  post.outputNode = vec4(vec3(mono).mix(rgb, 0.88).mul(vignette).add(grain), 1);
 
   // ---- resize + loop ----------------------------------------------------------------------------
   let w = 1, h = 1, shift = 0;
@@ -282,7 +259,7 @@ export async function createStage(canvas) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // keep the whole ring in frame on narrow screens
-    camera.fov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan((30 * Math.PI) / 360) * Math.max(1, 1.3 / camera.aspect)) * (180 / Math.PI), 30, 70);
+    camera.fov = THREE.MathUtils.clamp(2 * Math.atan(Math.tan((30 * Math.PI) / 360) * Math.max(1, 1.45 / camera.aspect)) * (180 / Math.PI), 30, 72);
     camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(canvas.parentElement);
@@ -290,67 +267,78 @@ export async function createStage(canvas) {
 
   const frameFns = new Set();
   let last = performance.now(), t = 0, frames = 0, acc = 0;
+  const v = new THREE.Vector3();
+  const toScreen = (x, y, z) => {
+    v.set(x, y, z).project(camera);
+    return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, visible: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 };
+  };
   const api = {
     fps: 60,
+    azimuth: 0,
     resetCamera,
     onFrame: (fn) => { frameFns.add(fn); return () => frameFns.delete(fn); },
+    /** One callout per occupied pool: the point it names (x, y) and where its text goes (lx, ly). */
     anchors() {
-      const v = new THREE.Vector3();
       return slots.filter((s) => s.project).map((s) => {
-        // the front chamber keeps its label low, otherwise it floats over the central one
-        v.set(s.x, s.i === 0 ? 1.75 : s.z > 2 ? 0.45 : 2.2, s.z).project(camera);
-        return { name: s.project.name, kind: s.project.kind, x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, visible: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1 };
+        const c = CALLOUTS[s.i];
+        const p = toScreen(s.x + c.rim[0] * s.r, 0.03, s.z + c.rim[1] * s.r);
+        const k = Math.min(1, w / 1000);
+        const mid = toScreen(s.x, 0, s.z);
+        return { name: s.project.name, kind: s.project.kind, ...p, cx: mid.x, cy: mid.y, lx: p.x + c.dx * k, ly: p.y + c.dy * k, tone: c.tone };
       });
+    },
+    /** Spheres that wait for a person, for the targeting reticle. */
+    marks() {
+      const unit = h / (2 * Math.tan((camera.fov * Math.PI) / 360));
+      return [...agents].filter(([, a]) => !a.leaving && a.kind === 'waiting').sort((p, q) => store.bySalience(p[1].session, q[1].session)).map(([id, a]) => (
+        { id, title: a.session.title || id, ...toScreen(a.pos.x, a.pos.y, a.pos.z), r: (a.radius * unit) / a.pos.distanceTo(camera.position) }
+      ));
     },
   };
 
   const tmp = new THREE.Vector3();
-  function updateCluster(slot, dt) {
-    const { cluster } = slot;
-    const sel = store.state.selection;
-    const n = slot.agents.size;
-    let i = 1;
-    const coreY = 1.22 + Math.sin(t * 0.8 + slot.i) * 0.04;
-    cluster.blobs[0].set(slot.x, coreY, slot.z, n ? 0.12 + Math.min(n, 8) * 0.012 : 0);
-    cluster.tints[0].copy(slot.vessel.color).multiplyScalar(0.5);
-    for (const [id, a] of slot.agents) {
-      // the shader has a fixed number of droplets: one still merging back gives up its place to a newcomer
-      if (i >= MAX_BLOBS) { if (a.leaving) slot.agents.delete(id); continue; }
-      const total = Math.max(3, n);
-      const spin = a.kind === 'waiting' ? 0 : a.kind === 'working' ? 0.22 : 0.05;
-      a.orbit = (a.orbit ?? (a.seat / total) * Math.PI * 2 + slot.i) + spin * dt;
-      const reach = slot.r * (0.58 + (a.seat % 3) * 0.12);
-      tmp.set(
-        slot.x + Math.cos(a.orbit) * reach,
-        1.2 + Math.sin(a.seat * 2.1 + slot.i) * 0.28 + Math.sin(t * 1.3 + a.seed) * 0.05 + (a.kind === 'waiting' ? 0.3 : a.kind === 'idle' ? -0.3 : 0),
-        slot.z + Math.sin(a.orbit) * reach,
-      );
-      if (a.kind === 'fault') { tmp.x += Math.sin(t * 17 + a.seed) * 0.035; tmp.y += Math.cos(t * 21 + a.seed) * 0.035; }
-      if (a.leaving) tmp.set(slot.x, 0.15, slot.z);
-      // damped spring so droplets wobble into place
+  function updateMolecule(dt) {
+    const sel = selected();
+    molecule.blobs.forEach((b) => b.set(0, -50, 0, 0));
+    const at = [];
+    for (const [id, a] of agents) {
+      const i = a.seat;
+      tmp.copy(SEATS[i]);
+      const busy = a.kind === 'working' ? 0.09 : a.kind === 'waiting' ? 0 : 0.035;
+      tmp.x += Math.sin(t * 0.7 + a.seed) * busy;
+      tmp.y += Math.sin(t * 1.1 + a.seed * 2) * busy;
+      if (a.kind === 'fault') { tmp.x += Math.sin(t * 17 + a.seed) * 0.03; tmp.y += Math.cos(t * 21 + a.seed) * 0.03; }
+      if (a.leaving) tmp.y -= 1.2;
+      // damped spring so the spheres wobble into place
       a.vel.addScaledVector(tmp.sub(a.pos), 9 * dt).multiplyScalar(Math.exp(-3.4 * dt));
       a.pos.addScaledVector(a.vel, dt);
       a.grow += ((a.leaving ? 0 : 1) - a.grow) * (1 - Math.exp(-2.5 * dt));
-      if (a.leaving && a.grow < 0.04) { slot.agents.delete(id); slot.vessel.ferro.splash(0, 0, 2); continue; }
-      const used = contextFill(a.session)?.ratio ?? 0.15;
+      if (a.leaving && a.grow < 0.04) { agents.delete(id); continue; }
+      const used = contextFill(a.session)?.ratio ?? 0.3;
       const picked = sel?.type === 'session' && sel.id === id;
       // finished more than an hour ago: smaller, so the ones at work stand out
       const resting = a.session.state !== 'working' && a.kind !== 'waiting' && Date.now() - (a.session.lastActive || 0) > DAY / 24;
-      a.radius = (0.095 + used * 0.075) * (resting ? 0.7 : 1) * a.grow * (picked ? 1.35 + Math.sin(t * 5) * 0.04 : 1) * Math.min(1, slot.r + 0.1);
-      cluster.blobs[i].set(a.pos.x, a.pos.y, a.pos.z, a.radius);
-      const bristle = a.kind === 'fault' ? 0.55 : a.kind === 'working' ? 0.03 + 0.5 * Math.max(0, 1 - (Date.now() - (a.session.lastActive || 0)) / 2500) : a.kind === 'context' ? 0.16 : 0;
+      a.radius = (0.23 + used * 0.13) * (resting ? 0.72 : 1) * a.grow * (picked ? 1.2 + Math.sin(t * 5) * 0.03 : 1);
+      molecule.blobs[i].set(a.pos.x, a.pos.y, a.pos.z, a.radius);
+      const bristle = a.kind === 'fault' ? 0.14 : a.kind === 'working' ? 0.16 * Math.max(0, 1 - (Date.now() - (a.session.lastActive || 0)) / 2500) : 0;
       a.bristle = (a.bristle || 0) + (bristle - (a.bristle || 0)) * (1 - Math.exp(-4 * dt));
-      cluster.spikes[i] = a.bristle * a.radius;
-      cluster.tints[i].set(store.KIND_COLOR[a.kind]).multiplyScalar(a.kind === 'idle' ? 0.12 : a.kind === 'working' ? 0.55 : resting ? 0.4 : 1);
-      if (picked) cluster.tints[i].multiplyScalar(2);
-      // working agents bleed into their vessel
+      molecule.spikes[i] = a.bristle * a.radius;
+      molecule.film[i] = a.kind === 'context' ? 1 : 0;
+      molecule.tints[i].set(a.kind === 'fault' ? '#8d1222' : a.kind === 'waiting' ? '#e2b4b4' : a.kind === 'working' ? '#dcecf7' : '#c9cbd0');
+      at[i] = a;
       a.drip -= dt;
-      if (a.kind === 'working' && a.drip <= 0) { a.drip = 0.9 + Math.random() * 2.2; dripFrom(slot, a); }
-      if (a.kind === 'fault' && Math.random() < dt * 5) fx.burst(a.pos, 3, store.KIND_COLOR.fault);
-      i++;
+      if (a.kind === 'working' && a.drip <= 0) { a.drip = 1.4 + Math.random() * 2.6; dripFrom(a); }
     }
-    cluster.count.value = i;
-    cluster.mesh.visible = n > 0;
+    let n = 0;
+    for (const [p, q] of LINKS) {
+      const a = at[p], b = at[q];
+      if (!a || !b || n >= MAX_LINKS) continue;
+      molecule.ends[n * 2].set(a.pos.x, a.pos.y, a.pos.z, 0);
+      molecule.ends[n * 2 + 1].set(b.pos.x, b.pos.y, b.pos.z, 0);
+      n++;
+    }
+    molecule.links.value = n;
+    molecule.mesh.visible = agents.size > 0;
   }
 
   renderer.setAnimationLoop((now) => {
@@ -358,7 +346,7 @@ export async function createStage(canvas) {
     last = now; t += dt; acc += dt; frames++; idleFor += dt;
     if (acc > 0.5) { api.fps = Math.round(frames / acc); acc = 0; frames = 0; }
 
-    const sel = selectedSlot();
+    const sel = selected();
     uPrism.value = store.state.knobs.dispersion;
     const k = 1 - Math.exp(-3.2 * dt);
     cam.az += (goal.az - cam.az) * k;
@@ -366,7 +354,7 @@ export async function createStage(canvas) {
     cam.dist += (goal.dist - cam.dist) * k;
     cam.target.lerp(goal.target, k);
     const drift = Math.min(1, Math.max(0, idleFor - 3) / 4);
-    const az = cam.az + Math.sin(t * 0.09) * 0.14 * drift;
+    const az = cam.az + Math.sin(t * 0.09) * 0.07 * drift;
     const el = Math.min(1.35, cam.el + Math.sin(t * 0.063) * 0.03 * drift + Math.max(0, 1 - camera.aspect) * 0.9);
     camera.position.set(
       cam.target.x + Math.sin(az) * Math.cos(el) * cam.dist,
@@ -374,39 +362,23 @@ export async function createStage(canvas) {
       cam.target.z + Math.cos(az) * Math.cos(el) * cam.dist,
     );
     camera.lookAt(cam.target);
+    api.azimuth = az;
     // the inspector sheet covers the right side of the stage: slide the framing so the subject stays clear of it
     shift += ((sel && w > 820 ? 180 : 0) - shift) * k;
     if (shift > 0.5) camera.setViewOffset(w, h, shift, 0, w, h); else camera.clearViewOffset();
     camera.updateMatrixWorld();
     uFocus.value = camera.position.distanceTo(cam.target);
-    uBokeh.value += ((sel ? 1.7 : 0.55) - uBokeh.value) * k; // shallow depth of field only in close-ups
+    uBokeh.value += ((sel ? 1.1 : 0) - uBokeh.value) * k; // shallow depth of field only in close-ups
 
     for (const s of slots) {
       const f = s.vessel.ferro;
       f.gain = store.state.knobs.flux;
       f.tension = store.state.knobs.tension;
-      s.vessel.update(dt, t, s === sel);
-      updateCluster(s, dt);
-      if (Math.random() < dt * 0.35) f.splash(Math.random() * 1.2 - 0.6, Math.random() * 1.2 - 0.6, 0.5);
+      s.vessel.update(dt, t);
+      if (Math.random() < dt * 0.25) f.splash(Math.random() * 1.2 - 0.6, Math.random() * 1.2 - 0.6, 0.4);
     }
-
-    beamPower.value += ((sel ? 1 : 0) - beamPower.value) * k;
-    if (sel) { beam.position.set(sel.x, 1.85, sel.z); beam.scale.set(sel.r * 1.22, 1, sel.r * 1.22); beamColor.value.copy(sel.vessel.color); }
-    beam.visible = beamPower.value > 0.02;
-
-    for (const wave of waves) {
-      if (!wave.mesh.visible) continue;
-      wave.age += dt;
-      wave.mesh.scale.setScalar(wave.r * (1.25 + wave.age * 1.7));
-      wave.u.power.value = Math.max(0, 1 - wave.age / 1.6) ** 2 * 1.4;
-      if (wave.age > 1.6) wave.mesh.visible = false;
-    }
-    fx.update(dt, t);
-    for (const c of conduits) c.update(dt);
-    streams.update(dt, t);
-    arcs.update(dt);
-    gimbals.update(dt, t, slots);
-    wand.update(t);
+    updateMolecule(dt);
+    fx.update(dt);
     for (const fn of frameFns) fn(dt, t);
     window.__stats = { fps: api.fps, webgpu: !!renderer.backend.isWebGPUBackend };
     post.render();

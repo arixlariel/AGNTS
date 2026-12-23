@@ -1,107 +1,108 @@
-// The photographic studio: a procedural HDR environment for reflections, polished stone floor, lights and backdrop.
+// The room of the concept: two walls meeting in a corner, ceiling softboxes, and a slab with four pools sunk into it.
+// The same room is rendered once into the reflection map, so the metal mirrors what is really around it.
 import * as THREE from 'three/webgpu';
-import { cameraPosition, color, float, mix, mx_noise_float, positionWorld, reflector, smoothstep, uv, vec3 } from 'three/tsl';
-import { hashBlur } from 'three/addons/tsl/display/hashBlur.js';
+import { float, mx_noise_float, positionWorld, smoothstep, uv, vec3 } from 'three/tsl';
 
-function softbox(scene, { w, h, pos, intensity, tint = '#ffffff', falloff = 0.55 }) {
+export const POOL_R = 1.06;
+// front, left, right, back
+export const POOLS = [{ x: 0, z: 1.95 }, { x: -2.55, z: 0.1 }, { x: 2.55, z: 0.1 }, { x: 0, z: -1.65 }];
+export const SLAB = { w: 8.6, front: 3.75, back: -3.1, h: 1.5 };
+
+function paint(hex, { rough = 0.95, speckle = 0.05, scale = 26 } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: 0, envMapIntensity: 0.35 });
+  const c = new THREE.Color(hex);
+  m.colorNode = vec3(c.r, c.g, c.b).mul(mx_noise_float(positionWorld.mul(scale)).mul(speckle).add(1));
+  return m;
+}
+// walls light themselves: an even studio grey that falls off towards the floor, whatever the lamps do
+function wall(hex, lift) {
+  const c = new THREE.Color(hex);
+  const m = new THREE.MeshBasicNodeMaterial();
+  const fall = smoothstep(-1.5, lift, positionWorld.y).mul(0.35).add(0.65);
+  m.colorNode = vec3(c.r, c.g, c.b).mul(fall).mul(mx_noise_float(positionWorld.mul(9)).mul(0.012).add(1));
+  return m;
+}
+function softbox(intensity) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const d = uv().sub(0.5).abs().mul(2);
-  const edge = smoothstep(1, 1 - falloff, d.x).mul(smoothstep(1, 1 - falloff, d.y));
-  const hot = float(1).sub(uv().sub(0.5).length().mul(0.9));
-  m.colorNode = color(tint).mul(intensity).mul(edge).mul(hot);
-  m.transparent = true;
-  m.blending = THREE.AdditiveBlending;
-  m.depthWrite = false;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
-  mesh.position.set(...pos);
-  mesh.lookAt(0, 0, 0);
-  scene.add(mesh);
+  m.colorNode = vec3(intensity).mul(smoothstep(1.0, 0.93, d.x).mul(smoothstep(1.0, 0.8, d.y)).mul(0.35).add(0.65));
+  return m;
+}
+
+export function buildRoom(scene, { forReflection = false } = {}) {
+  // two walls meeting in a corner behind the slab; `dir` says which side of the corner each one runs to
+  const corner = new THREE.Vector3(0.1, 0, -6.4);
+  const side = (dir, hex, lamp) => {
+    const g = new THREE.Group();
+    g.position.copy(corner);
+    g.rotation.y = -dir * 0.55;
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(18, 14), wall(hex, 3));
+    plane.position.set(dir * 9, 3, 0);
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 0.7), softbox(forReflection ? 9 : lamp));
+    panel.position.set(dir * 3.4, 3.0, 0.04);
+    g.add(plane, panel);
+    scene.add(g);
+  };
+  side(-1, '#96989a', 2.2); // left wall, lit
+  side(1, '#45474c', 1.6); // right wall, in shade
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 30), paint('#55575b'));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -SLAB.h;
+  floor.receiveShadow = true;
+  scene.add(floor);
+}
+
+export function buildSlab(scene) {
+  const shape = new THREE.Shape();
+  const w = SLAB.w / 2;
+  // drawn in the XY plane, then laid flat: shape y is -z
+  shape.moveTo(-w, -SLAB.front); shape.lineTo(w, -SLAB.front); shape.lineTo(w, -SLAB.back); shape.lineTo(-w, -SLAB.back); shape.closePath();
+  for (const p of POOLS) shape.holes.push(new THREE.Path().absarc(p.x, -p.z, POOL_R * 1.04, 0, Math.PI * 2, true));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: SLAB.h, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 2, curveSegments: 96 });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, -SLAB.h - 0.015, 0);
+  const slab = new THREE.Mesh(geo, paint('#2b2d31', { rough: 0.78, speckle: 0.09, scale: 60 }));
+  slab.receiveShadow = true;
+  slab.castShadow = true;
+  scene.add(slab);
+}
+
+export function buildLights(scene) {
+  scene.add(new THREE.HemisphereLight('#ffffff', '#3a3b3f', 0.7));
+  const key = new THREE.SpotLight('#ffffff', 190, 30, 0.8, 0.9, 2);
+  key.position.set(-2.5, 7.5, 3.5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.radius = 9;
+  key.shadow.bias = -0.0002;
+  key.shadow.normalBias = 0.02;
+  key.shadow.camera.near = 3;
+  key.shadow.camera.far = 20;
+  scene.add(key);
+  const fill = new THREE.DirectionalLight('#dfe6f2', 0.7);
+  fill.position.set(5, 4, 1);
+  scene.add(fill);
 }
 
 export function buildEnvironment(renderer) {
   const env = new THREE.Scene();
-  const dome = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
-  const y = positionWorld.normalize().y;
-  dome.colorNode = mix(vec3(0.004, 0.004, 0.006), vec3(0.035, 0.042, 0.058), smoothstep(-0.1, 0.9, y))
-    .add(vec3(0.09, 0.1, 0.13).mul(smoothstep(0.22, 0.0, y.abs())));
-  env.add(new THREE.Mesh(new THREE.SphereGeometry(30, 48, 24), dome));
-
-  softbox(env, { w: 9, h: 4, pos: [-2, 13, 1], intensity: 4 }); // overhead key
-  softbox(env, { w: 14, h: 0.7, pos: [0, 5, 13], intensity: 3.5, tint: '#dfe9ff' }); // front low strip
-  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + 0.31; softbox(env, { w: 0.35, h: 5, pos: [Math.sin(a) * 14, 3, Math.cos(a) * 14], intensity: 3, falloff: 0.3, tint: i % 3 ? '#b9ceff' : '#ffe0c0' }); }
-  softbox(env, { w: 2.2, h: 15, pos: [-12, 5, 3], intensity: 9, tint: '#cfe4ff', falloff: 0.3 }); // left strip
-  softbox(env, { w: 1.2, h: 13, pos: [11, 4, -5], intensity: 8, tint: '#ffd9b0', falloff: 0.35 }); // warm strip
-  softbox(env, { w: 16, h: 0.9, pos: [0, 3.2, -14], intensity: 6, tint: '#9fc4ff' }); // horizon rim
-  softbox(env, { w: 5, h: 3, pos: [7, 8, 8], intensity: 2.2 });
-  softbox(env, { w: 0.5, h: 9, pos: [-6, 4, -11], intensity: 10, falloff: 0.2 });
-  softbox(env, { w: 0.5, h: 9, pos: [5, 5, 12], intensity: 4, falloff: 0.2 });
-
+  buildRoom(env, { forReflection: true });
+  buildSlab(env);
+  env.add(new THREE.HemisphereLight('#ffffff', '#222326', 1.6));
+  // what is behind the camera shows in every sphere: a dim wall with two tall strips
+  const behind = new THREE.Mesh(new THREE.PlaneGeometry(24, 12), wall('#4a4c50', 4));
+  behind.position.set(0, 3, 9); behind.rotation.y = Math.PI;
+  env.add(behind);
+  for (const [x, i] of [[-5, 7], [6, 3.5]]) {
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 6), softbox(i));
+    s.position.set(x, 2.5, 8); s.lookAt(0, 1, 0);
+    env.add(s);
+  }
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(9, 3.5), softbox(3.2));
+  top.position.set(-1, 7, 0); top.rotation.x = Math.PI / 2;
+  env.add(top);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const rt = pmrem.fromScene(env, 0, 0.1, 100);
+  const rt = pmrem.fromScene(env, 0, 0.1, 100, { position: new THREE.Vector3(0, 1.3, 0.2) });
   pmrem.dispose();
   return rt.texture;
-}
-
-export function buildStage(scene) {
-  // Polished black stone with a real planar reflection, blurred and broken up by the grain of the stone.
-  const mirror = reflector({ resolutionScale: 0.5 });
-  mirror.target.rotateX(-Math.PI / 2);
-  scene.add(mirror.target);
-  const floorMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.34, metalness: 0.1, envMapIntensity: 0.12 });
-  const p = positionWorld.xz;
-  const grain = mx_noise_float(p.mul(38)).mul(0.14).add(mx_noise_float(p.mul(90)).mul(0.08));
-  const vein = smoothstep(0.035, 0.0, mx_noise_float(p.mul(0.55).add(mx_noise_float(p.mul(1.7)).mul(0.6))).abs());
-  floorMat.colorNode = vec3(0.011, 0.012, 0.015).mul(grain.add(1.2)).add(vec3(0.008, 0.009, 0.012).mul(vein));
-  floorMat.roughnessNode = float(0.42).add(grain.mul(0.2));
-  const fade = smoothstep(11, 2.5, p.length());
-  const fresnel = float(1).sub(cameraPosition.sub(positionWorld).normalize().y.clamp(0, 1)).pow(3).mul(0.3).add(0.07);
-  floorMat.emissiveNode = hashBlur(mirror, float(0.008), { repeats: float(14), premultipliedAlpha: false }).rgb.mul(fresnel).mul(fade);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 128), floorMat);
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  scene.add(floor);
-
-  // Etched calibration rings in the stone.
-  const ringMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-  ringMat.colorNode = color('#6f86a8').mul(0.16);
-  for (const [r, w] of [[1.55, 0.006], [3.95, 0.008], [4.02, 0.003], [5.4, 0.004]]) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + w, 256), ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.002;
-    scene.add(ring);
-  }
-  const tickGeo = new THREE.PlaneGeometry(0.006, 1);
-  tickGeo.rotateX(-Math.PI / 2);
-  const ticks = new THREE.InstancedMesh(tickGeo, ringMat, 240);
-  const o = new THREE.Object3D();
-  for (let i = 0; i < 240; i++) {
-    const a = (i / 240) * Math.PI * 2, len = i % 10 === 0 ? 0.22 : 0.07;
-    o.position.set(Math.sin(a) * (4.1 + len / 2), 0.002, Math.cos(a) * (4.1 + len / 2));
-    o.rotation.y = a;
-    o.scale.z = len;
-    o.updateMatrix();
-    ticks.setMatrixAt(i, o.matrix);
-  }
-  scene.add(ticks);
-
-  // Infinite backdrop: deep gradient with a faint horizon glow.
-  const sky = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false });
-  const ny = positionWorld.sub(cameraPosition).normalize().y;
-  sky.colorNode = mix(vec3(0.016, 0.022, 0.036), vec3(0.0012, 0.0014, 0.0024), smoothstep(-0.02, 0.3, ny));
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(60, 32, 16), sky));
-  scene.fog = new THREE.Fog(new THREE.Color('#090c13'), 14, 30);
-
-  const key = new THREE.SpotLight('#fff1df', 260, 30, 0.72, 0.85, 2);
-  key.position.set(-3.5, 9, 4.5);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  key.shadow.radius = 6;
-  key.shadow.bias = -0.0002;
-  key.shadow.normalBias = 0.015;
-  key.shadow.camera.near = 3;
-  key.shadow.camera.far = 20;
-  scene.add(key);
-  const rim = new THREE.DirectionalLight('#7fa8ff', 0.45);
-  rim.position.set(5, 3, -7);
-  scene.add(rim);
 }

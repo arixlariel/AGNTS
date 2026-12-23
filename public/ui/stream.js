@@ -10,7 +10,7 @@ export function createStream() {
   // stamped with when it happened, not when the page learned of it
   function push(kind, tag, text, t = Date.now()) {
     ol.append(h('li', { style: `--c:${color(kind)}` }, h('time', {}, new Date(t).toTimeString().slice(0, 8)), h('em', {}, tag), text));
-    while (ol.children.length > 14) ol.firstChild.remove();
+    while (ol.children.length > 30) ol.firstChild.remove();
   }
   on('event', (e) => {
     const x = e.session;
@@ -24,7 +24,7 @@ export function createStream() {
   });
   on('change', () => {
     meta.textContent = state.mode === 'demo' ? 'SIM' : state.online ? 'SSE' : t('OFFLINE', 'SIN CONEXIÓN');
-    if (!ol.children.length) state.sessions.slice(0, 8).reverse().forEach((x) => push(kindOf(x), x.project || '', x.events?.at(-1)?.text || x.title || '', x.events?.at(-1)?.t || x.lastActive));
+    if (!ol.children.length) state.sessions.slice(0, 24).reverse().forEach((x) => push(kindOf(x), x.project || '', x.events?.at(-1)?.text || x.title || '', x.events?.at(-1)?.t || x.lastActive));
   });
   on('mode', () => { ol.replaceChildren(); last.clear(); });
   return el;

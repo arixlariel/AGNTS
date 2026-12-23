@@ -3,7 +3,7 @@ import { t } from '../core/i18n.js';
 import { state, on, select, bySalience } from '../core/store.js';
 import { h, panel, fit, color, kindOf, hash } from './dom.js';
 
-const PER_PROJECT = 8;
+const PER_PROJECT = 5;
 
 export function createConstellation(anim) {
   const canvas = h('canvas', { role: 'img', 'aria-label': t('Map of agents by project', 'Mapa de agentes por proyecto') });

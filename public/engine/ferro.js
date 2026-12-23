@@ -1,19 +1,19 @@
 // Rosensweig ferrofluid: a lattice of interacting peaks plus a capillary wave field, baked into a displaced disk mesh.
 import * as THREE from 'three/webgpu';
-import { attribute, uniform } from 'three/tsl';
 
 const SPACING = 0.235; // peak spacing in unit-disk coordinates (the capillary wavelength)
 const PEAK_R = 0.245; // support radius of a single peak
 const WAVE_N = 72;
 
-// Per status: h field strength, spike height, swirl, jitter, red-hot glow between peaks.
+// Per status: field strength, spike height, swirl, jitter, ripple rings, and what the liquid is made of.
 const PRESET = {
-  idle: { field: 0.16, height: 0.12, swirl: 0.04, jitter: 0.0, glow: 0.0 },
-  working: { field: 0.86, height: 0.5, swirl: 0.22, jitter: 0.05, glow: 0.22 },
-  context: { field: 0.55, height: 0.72, swirl: 0.08, jitter: 0.0, glow: 0.3 },
-  waiting: { field: 0.66, height: 0.42, swirl: 0.0, jitter: 0.0, glow: 0.55 },
-  fault: { field: 0.98, height: 0.66, swirl: -0.5, jitter: 0.75, glow: 1.0 },
+  idle: { field: 0.0, height: 0.1, swirl: 0.04, jitter: 0.0, rings: 1, tint: '#c9ccd1', rough: 0.07 }, // mercury mirror
+  working: { field: 0.9, height: 0.76, swirl: 0.2, jitter: 0.04, rings: 0, tint: '#26282e', rough: 0.07 }, // ferrofluid
+  context: { field: 0.55, height: 0.74, swirl: 0.08, jitter: 0.0, rings: 0, tint: '#8c6f33', rough: 0.1 },
+  waiting: { field: 0.5, height: 0.34, swirl: 0.0, jitter: 0.0, rings: 0.4, tint: '#6a6468', rough: 0.08 },
+  fault: { field: 0.55, height: 0.3, swirl: -0.5, jitter: 0.6, rings: 0, tint: '#3d0a10', rough: 0.1 },
 };
+const NUMBERS = ['field', 'height', 'swirl', 'jitter', 'rings', 'rough'];
 
 export class Ferro {
   constructor({ radius = 1, segments = 190 } = {}) {
@@ -33,6 +33,7 @@ export class Ferro {
     this.magnet = { x: 0, z: 0, k: 0, target: 0 };
     this.kind = 'idle';
     this.p = { ...PRESET.idle };
+    this.tint = new THREE.Color();
     this.boost = 0;
     this.gain = 1;
     this.tension = 1;
@@ -44,7 +45,6 @@ export class Ferro {
     const n = this.n;
     const pos = new Float32Array(n * n * 3);
     const nor = new Float32Array(n * n * 3);
-    const glow = new Float32Array(n * n);
     this.edge = new Uint8Array(n * n);
     this.grid = new Float32Array(n * n * 2);
     for (let j = 0; j < n; j++) {
@@ -70,15 +70,9 @@ export class Ferro {
     g.setIndex(idx);
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
-    g.setAttribute('glow', new THREE.BufferAttribute(glow, 1).setUsage(THREE.DynamicDrawUsage));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), this.radius * 1.5);
 
-    this.glowColor = uniform(new THREE.Color(0, 0, 0));
-    const m = new THREE.MeshPhysicalNodeMaterial({
-      color: new THREE.Color('#0b0c10'), roughness: 0.055, metalness: 0.72,
-      clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.7,
-    });
-    m.emissiveNode = this.glowColor.mul(attribute('glow', 'float'));
+    const m = new THREE.MeshPhysicalNodeMaterial({ color: new THREE.Color(PRESET.idle.tint), roughness: PRESET.idle.rough, metalness: 1, envMapIntensity: 1.15 });
     this.material = m;
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.castShadow = true;
@@ -178,7 +172,7 @@ export class Ferro {
         }
       }
     }
-    const u = this.u, W = WAVE_N, dome = this.p.field * 0.045;
+    const u = this.u, W = WAVE_N, dome = this.p.field * 0.045, rings = this.p.rings * 0.0065, phase = this.time * 2.2;
     for (let k = 0; k < n * n; k++) {
       const x = this.grid[k * 2], z = this.grid[k * 2 + 1];
       const r2 = x * x + z * z, r = Math.sqrt(r2);
@@ -186,13 +180,14 @@ export class Ferro {
       const ix = Math.min(W - 2, gx | 0), iz = Math.min(W - 2, gz | 0), ax = gx - ix, az = gz - iz, w = iz * W + ix;
       const wave = (u[w] * (1 - ax) + u[w + 1] * ax) * (1 - az) + (u[w + W] * (1 - ax) + u[w + W + 1] * ax) * az;
       const edge = Math.max(0, 1 - (1 - r) * 16);
-      h[k] = this.edge[k] ? 0.03 : Math.cbrt(h[k]) + wave * (1 - edge) + dome * (1 - r2) + 0.03 * edge * edge;
+      const ring = rings > 0.0001 ? Math.sin(r * 34 - phase) * rings * (1 - r) * Math.min(1, r * 4) : 0;
+      h[k] = this.edge[k] ? 0.03 : Math.cbrt(h[k]) + wave * (1 - edge) + ring + dome * (1 - r2) + 0.03 * edge * edge;
     }
   }
 
   #upload() {
     const n = this.n, h = this.h, g = this.mesh.geometry, R = this.radius;
-    const pos = g.attributes.position.array, nor = g.attributes.normal.array, glow = g.attributes.glow.array;
+    const pos = g.attributes.position.array, nor = g.attributes.normal.array;
     const inv = (n - 1) / 4; // 1 / (2 * cell); heights and xz share the radius scale
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
@@ -203,21 +198,18 @@ export class Ferro {
         const dz = (h[j < n - 1 ? k + n : k] - h[j > 0 ? k - n : k]) * inv;
         const l = 1 / Math.sqrt(dx * dx + dz * dz + 1);
         nor[k * 3] = -dx * l; nor[k * 3 + 1] = l; nor[k * 3 + 2] = -dz * l;
-        const low = Math.max(0, 1 - v * 9);
-        const x = this.grid[k * 2], z = this.grid[k * 2 + 1];
-        const ring = Math.max(0, 1 - (x * x + z * z) * 1.25);
-        glow[k] = low * low * ring * this.p.glow;
       }
     }
     g.attributes.position.needsUpdate = true;
     g.attributes.normal.needsUpdate = true;
-    g.attributes.glow.needsUpdate = true;
   }
 
-  update(dt, t, colorTarget) {
+  update(dt, t) {
+    this.time = t;
     const k = 1 - Math.exp(-2.6 * dt), want = PRESET[this.kind];
-    for (const key in want) this.p[key] += (want[key] - this.p[key]) * k;
-    this.glowColor.value.lerp(colorTarget, k);
+    for (const key of NUMBERS) this.p[key] += (want[key] - this.p[key]) * k;
+    this.material.color.lerp(this.tint.set(want.tint), k);
+    this.material.roughness = this.p.rough;
     this.boost *= Math.exp(-1.4 * dt);
     this.magnet.k += (this.magnet.target - this.magnet.k) * (1 - Math.exp(-9 * dt));
     this.acc = Math.min(this.acc + dt, 0.05);

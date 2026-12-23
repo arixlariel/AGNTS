@@ -1,7 +1,7 @@
-// Falling mercury beads, splash crowns, status sparks and drifting studio dust.
+// Falling mercury beads and the little crowns they raise where they land.
 import * as THREE from 'three/webgpu';
 
-const POOL = 700;
+const POOL = 500;
 
 export function createParticles(scene, envTex) {
   const o = new THREE.Object3D();
@@ -17,11 +17,6 @@ export function createParticles(scene, envTex) {
   }
 
   const beads = pool(new THREE.MeshPhysicalNodeMaterial({ color: '#d9dde6', metalness: 1, roughness: 0.05, envMap: envTex }), 0.019);
-  const sparks = pool(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: '#ffffff' }), 0.009);
-  const white = new THREE.Color('#ffffff');
-  for (let i = 0; i < POOL; i++) sparks.mesh.setColorAt(i, white);
-  const col = new THREE.Color();
-
   function drop(from, slot, delay = 0) {
     const b = beads.next();
     b.p.copy(from);
@@ -29,19 +24,6 @@ export function createParticles(scene, envTex) {
     b.v.set((Math.random() - 0.5) * 0.35, -0.1, (Math.random() - 0.5) * 0.35);
     b.life = 3; b.delay = delay; b.slot = slot; b.scale = 0.7 + Math.random() * 0.8; b.crown = false;
   }
-  function burst(at, n, hex) {
-    col.set(hex).multiplyScalar(3.5);
-    for (let k = 0; k < n; k++) {
-      const s = sparks.next();
-      s.p.copy(at);
-      const a = Math.random() * Math.PI * 2, sp = 0.3 + Math.random() * 1.3;
-      s.v.set(Math.cos(a) * sp * 0.6, 0.4 + Math.random() * 1.5, Math.sin(a) * sp * 0.6);
-      s.life = 0.5 + Math.random() * 0.7;
-      sparks.mesh.setColorAt(s.i, col);
-    }
-    sparks.mesh.instanceColor.needsUpdate = true;
-  }
-
   function stepPool(P, dt, gravity, onMove) {
     for (const it of P.items) {
       if (it.life <= 0) continue;
@@ -80,24 +62,5 @@ export function createParticles(scene, envTex) {
     }
   };
 
-  // dust motes hanging in the key light
-  const dustMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: '#8fa4c8', opacity: 0.22 });
-  const dust = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.0035, 0), dustMat, 420);
-  for (let i = 0; i < 420; i++) {
-    o.position.set((Math.random() - 0.5) * 14, Math.random() * 5, (Math.random() - 0.5) * 12);
-    o.scale.setScalar(0.3 + Math.random() ** 3 * 2);
-    o.updateMatrix();
-    dust.setMatrixAt(i, o.matrix);
-  }
-  scene.add(dust);
-
-  return {
-    drop,
-    burst,
-    update(dt, t) {
-      stepPool(beads, dt, 3.2, land);
-      stepPool(sparks, dt, 2.4);
-      dust.position.set(Math.sin(t * 0.05) * 0.3, Math.sin(t * 0.11) * 0.12, Math.cos(t * 0.04) * 0.3);
-    },
-  };
+  return { drop, update: (dt) => stepPool(beads, dt, 3.2, land) };
 }

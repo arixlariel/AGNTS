@@ -15,18 +15,22 @@ El interruptor de arriba dice de dónde salen los datos: `EN VIVO` (Agent Canvas
 
 ## Qué se ve
 
+Un estudio con dos paredes y una losa con cuatro estanques, según el concepto `preview_04`. Encima flota la molécula: una esfera por agente.
+
 | En la escena | Qué significa |
 |---|---|
-| Recipiente en calma, como un espejo | Nadie activo |
-| Púas que bailan, celeste | Alguien trabaja |
-| Dorado | Contexto grande |
-| Naranja, gotas quietas en anillos | Espera tu permiso o tu respuesta |
-| Rojo con cristales de obsidiana | Error, bucle, coincidencia en carpeta o límite de uso |
-| Una gota se desploma y vuelve más pequeña | El contexto se ha compactado |
+| Estanque de mercurio con ondas | Proyecto sin nadie activo |
+| Púas negras de ferrofluido | Alguien trabaja |
+| Líquido dorado | Contexto grande |
+| Cristales de obsidiana carmesí | Error, bucle, coincidencia en carpeta o límite de uso |
+| Esfera con retícula roja | Ese agente espera tu permiso o tu respuesta |
+| Esfera irisada | Su contexto se está llenando |
+| Esfera carmesí | Su trabajo ha fallado |
+| Una esfera se vacía sobre su estanque y vuelve más pequeña | El contexto se ha compactado |
 
-Hay siete recipientes. Van a los proyectos más urgentes y recientes, y el que selecciones entra aunque no estuviera. En cada uno hay gota para los agentes que trabajan, te esperan o se han movido en las últimas 24 horas (ocho como mucho); las listas tienen a todos.
+Hay cuatro estanques, para los proyectos más urgentes y recientes; el que selecciones entra aunque no estuviera. Delante va uno que trabaja, a la izquierda uno en calma y a la derecha uno con fallo, cuando los hay. La molécula tiene como mucho nueve esferas: los agentes que te esperan, fallan, trabajan o se han movido en las últimas 24 horas, por urgencia. Las listas los tienen a todos.
 
-Clic selecciona, arrastrar gira, la rueda acerca, pasar por encima del fluido mueve el imán. `⌘K`/`Ctrl+K` busca, `N` salta a la siguiente alerta, `R` recoloca la cámara, `M` modo cine, `S` sonido, espacio lanza un pulso.
+Clic selecciona, arrastrar gira, la rueda acerca, pasar por encima del líquido mueve el imán. `⌘K`/`Ctrl+K` busca, `N` salta a la siguiente alerta, `R` recoloca la cámara, `M` modo cine, `S` sonido, espacio lanza un pulso.
 
 Las aprobaciones se deciden manteniendo pulsado, y solo aparecen si Agent Canvas tiene conectado su aviso de permisos de Claude Code.
 
