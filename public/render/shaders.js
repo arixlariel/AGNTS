@@ -148,6 +148,7 @@ void main(){
     }
     life += hot * exp(-d / (r * 0.18)) * 0.85 + uColor * exp(-d / (r * 0.75)) * 0.42;
     life += vec3(0.9, 0.85, 1.0) * step(0.965, noise(vec3(q * 0.33, t * 1.3))) * 0.5;
+    life *= 0.72;
     glass = mix(glass, glass + uColor * 0.16, 0.8);
   } else {
     // the lantern's furnace: coils around a hot core

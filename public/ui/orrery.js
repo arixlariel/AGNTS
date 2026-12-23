@@ -8,7 +8,7 @@ export function orrery(resting, { onProject, onAll }) {
   let at = 0;
   const orbits = RINGS.map(({ r, n, s }, ring) => {
     const here = resting.slice(at, at + n); at += here.length;
-    return here.length && h('div', { class: 'orbit', style: { '--r': `${r}px`, '--s': `${s}s` } }, here.map((p, i) => h('button', { type: 'button', class: 'planet', 'aria-label': `${p.name}, en reposo`, style: { '--a': `${(((i / here.length) * 100 + ring * 13) % 100).toFixed(1)}%` }, onclick: () => onProject(p) }, h('i'), h('span', {}, slug(p.name, 14)))));
+    return here.length > 0 && h('div', { class: 'orbit', style: { '--r': `${r}px`, '--s': `${s}s` } }, here.map((p, i) => h('button', { type: 'button', class: 'planet', 'aria-label': `${p.name}, en reposo`, style: { '--a': `${(((i / here.length) * 100 + ring * 13) % 100).toFixed(1)}%` }, onclick: () => onProject(p) }, h('i'), h('span', {}, slug(p.name, 14)))));
   });
   return h('div', { class: 'orrery' }, orbits,
     h('button', { type: 'button', class: 'pearl', 'aria-label': `Proyectos en reposo: ${resting.length}`, onclick: onAll }),

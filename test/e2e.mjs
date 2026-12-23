@@ -164,6 +164,7 @@ await check('resting projects orbit the pearl instead of holding a reef', async 
   const page = await open();
   assert.ok(!(await scene(page)).some((r) => r.name === 'sleeping' || r.name === 'bare'));
   assert.equal(await page.locator('.planet').count(), 2);
+  assert.ok(await page.evaluate(() => [...document.querySelector('.orrery').childNodes].every((n) => n.nodeType === 1)), 'stray text by the pearl');
   await page.locator('.planet[aria-label^="sleeping"]').click({ force: true });
   assert.match(await page.locator('#panel h2').innerText(), /sleeping/);
   await page.locator('.pearl').click();
