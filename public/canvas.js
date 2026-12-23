@@ -305,13 +305,11 @@ export function createScene(canvas, { onLabels, onPick, maxDpr = 1.5 }) {
 
   /* ───── grano de película, fijo a la pantalla y sobre todo lo pintado ───── */
 
-  const asked = new URLSearchParams(location.search).get('grano'), GRAIN = asked === null ? 7 : clamp(+asked || 0, 0, 30);
   let grain = null;
   function drawGrain(strength) {
-    if (!GRAIN) return;
     if (!grain) {
       const N = 256, cv = mkCanvas(N, N), x = cv.getContext('2d'), im = x.createImageData(N, N), d = im.data, r = rngf(4021);
-      for (let o = 0; o < d.length; o += 4) { d[o] = d[o + 1] = d[o + 2] = r.R() < 0.5 ? 0 : 255; d[o + 3] = Math.abs(r.R() + r.R() + r.R() - 1.5) * 2 * GRAIN; }
+      for (let o = 0; o < d.length; o += 4) { d[o] = d[o + 1] = d[o + 2] = r.R() < 0.5 ? 0 : 255; d[o + 3] = Math.abs(r.R() + r.R() + r.R() - 1.5) * 14; }
       x.putImageData(im, 0, 0);
       grain = main.createPattern(cv, 'repeat');
     }
