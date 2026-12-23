@@ -9,8 +9,8 @@ Tus agentes de Claude Code, Codex y Antigravity, en tres vistas sobre los mismos
 | [Agent Embryo](front/embryo) | Un atlas abisal: islas flotantes y cápsulas vivas | http://127.0.0.1:4796 |
 
 ```bash
-git clone https://github.com/arixlariel/agent-canvas.git
-cd agent-canvas
+git clone https://github.com/arixlariel/AGNTS.git
+cd AGNTS
 npm install              # solo lo necesita Ferrofluid (three)
 npm start                # las tres; o npm run canvas | ferrofluid | embryo
 npm run demo             # con datos de ejemplo
