@@ -83,8 +83,8 @@ export function createUI(stage) {
 
   const map = createConstellation(anim);
   stage.map = map;
-  const left = h('aside', { class: 'rail left', 'aria-label': tr('Projects, quotas and agents', 'Proyectos, cuotas y agentes') }, createProjects(anim), createReservoirs(), createQueue(), createDials());
-  const right = h('aside', { class: 'rail right', 'aria-label': tr('Log and map', 'Registro y mapa') }, createStream(), map.el);
+  const left = h('aside', { class: 'rail left', 'aria-label': tr('Projects, quotas and agents', 'Proyectos, cuotas y agentes') }, createProjects(anim), createReservoirs(), createQueue());
+  const right = h('aside', { class: 'rail right', 'aria-label': tr('Log, map and magnetic field', 'Registro, mapa y campo magnético') }, createStream(), map.el, createDials());
   app.prepend(top, left);
   app.append(right);
 
