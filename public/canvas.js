@@ -6,13 +6,14 @@ import { createSprites } from './sprites.js';
 import { HAZE, NOTICE_SIZE, createEdges, paintHaze } from './edges.js';
 import { CLIP, STAIN_SIZE, mask, paintStain, shape } from './stains.js';
 import { DROP_DUR, WAVE_DUR, drawRipple, drawWave } from './ripples.js';
+import { createTerrain } from './terrain.js';
 import { ink } from './ink.js';
 import { reef } from './reef.js';
 import { garden } from './garden.js';
 import { solar } from './solar.js';
 import { FLOWER_POOL } from './flora.js';
 import {
-  RESTING, STAIN_HALF_FACTOR, assignClusterStyles, compactClusters, computeBounds, computeLabelAnchor, isResting, placeNewCluster, resolveLabelCollisions, resolveOverlaps,
+  RESTING, STAIN_HALF_FACTOR, assignClusterStyles, compactClusters, computeBounds, computeCanvasBounds, computeLabelAnchor, isResting, placeNewCluster, resolveLabelCollisions, resolveOverlaps,
 } from './cluster-layout.js';
 import { solveClusterItems } from './item-layout.js';
 import { TAU, clamp, hash01, hashStr, lerp, mkCanvas, rngf, sstep, wc } from './math-art.js';
@@ -34,7 +35,7 @@ const byId = (a, b) => (a.id < b.id ? -1 : 1);
 export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, covers, maxDpr = 1.5 }) {
   const main = canvas.getContext('2d');
   const S = new Map(), C = new Map();     // agentes por id y proyectos por clave
-  const store = createStore(), sprites = createSprites();
+  const store = createStore(), sprites = createSprites(), terrain = createTerrain();
   let W = 0, H = 0, DPR = 1, T = 0, sessions = [], selected = null, hover = null, hoverLabel = null, hoverNotice = null;
   const kindOf = (c) => (c.resting ? RESTING : c.style), styleOf = (c) => KINDS[kindOf(c)];
 
@@ -194,24 +195,44 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   const toCentre = (x, y) => Math.hypot(x * cam.z + cam.x - W / 2, y * cam.z + cam.y - H / 2); // lo del centro de la pantalla se pinta antes
   const breathOf = (c) => 1 + c.breath.depth * Math.sin(T * c.breath.speed + c.breath.phase);
 
+  // El papel: su grano, sus fibras y las esquinas algo más oscuras, fijos a la pantalla y encima del terreno
   let paper = null;
   function paintPaper() {
     const ps = Math.min(DPR, 1.5), r = rngf(7);
     paper = mkCanvas(Math.round(W * ps), Math.round(H * ps));
-    const x = paper.getContext('2d');
-    x.scale(ps, ps);
-    x.fillStyle = PAPER; x.fillRect(0, 0, W, H);
-    for (let i = 0; i < 10; i++) wc(x, r, r.U(0, W), r.U(0, H), r.U(160, 420), ['#e2e1db', '#ecebe6', '#dee1dc', '#e8e4dd'][i % 4], { layers: 6, alpha: 0.032, ir: 0.5 });
-    const noise = mkCanvas(Math.min(512, W / 2), Math.min(512, H / 2)), g = noise.getContext('2d'), im = g.createImageData(noise.width, noise.height), d = im.data;
-    for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = clamp(128 + r.G() * 44, 0, 255); d[i + 3] = 255; }
+    const x = paper.getContext('2d'), noise = mkCanvas(Math.min(512, W / 2), Math.min(512, H / 2)), g = noise.getContext('2d'), im = g.createImageData(noise.width, noise.height), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const n = r.G(); d[i] = d[i + 1] = d[i + 2] = n > 0 ? 255 : 60; d[i + 3] = Math.min(255, Math.abs(n) * 8); }
     g.putImageData(im, 0, 0);
-    x.globalCompositeOperation = 'overlay'; x.globalAlpha = 0.07; x.drawImage(noise, 0, 0, W, H);
-    x.globalCompositeOperation = 'multiply'; x.globalAlpha = 0.025; x.strokeStyle = '#9a9284';
+    x.scale(ps, ps);
+    x.drawImage(noise, 0, 0, W, H);
+    x.globalAlpha = 0.03; x.strokeStyle = '#6f6550';
     for (let i = 0; i < 360; i++) { const a = r.U(0, 6.28), px = r.U(0, W), py = r.U(0, H), l = r.U(6, 22); x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke(); }
-    x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+    x.globalAlpha = 1;
     const v = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.8);
-    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(80,72,60,.045)');
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(80,72,60,.06)');
     x.fillStyle = v; x.fillRect(0, 0, W, H);
+  }
+  // Terreno y papel. Con la cámara quieta se guarda ya compuesto: la mayor parte del tiempo cuesta lo que una imagen
+  let ground = null;
+  function drawGround(box) {
+    const at = terrain.still(T) && [terrain.still(T), cam.x, cam.y, cam.z, W, H, DPR].join();
+    if (at && ground?.at === at && ground.cv) { main.drawImage(ground.cv, 0, 0, W, H); return; }
+    const paint = (x) => {
+      x.setTransform(DPR, 0, 0, DPR, 0, 0);
+      x.fillStyle = PAPER; x.fillRect(0, 0, W, H);
+      x.setTransform(DPR * cam.z, 0, 0, DPR * cam.z, DPR * cam.x, DPR * cam.y);
+      terrain.draw(x, cam, T, box);
+      x.setTransform(DPR, 0, 0, DPR, 0, 0);
+      x.drawImage(paper, 0, 0, W, H);
+    };
+    if (at && ground?.at === at) { // segundo fotograma igual: se guarda
+      ground.cv = ground.spare?.width === canvas.width && ground.spare.height === canvas.height ? ground.spare : mkCanvas(canvas.width, canvas.height);
+      paint(ground.cv.getContext('2d'));
+      main.drawImage(ground.cv, 0, 0, W, H);
+      return;
+    }
+    ground = { at, cv: null, spare: ground?.cv || ground?.spare };
+    paint(main);
   }
 
   function drawStain(c) {
@@ -317,7 +338,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = ctx.lineCap = 'round';
     ctx.font = FONT.replace('100px', `${fs}px`);
     ctx.globalAlpha = lit ? 1 : clamp(1.3 - z * 0.5, 0.58, 0.96);
-    ctx.strokeStyle = 'rgba(233,232,227,.88)'; ctx.lineWidth = Math.max(3 / z, fs * 0.24);
+    ctx.strokeStyle = 'rgba(241,237,226,.72)'; ctx.lineWidth = Math.max(3 / z, fs * 0.24);
     ctx.strokeText(c.name, lx, ly);
     ctx.fillStyle = 'rgba(42,36,30,.88)';
     ctx.fillText(c.name, lx, ly);
@@ -376,9 +397,9 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     sprites.begin();
     view.t = T; view.dpr = DPR; view.px = cam.z * DPR;
     main.setTransform(DPR, 0, 0, DPR, 0, 0); main.globalAlpha = 1; main.globalCompositeOperation = 'source-over';
-    main.drawImage(paper, 0, 0, W, H);
-    main.setTransform(DPR * cam.z, 0, 0, DPR * cam.z, DPR * cam.x, DPR * cam.y);
     const x0 = -cam.x / cam.z, y0 = -cam.y / cam.z, x1 = x0 + W / cam.z, y1 = y0 + H / cam.z;
+    drawGround([x0, y0, x1, y1]);
+    main.setTransform(DPR * cam.z, 0, 0, DPR * cam.z, DPR * cam.x, DPR * cam.y);
     const inView = (x, y, r) => x + r > x0 && x - r < x1 && y + r > y0 && y - r < y1;
     const seen = [...C.values()].filter((c) => inView(c.x, c.y, c.R * (STAIN_HALF_FACTOR + 0.2)) || (freeLayer(c), false)).sort((a, b) => a.y - b.y);
 
@@ -506,7 +527,11 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     draw(); painted++;
     emitLabels();
     store.flush(ms);
-    painting = sprites.run(Math.max(3, (camera.busy() ? 10 : 14) - (performance.now() - start))); // lo que quede de fotograma, para pintar lo pendiente
+    // lo que quede de fotograma, para pintar lo pendiente
+    const left = Math.max(3, (camera.busy() ? 10 : 14) - (performance.now() - start));
+    if (C.size) terrain.ask([...C.values()].map((c) => ({ x: c.tx, y: c.ty, R: c.Rt, alpha: c.alpha })), computeCanvasBounds(everything().rect, W, H).panBounds, T);
+    const share = left * (terrain.stats.ready ? 0.4 : 0.7), mapping = terrain.run(share, T); // el primer mapa, cuanto antes
+    painting = sprites.run(mapping ? left - share : left) || mapping;
     raf = requestAnimationFrame(frame);
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) store.flush(); else wake(); });
@@ -539,6 +564,6 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     paletteOf: (id) => { const e = S.get(id); return e ? styleOf(e.cluster).colors : KINDS[0].colors; },
     clusterOf: (id) => S.get(id)?.cluster.key || null,
     frames: () => painted,
-    _S: S, _C: C, _cam: cam, _hit: hit, _sprites: sprites, _edges: edges, // para las comprobaciones con el navegador sin ventana
+    _S: S, _C: C, _cam: cam, _hit: hit, _sprites: sprites, _edges: edges, _terrain: terrain, // para las comprobaciones con el navegador sin ventana
   };
 }

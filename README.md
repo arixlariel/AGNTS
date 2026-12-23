@@ -17,6 +17,7 @@ Necesita Node 22.13 o superior y nada más: no hay dependencias que instalar. `P
 - **Agentes.** Las conversaciones de los últimos 60 días y sus subagentes, unidos a quien los lanzó. También los modelos cargados en Ollama y LM Studio, y las API de modelos: las que tienen clave en el entorno y las que un agente acaba de llamar desde la terminal.
 - **Avisos en el borde.** Al acercarte, un dibujo del estilo de cada proyecto (gota, medusa, flor o planeta) señala hacia el que te necesita y no se ve. Púlsala para ir.
 - **Mientras no estabas.** Al volver después de 15 minutos o más, un resumen de lo que ha terminado o se ha parado.
+- **Mapa.** El fondo es un mapa topográfico: cada proyecto es un alto rodeado de curvas de nivel, y el agua queda en lo más bajo. Es solo dibujo, no indica nada.
 - **Sitio fijo.** La disposición se guarda y es la misma en cualquier navegador.
 
 El color solo depende del estado, nunca de la herramienta, y dura hasta que se resuelve lo que lo causó. Si coinciden varios, gana el de más arriba:
