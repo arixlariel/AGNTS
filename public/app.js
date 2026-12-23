@@ -583,13 +583,12 @@ addEventListener('keydown', (e) => {
     if (e.key === 'Escape') setOfficeOpen(false);
     return;
   }
+  if (e.metaKey || e.ctrlKey || e.altKey) return; // Cmd+F busca en la página: es del navegador
+  const key = e.key.toLowerCase();
   // sin llevar el cursor al buscador: así la misma tecla lo cierra (con / se abre ya escribiendo)
-  if (e.key.toLowerCase() === 'i' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
-    setOfficeOpen(!document.body.classList.contains('office-open'), { search: false });
-    return;
-  }
-  if (e.key === 'f' || e.key === 'F') { scene.reset(); }
-  if (e.key === 'Escape') {
+  if (key === 'i' && !e.repeat) setOfficeOpen(!document.body.classList.contains('office-open'), { search: false });
+  else if (key === 'f') scene.reset();
+  else if (key === 'escape') {
     // de uno en uno: cierra el menú, luego la ficha y, sin nada abierto, vuelve a la vista general
     if (document.body.classList.contains('office-open')) setOfficeOpen(false);
     else if (selectedId) select(null);
