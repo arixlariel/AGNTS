@@ -3,12 +3,19 @@
 // y lo dice igual en las tres columnas.
 import { TAU, hashStr, mix, rgba, rngf } from './math-art.js';
 import { layoutFlow } from './sheets-layout.js';
+import { HARNESS_PIGMENT } from './watercolor-ui.js';
 import { TOOL_NAME } from '../../shared/palette.js';
 import { fmtTok } from '../../shared/format.js';
 
 const INK = '#2a241e', DIM = '#746a5d';
-// cuatro tonos que no se confunden entre sí ni al atenuarse
-const PIGMENT = { claude: '#c8603a', antigravity: '#2b6cc4', codex: '#5c8a2e', local: '#b0881a' };
+// Los colores de cada herramienta, los mismos que en el menú: uno o varios
+const official = (tool) => [].concat((HARNESS_PIGMENT[tool] || HARNESS_PIGMENT.local)[0]);
+// a lo largo de una cinta empiezan y acaban en el mismo, así se unen sin salto en cada nodo
+const course = (tool) => { const c = official(tool); return c.length > 1 ? [...c, c[0]] : c; };
+const at = (colors, p) => {
+  const i = Math.min(colors.length - 2, Math.floor(p * (colors.length - 1)));
+  return i < 0 ? colors[0] : mix(colors[i], colors[i + 1], p * (colors.length - 1) - i);
+};
 const SERIF = '"Iowan Old Style","Palatino Linotype",Georgia,serif';
 
 export function createSheet({ scene, onPick, onToggle }) {
@@ -74,18 +81,25 @@ export function createSheet({ scene, onPick, onToggle }) {
   function ribbon(g, x0, y0, h0, x1, y1, h1, color, seed) {
     const r = rngf(seed), mid = (x0 + x1) / 2;
     h0 = Math.max(1.6, h0); h1 = Math.max(1.6, h1);
-    const along = (stops, tone) => {
+    const cols = [].concat(color);
+    // paradas de opacidad y de color en un mismo degradado
+    const along = (stops, tone = (c) => c) => {
       const f = g.createLinearGradient(x0, 0, x1, 0);
-      for (const [at, a] of stops) f.addColorStop(at, rgba(tone, a));
+      const alpha = (p) => {
+        const i = Math.max(1, stops.findIndex(([q]) => q >= p)), [p0, a0] = stops[i - 1], [p1, a1] = stops[i];
+        return a0 + (a1 - a0) * Math.min(1, Math.max(0, (p - p0) / (p1 - p0 || 1)));
+      };
+      const where = new Set([...stops.map(([p]) => p), ...cols.map((_, i) => i / Math.max(1, cols.length - 1))]);
+      for (const p of [...where].sort((a, b) => a - b)) f.addColorStop(p, rgba(tone(at(cols, p)), alpha(p)));
       return f;
     };
     // la aguada entra y sale de cada nodo poco a poco, sin canto
     const lip = Math.min(0.2, 16 / Math.max(1, x1 - x0));
-    g.fillStyle = along([[0, 0.012], [lip, 0.055], [1 - lip, 0.055], [1, 0.012]], color);
+    g.fillStyle = along([[0, 0.012], [lip, 0.055], [1 - lip, 0.055], [1, 0.012]]);
     const jitter = Math.min(6, 1 + (h0 + h1) * 0.04);
     for (let l = 0; l < 14; l++) g.fill(outline(x0, y0, h0, x1, y1, h1, () => r.G() * jitter));
-    const dark = mix(color, '#1c1410', 0.3), soft = Math.min(0.4, 46 / Math.max(1, x1 - x0));
-    const fade = (a) => along([[0, 0], [soft, a], [1 - soft, a], [1, 0]], dark);
+    const shade = (c) => mix(c, '#1c1410', 0.3), dark = shade(cols[0]), soft = Math.min(0.4, 46 / Math.max(1, x1 - x0));
+    const fade = (a) => along([[0, 0], [soft, a], [1 - soft, a], [1, 0]], shade);
     g.fillStyle = rgba(dark, 0.16);
     for (let i = 0; i < Math.min(90, h0 * 1.2); i++) {
       const t = r.R(), u = 1 - t, a = u * u * u + 3 * u * u * t, b = 1 - a;
@@ -100,17 +114,24 @@ export function createSheet({ scene, onPick, onToggle }) {
     }
   }
   // Un nodo es un huso de pigmento, sin canto; si junta varias herramientas, cada una ocupa su parte
-  function node(g, x, y, h, by, order, on = () => true) {
+  function node(g, x, y, h, by, order, on = () => true, own = false) {
     const ry = Math.max(4, h / 2), mine = order.filter((t) => by[t]), sum = mine.reduce((n, t) => n + by[t], 0);
     const paint = (a) => {
-      const tone = (t) => rgba(PIGMENT[t], a * (on(t) ? 1 : 0.2));
-      if (mine.length === 1) return tone(mine[0]);
+      const tone = (t, c = official(t)[0]) => rgba(c, a * (on(t) ? 1 : 0.2));
+      // en su propio nodo la herramienta luce todos sus colores, de arriba abajo
+      const solo = own ? official(mine[0]) : [];
+      if (mine.length === 1 && solo.length < 2) return tone(mine[0]);
       const f = g.createLinearGradient(0, y, 0, y + Math.max(1, h));
-      let at = 0;
-      for (const t of mine) {
-        const next = Math.min(1, at + by[t] / sum);
-        f.addColorStop(at, tone(t)); f.addColorStop(next, tone(t));
-        at = next;
+      if (mine.length === 1) solo.forEach((c, i) => f.addColorStop(i / (solo.length - 1), tone(mine[0], c)));
+      else { // de una herramienta a otra se pasa poco a poco, también en las partes pequeñas
+        let start = 0;
+        mine.forEach((t, i) => {
+          const share = by[t] / sum, end = start + share;
+          const blend = (other) => Math.min(share, by[other] / sum, 44 / Math.max(1, h)) / 2;
+          const from = i ? start + blend(mine[i - 1]) : 0, to = i < mine.length - 1 ? end - blend(mine[i + 1]) : 1;
+          f.addColorStop(Math.min(1, from), tone(t)); f.addColorStop(Math.min(1, Math.max(from, to)), tone(t));
+          start = end;
+        });
       }
       return f;
     };
@@ -135,7 +156,7 @@ export function createSheet({ scene, onPick, onToggle }) {
     for (const rb of L.ribbons) drawRibbon(g, rb, x0, x1, x2, Y);
     return { L, W, H, x0, x1, x2, Y, label, base, hits: [] };
   }
-  const drawRibbon = (g, rb, x0, x1, x2, Y) => ribbon(g, rb.side ? x1 : x0, Y + rb.y0, rb.h0, rb.side ? x2 : x1, Y + rb.y1, rb.h1, PIGMENT[rb.tool], hashStr(rb.tool + rb.project + (rb.talk || '')));
+  const drawRibbon = (g, rb, x0, x1, x2, Y) => ribbon(g, rb.side ? x1 : x0, Y + rb.y0, rb.h0, rb.side ? x2 : x1, Y + rb.y1, rb.h1, course(rb.tool), hashStr(rb.tool + rb.project + (rb.talk || '')));
 
   function draw() {
     if (!flow) return;
@@ -147,12 +168,12 @@ export function createSheet({ scene, onPick, onToggle }) {
       if (!inRibbon(rb, lit)) continue;
       if (lit.kind !== 'talk' || rb.side) drawRibbon(g, rb, x0, x1, x2, Y);
       else for (const q of rb.parts.filter((p) => p.talk === lit.id)) {
-        ribbon(g, x0, Y + q.y0, q.h0, x1, Y + q.y1, q.h1, PIGMENT[rb.tool], hashStr(rb.tool + lit.id));
+        ribbon(g, x0, Y + q.y0, q.h0, x1, Y + q.y1, q.h1, course(rb.tool), hashStr(rb.tool + lit.id));
         figures.push(q);
       }
     }
     const fade = (kind, n) => { g.globalAlpha = !lit || through(kind, n) ? 1 : 0.2; };
-    const pin = (kind, n, x) => { g.globalAlpha = 1; node(g, x, Y + n.y, n.h, n.by || { [n.name]: n.v }, L.order, (tool) => !lit || through(kind, n, tool)); fade(kind, n); };
+    const pin = (kind, n, x) => { g.globalAlpha = 1; node(g, x, Y + n.y, n.h, n.by, L.order, (tool) => !lit || through(kind, n, tool), kind === 'tool'); fade(kind, n); };
 
     for (const t of L.tools) {
       pin('tool', { ...t, by: { [t.name]: t.v } }, x0);
@@ -186,8 +207,7 @@ export function createSheet({ scene, onPick, onToggle }) {
       const t = figures.length > 1 ? 0.3 + 0.4 * (i / (figures.length - 1)) : 0.5, u = 1 - t;
       const a = u * u * u + 3 * u * u * t, b = 1 - a, mid = (x0 + x1) / 2;
       const x = u * u * u * x0 + 3 * u * t * mid + t * t * t * x1, top = Y + q.y0 * a + q.y1 * b, h = q.h0 * a + q.h1 * b;
-      const inside = h >= 20;
-      text(g, fmtTok(q.v), x, inside ? top + h / 2 : top - 9, { size: 13, bold: true, align: 'center', color: inside ? '#fbf8f0' : INK });
+      text(g, fmtTok(q.v), x, h >= 20 ? top + h / 2 : top - 9, { size: 13, bold: true, align: 'center' });
     });
 
     // señalar el nodo o el rótulo manda; si no, la cinta: a la izquierda su herramienta, a la derecha su conversación

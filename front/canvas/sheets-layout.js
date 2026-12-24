@@ -43,7 +43,8 @@ const needs = (list, k, gap, pitch) => list.slice(1).map((n, i) => Math.max(gap,
  * una por herramienta y proyecto (con el tramo de cada conversación), a la derecha una por conversación y herramienta.
  */
 export function layoutFlow(rows, h, { window = 'd7', rows: room = 24, projects = 6, gap = 9 } = {}) {
-  const live = rows.map((r) => ({ ...r, v: r[window] })).filter((r) => r.v > 0);
+  // una herramienta que no se conozca cuenta como modelo local, en vez de quedarse sin columna
+  const live = rows.map((r) => ({ ...r, tool: TOOLS.includes(r.tool) ? r.tool : 'local', v: r[window] })).filter((r) => r.v > 0);
   if (!live.length) return null;
   const proj = group(live, (r) => r.project, projects, OTHERS);
   const total = live.reduce((n, r) => n + r.v, 0);
