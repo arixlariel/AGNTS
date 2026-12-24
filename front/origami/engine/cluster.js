@@ -3,13 +3,14 @@ import * as THREE from 'three/webgpu';
 import { GARDEN_COLOR, pigmentOf } from '../../../shared/palette.js';
 import { FLOOR, FLOOR_SPAN } from '../data/look.js';
 import { figureOf, isAlert } from '../data/world.js';
+import { decorate, heights } from './detail.js';
 import { Bag, beetle, crane, crumple, envelope, crownCube, foldedCube, foldedRoof, lantern, plane, stairs, star, fence } from './kit.js';
 
 export const HALF = 5.4;
 
 const Y0 = -1.35; // the underside of a slab
 /** A piece of the slab itself: from x0..x1, z0..z1, from the underside up to `top`. */
-const plot = (bag, material, x0, x1, z0, z1, top = 0) => bag.block(material, x1 - x0 - 0.05, top - Y0, z1 - z0 - 0.05, [(x0 + x1) / 2, Y0, (z0 + z1) / 2], { bevel: 0.09 });
+const plot = (bag, material, x0, x1, z0, z1, top = 0) => bag.block(material, x1 - x0 - 0.05, top - Y0, z1 - z0 - 0.05, [(x0 + x1) / 2, Y0, (z0 + z1) / 2], { bevel: 0.09, worn: material.name?.startsWith('concrete') ? 0.022 : 0.006 });
 
 const SEATS = [
   // core: the paper floor in front of the folded cube
@@ -44,8 +45,7 @@ const BUILD = [
     plot(bag, m.concrete, -5.4, -1.4, 1.4, 5.4, 0.55); plot(bag, m.concrete, 1.4, 5.4, -5.4, -1.4, 0.55);
     const s = 1.65, at = [-2, s + 0.02, -2];
     bag.add(m.paper, crownCube(s), { at });
-    bag.add(m.glow, new THREE.BoxGeometry(s * 1.05, s * 1.05, s * 1.05), { at: [at[0], at[1] - 0.05, at[2]], keepUV: true });
-    bag.add(m.paper, star(0.4, 2.6), { at: [at[0], at[1] + s * 0.2 + 0.75, at[2]], turn: 0.78 });
+    bag.add(m.glow, new THREE.BoxGeometry(s * 0.9, s * 0.9, s * 0.9), { at: [at[0], at[1] - 0.05, at[2]], keepUV: true });
     bench(bag, m, 0.35, -2.2, 'z'); bench(bag, m, -2.2, 0.35, 'x');
     lantern(bag, m, [-3.5, 0.55, 3.3]); lantern(bag, m, [3.3, 0.55, -3.5]);
     pipes(bag, m, [-0.45, 2.45, -2.7], [2.1, 0, -2.7], 0.55);
@@ -128,7 +128,7 @@ export function architecture(m, variant) {
   return { ...made, group: bag.build() };
 }
 
-const folded = new Map();
+const folded = new Map(), fields = new Map();
 /** The same still part, built once per kind and dressed for a project: with its lightmaps, lamps on or off. */
 function dressed(m, variant, lit) {
   if (!folded.has(variant)) folded.set(variant, architecture(names(), variant));
@@ -189,11 +189,13 @@ function station(into, m, s, at, rnd) {
  * Everything one project shows, around its own origin. `lively` are the pieces that move, `picks` invisible boxes to click and
  * `spots` where its labels are pinned.
  */
-export function buildCluster(m, { seats, minis }, { variant, resting, working }) {
+export function buildCluster(m, { seats, minis }, { variant, resting, working, detail = true }) {
   const group = new THREE.Group(), bag = new Bag(), lively = [], picks = [], spots = new Map();
   const rnd = seeded(11 + variant * 97);
   const pick = (w, h, d, at, data) => { const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m.hidden); box.position.set(at[0], at[1] + h / 2, at[2]); box.userData = data; group.add(box); picks.push(box); };
-  const move = (kind, geometry, material, at, phase) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(...at); mesh.castShadow = true; group.add(mesh); lively.push({ kind, mesh, at, phase }); return mesh; };
+  /* only sparks move: what sits on a desk rests, as in a photograph */
+  const set = (kind, geometry, material, at, phase) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(...at); mesh.castShadow = true; group.add(mesh); return mesh; };
+  const move = (kind, geometry, material, at, phase) => { const mesh = set(kind, geometry, material, at, phase); mesh.userData.live = true; lively.push({ kind, mesh, at, phase }); return mesh; };
 
   if (resting) {
     // folded away: a closed parcel tied with its thread
@@ -209,11 +211,15 @@ export function buildCluster(m, { seats, minis }, { variant, resting, working })
   const { group: built, bulbs, sparks } = dressed(m, variant, working > 0);
   group.add(built);
   const places = SEATS[variant];
+  if (detail) {
+    if (!fields.has(variant)) { const still = folded.get(variant).group; fields.set(variant, [heights(still), heights(still, (name) => name === 'slab' || name.startsWith('concrete'))]); }
+    group.add(decorate(m, ...fields.get(variant), places, 211 + variant * 61));
+  }
   seats.forEach((s, i) => {
     const at = places[i], live = station(bag, m, s, at, rnd);
-    if (live?.live === 'crane') move('crane', crane(), live.material, live.at, i * 1.7).scale.setScalar(0.79);
-    if (live?.live === 'dart') move('dart', plane(), live.material, live.at, i * 2.3).scale.setScalar(0.72);
-    if (live?.live === 'flag') move('flag', new THREE.OctahedronGeometry(0.26).scale(1, 1.5, 1), m.wax, live.at, i);
+    if (live?.live === 'crane') { const bird = set('crane', crane(), live.material, live.at); bird.scale.setScalar(0.79); bird.rotation.y = -0.6 + rnd() * 0.5; }
+    if (live?.live === 'dart') { const dart = set('dart', plane(), live.material, live.at); dart.scale.setScalar(0.72); dart.rotation.set(0, i * 2.3, 0.18); }
+    if (live?.live === 'flag') set('flag', new THREE.OctahedronGeometry(0.26).scale(1, 1.5, 1), m.wax, live.at);
     pick(1.7, 1.7, 1.7, [at[0], at[1], at[2] + 0.15], { id: s.id });
     spots.set(s.id, [at[0], at[1] + 1.5, at[2]]);
   });

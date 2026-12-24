@@ -46,6 +46,11 @@ const measure = (page) => page.evaluate(async () => {
   const fps = ((origami.stats.frames - before) * 1000) / (performance.now() - at);
   return { clusters: origami.stage.clusters.length, fps: Math.round(fps), cpuMs: Math.round(origami.stats.cpu * 10) / 10 };
 });
+/** The photograph after the camera has rested a moment. */
+const resting = async (page) => {
+  await page.waitForTimeout(3000);
+  return page.evaluate(() => ({ samples: origami.stage.samples, triangles: origami.stage.triangles, shown: getComputedStyle(document.getElementById('photo')).opacity }));
+};
 
 await run('nobody', snap([]), async (page) => ({ empty: await page.locator('#empty').isVisible() }));
 await run('one', snap([agent(0, 'solo')]), measure);
@@ -69,6 +74,20 @@ await run('panel-back', base, async (page) => {
   const rows = await page.locator('#panel .row').count();
   await page.keyboard.press('Escape');
   return { rows, closed: !(await page.locator('#panel').isVisible()) };
+});
+await run('photo-after-moving', base, async (page) => {
+  const first = await resting(page);
+  for (let i = 0; i < 25; i++) { await page.mouse.move(600, 400); await page.mouse.wheel(0, i % 2 ? 160 : -200); await page.waitForTimeout(30); }
+  const again = await resting(page);
+  if (!again.samples || again.shown === '0') throw new Error(`the photograph did not come back: ${JSON.stringify(again)}`);
+  return { first, again };
+});
+await run('photo-sixteen', many(16, 6), resting);
+await run('photo-past-the-limit', many(17, 6), resting);
+await run('photo-resize-storm', many(9, 4), async (page) => {
+  for (let i = 0; i < 14; i++) { await page.setViewportSize({ width: 500 + ((i * 173) % 900), height: 400 + ((i * 97) % 500) }); backend.push(many(3 + (i % 9), 3)); await page.waitForTimeout(70); }
+  await page.setViewportSize({ width: 1344, height: 756 });
+  return resting(page);
 });
 await run('churn', many(8, 3), async (page) => {
   const read = () => page.evaluate(() => ({ children: origami.stage.scene.children.reduce((n, g) => { g.traverse(() => n++); return n; }, 0), heap: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }));

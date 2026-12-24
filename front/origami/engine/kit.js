@@ -24,6 +24,16 @@ function boxUV(g, scale = 0.28) {
   return g;
 }
 
+/** Chips and unevenness, as cast concrete has at its edges. Corners that share a place move together. */
+function wear(g, amount, seed) {
+  const p = g.attributes.position, wave = (x, y, z, k) => Math.sin(x * 5.3 * k + y * 3.1 + seed) * Math.sin(y * 4.7 * k + z * 2.9 + seed * 1.7) * Math.sin(z * 5.9 * k + x * 2.3 + seed * 0.6);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    p.setXYZ(i, x + amount * (wave(x, y, z, 1) + 0.6 * wave(y, z, x, 2.7)), y + amount * (wave(z, x, y, 1.3) + 0.6 * wave(x, z, y, 3.1)), z + amount * (wave(y, x, z, 0.9) + 0.6 * wave(z, y, x, 2.3)));
+  }
+  g.computeVertexNormals();
+}
+
 export class Bag {
   constructor() { this.parts = new Map(); }
   add(material, geometry, { at = [0, 0, 0], turn = 0, tilt, size, keepUV = false } = {}) {
@@ -38,8 +48,10 @@ export class Bag {
     this.parts.get(material).push(g);
   }
   /** A block with softened edges standing on `at`. */
-  block(material, w, h, d, at, { turn = 0, bevel = 0.07, tilt } = {}) {
-    this.add(material, new RoundedBoxGeometry(w, h, d, 2, Math.min(bevel, w / 3, h / 3, d / 3)), { at: [at[0], at[1] + h / 2, at[2]], turn, tilt });
+  block(material, w, h, d, at, { turn = 0, bevel = 0.07, tilt, worn = 0 } = {}) {
+    const g = new RoundedBoxGeometry(w, h, d, 3, Math.min(bevel, w / 3, h / 3, d / 3));
+    if (worn) wear(g, worn, at[0] * 7.3 + at[2] * 3.1);
+    this.add(material, g, { at: [at[0], at[1] + h / 2, at[2]], turn, tilt });
   }
   rod(material, a, b, r, sides = 8) {
     const from = V(...a), dir = V(...b).sub(from), len = dir.length();
@@ -79,25 +91,23 @@ export function foldedCube(s, depth = 0.34, sides = [0, 1, 2, 3, 4, 5]) {
 }
 
 /**
- * The landmark of a core cluster: a cube of half side `s` whose top is folded down into four peaks, with a window left
- * open beside each, so that the lamp inside shows.
+ * The landmark of a core cluster: a cube of half side `s` with sharp edges, every face folded inwards in a pinwheel and,
+ * on the four sides and the top, one flap left open so that the lamp inside shows.
  */
 export function crownCube(s) {
-  const tris = [], p = (x, y, z) => [x * s, y * s, z * s];
-  const sides = [[1, 0], [0, -1], [-1, 0], [0, 1]]; // normals; walking these, each face's right is the next one's normal
-  sides.forEach(([nx, nz], i) => {
-    const [ux, uz] = sides[(i + 1) % 4];
-    const at = (a, y, out = 0) => p(nx * (1 + out) + ux * a, y, nz * (1 + out) + uz * a);
-    const tl = at(-1, 1), tr = at(1, 1), bl = at(-1, -1), br = at(1, -1), bm = at(0, -1, 0.04), lm = at(-1, 0), rm = at(1, 0), mid = at(0, -0.1, -0.24);
-    const tm = at(0, 0.34, -0.4); // the middle of the top edge, pressed deep in
-    // a pinwheel: flaps that stand proud alternate with flaps folded back
-    tris.push([mid, bl, bm], [mid, bm, br], [mid, br, rm], [mid, rm, tr], [mid, lm, bl], [mid, tl, lm]);
-    tris.push([mid, tm, tl]);
-    if (i % 2) tris.push([mid, tr, tm]); else tris.push([mid, tr, at(0.62, 0.3, -0.12)]);
-    const centre = p(0, 0.2, 0);
-    tris.push([tl, tm, centre], [tm, tr, centre]);
+  const tris = [];
+  const faces = [[V(1, 0, 0), V(0, 0, -1), V(0, 1, 0)], [V(-1, 0, 0), V(0, 0, 1), V(0, 1, 0)], [V(0, 1, 0), V(1, 0, 0), V(0, 0, -1)], [V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)], [V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0)], [V(0, -1, 0), V(1, 0, 0), V(0, 0, 1)]];
+  faces.forEach(([n, u, v], side) => {
+    const at = (a, b, out = 0) => n.clone().multiplyScalar(s * (1 + out)).addScaledVector(u, a * s).addScaledVector(v, b * s).toArray();
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]], centre = at(0, 0, 0.02);
+    corners.forEach(([ax, ay], i) => {
+      const [bx, by] = corners[(i + 1) % 4], a = at(ax, ay), b = at(bx, by), m = at((ax + bx) / 2, (ay + by) / 2);
+      // the crease of each quarter is pressed in, off to one side, which turns the four into a pinwheel
+      const fold = at((ax * 0.3 + bx * 0.7) * 0.55, (ay * 0.3 + by * 0.7) * 0.55, -0.2);
+      tris.push([a, m, fold], [m, b, fold], [b, centre, fold]);
+      if (side === 5 || i !== 1) tris.push([centre, a, fold]);
+    });
   });
-  tris.push([p(-1, -1, -1), p(1, -1, -1), p(1, -1, 1)], [p(-1, -1, -1), p(1, -1, 1), p(-1, -1, 1)]);
   return facets(tris);
 }
 
@@ -201,5 +211,5 @@ export function thread(bag, m, a, b, sag, r = 0.028) {
 
 export function stairs(bag, material, from, to, width, n = 6) {
   const dx = to[0] - from[0], dz = to[2] - from[2], rise = (to[1] - from[1]) / n, len = Math.hypot(dx, dz), turn = Math.atan2(dx, dz);
-  for (let i = 0; i < n; i++) bag.block(material, width, rise * (i + 1), len / n + 0.02, [from[0] + (dx * (i + 0.5)) / n, from[1], from[2] + (dz * (i + 0.5)) / n], { turn, bevel: 0.03 });
+  for (let i = 0; i < n; i++) bag.block(material, width, rise * (i + 1), len / n + 0.02, [from[0] + (dx * (i + 0.5)) / n, from[1], from[2] + (dz * (i + 0.5)) / n], { turn, bevel: 0.03, worn: 0.008 });
 }

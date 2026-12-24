@@ -56,17 +56,21 @@ export async function createMaterials(renderer) {
   const grain = { paper: [paperMap, paperN, 0.5], paperShade: [paperMap, paperN, 0.5], slab: [paperMap, paperN, 0.4], concrete: [stoneMap, stoneN, 0.7], concreteDark: [stoneMap, stoneN, 0.7], wood: [woodMap, null, 0] };
   const grained = (name, extra) => {
     const [map, normalMap, depth] = grain[name], paper = name.startsWith('paper');
-    return std(COLORS[name], { map, normalMap, normalScale: new THREE.Vector2(depth, depth), flatShading: false, side: paper ? THREE.DoubleSide : THREE.FrontSide, roughness: name === 'wood' ? 0.7 : 0.92, ...extra });
+    const made = std(COLORS[name], { map, normalMap, normalScale: new THREE.Vector2(depth, depth), flatShading: false, side: paper ? THREE.DoubleSide : THREE.FrontSide, roughness: name === 'wood' ? 0.5 : 0.85, ...extra });
+    // which layers of the tracer's textures hold the same grain
+    const tex = name === 'wood' ? 2 : name.startsWith('concrete') ? 1 : 0;
+    made.userData.photo = { tex, normals: tex === 2 ? -1 : tex, depth: tex === 1 ? 1 : depth * 2.8 };
+    return made;
   };
-  const metal = (color) => std(color, { metalness: 1, roughness: 0.3, envMap: room, envMapIntensity: 0.75 });
+  const metal = (color, roughness) => std(color, { metalness: 1, roughness, envMap: room, envMapIntensity: 0.75 });
   const lamp = (color, name, extra) => {
     const [r, g, b, strength] = LAMP[name];
     return std(color, { emissive: new THREE.Color(r, g, b), emissiveIntensity: strength, ...extra });
   };
   const all = {
     paper: grained('paper'), paperShade: grained('paperShade'), slab: grained('slab'), concrete: grained('concrete'), concreteDark: grained('concreteDark'), wood: grained('wood'),
-    brass: metal(COLORS.brass), copper: metal(COLORS.copper), thread: std(COLORS.thread, { roughness: 0.6 }),
-    wax: std('#86141a', { roughness: 0.4, envMap: room, envMapIntensity: 0.25 }), ink: std('#4a4741'),
+    brass: metal(COLORS.brass, 0.3), copper: metal(COLORS.copper, 0.24), thread: std(COLORS.thread, { roughness: 0.6 }),
+    wax: std('#86141a', { roughness: 0.26, envMap: room, envMapIntensity: 0.25 }), ink: std('#4a4741'),
     lantern: lamp('#8a7350', 'lantern', { map: lanternMap, emissiveMap: lanternMap }), bulb: lamp('#fff0d0', 'bulb'), glow: lamp('#c9a56c', 'glow'),
     lanternOff: std('#d8cbb0', { map: lanternMap }),
     spark: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9a2e').multiplyScalar(5) }),
@@ -74,6 +78,8 @@ export async function createMaterials(renderer) {
   };
 
   for (const [name, m] of Object.entries(all)) if (m.isMaterial) m.name = name;
+  all.lantern.userData.photo = { tex: 3 };
+  all.images = { colours: [paperMap?.image, stoneMap?.image, woodMap?.image, lanternMap.image], reliefs: [paperN?.image, stoneN?.image] };
   const sets = new Map();
   /** The materials of the still part of one kind of cluster, with its lamps on or off. */
   all.arch = (variant, lit) => {
@@ -102,6 +108,14 @@ export async function createMaterials(renderer) {
       shades.set(variant, m);
     }
     return shades.get(variant);
+  };
+
+  const toys = new Map();
+  /** Painted card for the small things of the model. */
+  all.toy = (hex, roughness = 0.9) => {
+    const key = `${hex} ${roughness}`;
+    if (!toys.has(key)) { const m = std(hex, { roughness, flatShading: true }); m.name = 'toy'; toys.set(key, m); }
+    return toys.get(key);
   };
 
   const tinted = new Map();

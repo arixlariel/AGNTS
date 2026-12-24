@@ -128,8 +128,9 @@ function frame(now) {
   requestAnimationFrame(frame);
   // 60 fps while something is being moved, 30 at rest, nothing while the tab is hidden
   const busy = now < busyUntil || keys.size > 0;
-  if (!dirty && !busy && now - last < 32) return;
-  if (still && !dirty && !busy) return;
+  const refining = stage.refining;
+  if (!dirty && !busy && !refining && now - last < 32) return;
+  if (still && !dirty && !busy && !refining) return;
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const started = performance.now();
   steer(dt);
@@ -143,7 +144,7 @@ function frame(now) {
 const resize = () => { stage.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 1.6)); wake(); };
 
 async function start() {
-  try { stage = await createStage(canvas, { still, forceWebGL: params.has('gl') }); }
+  try { stage = await createStage(canvas, { still, forceWebGL: params.has('gl'), photoCanvas: $('photo') }); }
   catch (e) { console.error(e); $('nogl').hidden = false; return; }
   resize();
   // a graphics card that is reset takes the picture with it: reload, but not in a loop

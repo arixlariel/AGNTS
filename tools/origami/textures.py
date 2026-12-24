@@ -1,8 +1,9 @@
-# Paper, concrete and wood grain made from periodic noise, so they tile without a seam. No outside images.
+# The grain of paper (periodic noise, so it tiles without a seam), and of concrete and oak (scanned, in source/).
 #   blender --background --python tools/origami/textures.py
 import os, bpy, numpy as np
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../front/origami/assets')
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, '../../front/origami/assets')
 N = 512
 rng = np.random.default_rng(7)
 fy, fx = np.meshgrid(np.fft.fftfreq(N) * N, np.fft.fftfreq(N) * N, indexing='ij')
@@ -26,9 +27,10 @@ def creases(n, width):
     return h
 
 def save(name, rgb, quality=88):
-    img = bpy.data.images.new(name, N, N, alpha=False)
+    h, w = rgb.shape[:2]
+    img = bpy.data.images.new(name, w, h, alpha=False)
     img.colorspace_settings.name = 'Non-Color'
-    rgba = np.ones((N, N, 4), np.float32)
+    rgba = np.ones((h, w, 4), np.float32)
     rgba[..., :3] = np.clip(rgb, 0, 1)[::-1]
     img.pixels.foreach_set(rgba.ravel())
     img.filepath_raw = os.path.join(OUT, name + '.jpg')
@@ -47,13 +49,19 @@ grey = lambda v: np.dstack([v, v, v])
 # paper: fibres and faint mottling, with folds left in it
 fibre = noise(60, 200, 3.0) * 0.5 + noise(60, 200, 0.33) * 0.5
 save('paper', grey(0.96 + 0.008 * noise(3, 14) + 0.008 * noise(30, 90) + 0.011 * fibre))
-save('paper_n', normals(creases(18, 3.0) * 1.0 + noise(8, 30) * 0.06 + fibre * 0.03, 0.32), 92)
+save('paper_n', normals(creases(14, 2.2) * 1.0 + creases(30, 1.2) * 0.45 + noise(6, 22) * 0.1 + fibre * 0.035, 0.6), 92)
 
-# concrete: clouds, grit and air pockets
-pores = np.clip((noise(40, 110) - 2.1) * 1.4, 0, 1)
-save('concrete', grey(0.94 + 0.014 * noise(2, 9) + 0.012 * noise(12, 48) + 0.015 * noise(100, 250) - 0.28 * pores))
-save('concrete_n', normals(noise(10, 60) * 0.05 + noise(80, 220) * 0.03 - pores * 1.6, 0.35), 92)
+# concrete and oak: scanned (see source/README.md), brought to the brightness the scene wants
+def source(name):
+    im = bpy.data.images.load(os.path.join(HERE, 'source', name + '.jpg'))
+    im.colorspace_settings.name = 'Non-Color'
+    w, h = im.size
+    a = np.empty(w * h * 4, np.float32)
+    im.pixels.foreach_get(a)
+    return a.reshape(h, w, 4)[::-1, :, :3].copy()
 
-# wood: long grain
-grain = noise(2, 80, 14.0)
-save('wood', grey(0.88 + 0.07 * grain + 0.02 * noise(60, 200)))
+save('concrete', source('concrete') * np.array([1.09, 1.12, 1.18], np.float32))
+flat = source('concrete_n')[..., :2] * 2 - 1
+flat *= 1.6
+save('concrete_n', np.dstack([flat, np.sqrt(np.clip(1 - (flat ** 2).sum(2), 0.05, 1))]) * 0.5 + 0.5, 92)
+save('wood', source('oak') * 1.5)
