@@ -57,7 +57,7 @@ Los tres primeros te necesitan y son los únicos que avisan.
 | Clic en un aviso del borde | Ir hasta ese agente |
 | Clic en el vacío | Cerrar el panel y, con otro, el menú. Con el menú abierto, lo que eliges en el lienzo se marca en él |
 | `I` | Menú radial: límites, proyectos y agentes |
-| `/` o Ctrl+K | Buscar un proyecto, un agente o lo que hizo en las últimas 24 horas |
+| `/` o Ctrl+K | Buscar un proyecto, un agente o lo que hizo en las últimas 24 horas. Con el menú abierto basta con escribir; `C` y `M` siguen mandando hasta que se escribe |
 | `F` | Verlo todo |
 | `Esc` | Cerrar el panel, luego el menú, luego el resumen y, sin nada abierto, verlo todo |
 

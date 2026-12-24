@@ -14,7 +14,7 @@ export function createPanel(root, { onPick, onClose, claims: currentClaims, colo
   const isAlert = (s) => isAlertStatus(s.status);
   let shown = null, asked = 0, back = null;
   const close = () => { if (!shown) return false; shown = back = null; root.hidden = true; root.replaceChildren(); onClose(); return true; };
-  const header = (title, sub, before) => h('header', {}, h('div', {}, before, h('h2', {}, title), h('p', {}, sub)), h('button', { type: 'button', class: 'x', 'aria-label': 'Cerrar', onclick: close }, '×'));
+  const header = (title, sub, before) => h('header', {}, h('div', {}, before, h('h2', {}, title), h('p', {}, sub)));
   const row = (s, extra) => h('button', { type: 'button', class: 'row', style: { '--tone': colorOf(s) }, onclick: () => onPick(s.id) },
     h('i'), h('span', {}, h('b', {}, s.title || 'Sin título'), h('small', {}, extra || statusPhrase(s, config).text)));
 

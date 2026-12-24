@@ -21,7 +21,7 @@ export function createAway(root, { sessions, onPick, colorOf }) {
     const row = (s) => h('button', { type: 'button', class: away.visited.has(s.id) ? 'row seen' : 'row', style: { '--tone': colorOf(s) }, onclick: () => { away.visited.add(s.id); onPick(s.id); render(); } },
       h('i'), h('span', {}, h('b', {}, s.title || 'Sin título'), h('small', {}, isAlert(s) ? `${s.project}, ${statusPhrase(s, config).text}` : `${s.project}, terminó ${agoText(s.lastActive)}`)));
     root.replaceChildren(
-      h('header', {}, h('h2', {}, `Mientras no estabas (${lasting(away.until - away.since)})`), h('button', { type: 'button', class: 'x', 'aria-label': 'Cerrar', onclick: close }, '×')),
+      h('header', { title: 'Cerrar (Esc)', onclick: close }, h('h2', {}, `Mientras no estabas (${lasting(away.until - away.since)})`)),
       ...rows.map(row), ...(more ? [h('button', { type: 'button', class: 'more', onclick: () => { away.all = true; render(); } }, `y ${more} más`)] : []));
   }
   return {

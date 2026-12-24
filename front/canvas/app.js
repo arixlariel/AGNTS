@@ -196,7 +196,7 @@ function renderAway() {
   const news = away && !data.demo ? awayNews(data.sessions, away.since, away.until, colorName) : [], rows = away?.all ? news : news.slice(0, awayRows()), more = news.length - rows.length;
   const row = (s) => `<button class="lab${away.visited.has(s.id) ? ' seen' : ''}" data-away="${esc(s.id)}" data-c="${sessColor(s, isUrgent(s) ? undefined : 'salvia')}"><canvas aria-hidden="true"></canvas><span class="oname">${entryText(s, true, isUrgent(s) ? '' : `${s.project} · ${doneText(s.lastActive).toLowerCase()}`)}</span></button>`;
   const fresh = !awayBox.firstChild;
-  if (!setHTML(awayBox, !news.length ? '' : `<div class="awayh">Mientras no estabas (${lasting(away.until - away.since)})<button data-away-close title="Cerrar (Esc)" aria-label="Cerrar">×</button></div>
+  if (!setHTML(awayBox, !news.length ? '' : `<div class="awayh"><button data-away-close title="Cerrar (Esc)">Mientras no estabas (${lasting(away.until - away.since)})</button></div>
     <div class="awayl">${rows.map(row).join('')}</div>${more ? `<button class="awaym" data-away-all>y ${more} más</button>` : ''}`)) return;
   awayBox.classList.toggle('fresh', fresh);
   awayBox.querySelectorAll('.lab').forEach((el) => paintEntry(el.firstElementChild, el, el.dataset.away));
@@ -223,7 +223,7 @@ function updateAtlasMeta() {
   if (sub) setHTML(sub, dots(`${n} ${n === 1 ? 'PROYECTO' : 'PROYECTOS'} · ${t} ${t === 1 ? 'AGENTE' : 'AGENTES'}`));
 }
 
-function setOfficeOpen(open, { search = true } = {}) {
+function setOfficeOpen(open, { search = false } = {}) {
   document.body.classList.toggle('office-open', open);
   const btn = document.getElementById('officeBtn');
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -390,7 +390,7 @@ function renderOfficeClaims() {
         <span>${dots(label)}${cl.note ? `: ${esc(cl.note)}` : ''}</span>
       </button>
       <em class="claimttl" title="Tiempo que le queda">${cl.expiresInMin ?? 0}m</em>
-      <button class="claimx" data-release-claim="${esc(cl.id)}" title="Liberar reserva" aria-label="Liberar reserva">×</button>
+      <button class="claimx" data-release-claim="${esc(cl.id)}" title="Liberar reserva">Liberar</button>
     </div>`;
   }).join('')}</div></div>`);
 }
@@ -597,33 +597,46 @@ async function openEditor(cwd, file = '') {
   else say('Abierto', 2200);
 }
 
+// Con el menú abierto, escribir ya es buscar. C y M quedan para los menús mientras no se esté escribiendo.
+// En captura, para que la letra no mueva además la cámara
+addEventListener('keydown', (e) => {
+  if (sheet.open || !menuOpen() || e.metaKey || e.ctrlKey || e.key.length !== 1 || ' /'.includes(e.key) || 'cm'.includes(e.key.toLowerCase())) return;
+  if (/input|textarea|select/i.test(e.target.tagName)) return;
+  document.getElementById('officeSearch')?.focus({ preventScroll: true }); // la letra cae ya en el buscador
+  e.stopImmediatePropagation();
+}, true);
+
 addEventListener('keydown', (e) => {
   const typing = /input|textarea|select/i.test(e.target.tagName);
   if (sheet.open) { // con la lámina delante, el teclado es suyo
     const k = e.key.toLowerCase(), plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat;
     if (plain && k === 'escape') sheet.show(false);
-    else if (plain && k === 'm') { sheet.show(false); setOfficeOpen(true, { search: false }); }
+    else if (plain && k === 'm') { sheet.show(false); setOfficeOpen(true); }
     else if (plain && k === 'c') sheet.toggle();
     return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
-    setOfficeOpen(!menuOpen());
+    setOfficeOpen(!menuOpen(), { search: true });
     return;
   }
   if (!typing && e.key === '/') {
     e.preventDefault();
-    setOfficeOpen(true);
+    setOfficeOpen(true, { search: true });
     return;
   }
   if (typing) {
-    if (e.key === 'Escape' && !e.repeat) closeOne();
+    if (e.key !== 'Escape') return;
+    e.preventDefault(); // en un buscador, el navegador lo vaciaría sin avisar y la lista seguiría filtrada
+    if (e.repeat) return;
+    if (e.target.id === 'officeSearch' && e.target.value) { e.target.value = ''; e.target.dispatchEvent(new Event('input')); }
+    else closeOne();
     return;
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return; // Cmd+F busca en la página: es del navegador
   const key = e.key.toLowerCase();
   // sin llevar el cursor al buscador: así la misma tecla lo cierra (con / se abre ya escribiendo)
-  if ((key === 'm' || key === 'i') && !e.repeat) setOfficeOpen(!menuOpen(), { search: false });
+  if ((key === 'm' || key === 'i') && !e.repeat) setOfficeOpen(!menuOpen());
   else if (key === 'f') scene.reset();
   else if (key === 'c' && !e.repeat) sheet.show(true);
   else if (key === 'escape' && !e.repeat) {
