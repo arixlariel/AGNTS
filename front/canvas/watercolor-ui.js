@@ -259,8 +259,6 @@ function paintDistinctStroke(ctx, rect, color, edgeCol, seed, alpha = 0.075, til
 }
 
 // ── Ritmo y agua del menú ──
-const OPEN_MS = 480;
-const CLOSE_MS = 230;
 const span = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a))); // también al revés, con a > b
 const easeOut = (k) => 1 - (1 - k) ** 3;
 const easeInOut = (k) => k * k * (3 - 2 * k);
@@ -362,131 +360,6 @@ function inkLoad(el) {
   return el.classList.contains('sel') ? 1.9 : 1;
 }
 
-// Inversa del avance de la aguada: cuándo llega el agua a una distancia 0…1
-const washTime = new Float32Array(513);
-for (let i = 0, u = 0; i <= 512; i++) {
-  while (u < 1 && washRadius(u) < i / 512) u += 0.001;
-  washTime[i] = Math.min(1, u);
-}
-
-/* ── Láminas (Caudal y Huellas): los mismos materiales que el menú y la ficha, en un arco que sube desde abajo ── */
-export const WATER = { OPEN_MS, CLOSE_MS };
-
-// El limbo de la lámina: un arco muy abierto que cruza la pantalla
-export function sheetArc(w) {
-  const sag = Math.min(24, Math.max(10, w * 0.017)), R = (w * w / 4 + sag * sag) / (2 * sag);
-  return { cx: w / 2, cy: 22 + R, R, half: Math.asin(Math.min(1, (w / 2 + 12) / R)) };
-}
-
-// El velo del cuadrante y el papel de la ficha
-export function paintSheetPaper(ctx, w, h) {
-  const { cx, cy, R } = sheetArc(w);
-  ctx.save();
-  const gr = ctx.createRadialGradient(cx, cy, R - 90, cx, cy, R + 14);
-  gr.addColorStop(0, 'rgba(235,231,220,0.91)');
-  gr.addColorStop(0.62, 'rgba(235,231,220,0.84)');
-  gr.addColorStop(0.9, 'rgba(235,231,220,0.46)');
-  gr.addColorStop(1, 'rgba(233,232,227,0)');
-  ctx.fillStyle = gr;
-  ctx.beginPath();
-  ctx.arc(cx, cy, R + 14, 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(cx, cy, R - 6, 0, TAU);
-  ctx.clip();
-  const cols = Math.max(1, Math.round(w / 480));
-  for (let i = 0; i < cols; i++) paintPlateStains(ctx, { left: (w / cols) * i, top: 56, width: w / cols, height: h - 56 }, 601 + i * 13);
-  ctx.restore();
-}
-
-// Arco y marcas de astrolabio, como en el menú. `t` (0..1) los traza desde los lados
-export function paintSheetEngraving(ctx, w, t = 1) {
-  const { cx, cy, R, half } = sheetArc(w);
-  const k = easeInOut(span(t, 0.1, 0.85));
-  if (k <= 0) return;
-  const A0 = -Math.PI / 2 - half, A1 = -Math.PI / 2 + half, pen = A0 + (A1 - A0) * k;
-  ctx.save();
-  [[R, 0.32, 1, []], [R - 9, 0.16, 0.75, [2, 4]]].forEach(([rad, a, lw, dash]) => {
-    ctx.beginPath();
-    ctx.arc(cx, cy, rad, A0, pen);
-    ctx.strokeStyle = `rgba(48,40,32,${a})`;
-    ctx.lineWidth = lw;
-    ctx.setLineDash(dash);
-    ctx.stroke();
-  });
-  ctx.setLineDash([]);
-  const step = 9 / R; // una marca cada 9 px, más larga cada tres
-  for (let i = -Math.floor(half / step); i * step <= half; i++) {
-    const a = -Math.PI / 2 + i * step;
-    if (a > pen) break;
-    const major = i % 3 === 0, r1 = R + (major ? 9 : 4.5);
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
-    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-    ctx.strokeStyle = major ? 'rgba(48,40,32,0.36)' : 'rgba(48,40,32,0.20)';
-    ctx.lineWidth = major ? 0.9 : 0.65;
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
-// La pincelada de una fila del menú, con el color que se le pida
-export function paintRow(ctx, rect, col, seed, tilt = 1.4, strength = 1) {
-  const { base, max, edge } = loadOf(col);
-  paintDistinctStroke(ctx, rect, col, edge, seed, Math.min(max, base * strength), tilt);
-}
-// y la ocre del buscador, para lo que está elegido
-export const paintPick = (ctx, rect) => paintDistinctStroke(ctx, rect, '#d9c5a2', '#9e8258', 401, 0.11, -1.6);
-
-// La misma aguada con la que se abre el menú, aquí subiendo desde el borde de abajo
-export function createWash(w, h) {
-  const PX = 3, cw = Math.ceil(w / PX), ch = Math.ceil(h / PX);
-  const flow = paperNoise(cw, ch, PX, 811, [[118, 1], [46, 0.55], [17, 0.3], [7, 0.16]]);
-  const grain = paperNoise(cw, ch, PX, 907, [[30, 0.6], [6, 1]]);
-  const field = () => {
-    const c = document.createElement('canvas');
-    c.width = cw;
-    c.height = ch;
-    const g = c.getContext('2d');
-    return { c, g, img: g.createImageData(cw, ch) };
-  };
-  const mask = field(), bloom = field(), arrival = new Float32Array(cw * ch), limb = new Float32Array(cw * ch);
-  const arc = sheetArc(w), ox = w / 2, oy = h + 40, reach = Math.hypot(w / 2 * 0.62, h);
-  for (let y = 0; y < ch; y++) {
-    for (let x = 0; x < cw; x++) {
-      const n = y * cw + x, px = x * PX, py = y * PX;
-      const d = Math.min(1, Math.hypot((px - ox) * 0.62, py - oy) / reach);
-      arrival[n] = Math.min(0.82, Math.max(0, washTime[Math.round(d * 512)] * 0.74 + flow[n] * (0.03 + 0.15 * d)));
-      limb[n] = 1 - easeInOut(span(Math.hypot(px - arc.cx, py - arc.cy), arc.R - 30, arc.R + 12));
-      const m = Math.min(1, Math.max(0, 0.5 + flow[n] * 1.5));
-      bloom.img.data.set([176 - 78 * m, 134 + 8 * m, 88 + 74 * m, 0], n * 4);
-    }
-  }
-  // Deja en `ctx` (ya con `art` pintado) solo lo que el agua ha alcanzado, y encima el pigmento del frente
-  return function wash(ctx, t) {
-    const a = mask.img.data, b = bloom.img.data, dry = 1 - easeInOut(span(t, 0.5, 0.96));
-    for (let i = 0; i < arrival.length; i++) {
-      const s = (t - arrival[i]) / 0.16, k = t - arrival[i];
-      a[i * 4 + 3] = s <= 0 ? 0 : s >= 1 ? 255 : 255 * s * s * (3 - 2 * s);
-      let v = 0;
-      if (dry > 0 && k > 0 && k < 0.34) {
-        const tail = 1 - k / 0.34;
-        v = Math.min(1, k / 0.018) * (0.1 * tail * tail + 0.2 * Math.exp(-k * 42)) * (1 + grain[i] * 0.9) * limb[i];
-      }
-      b[i * 4 + 3] = 255 * v * dry;
-    }
-    mask.g.putImageData(mask.img, 0, 0);
-    bloom.g.putImageData(bloom.img, 0, 0);
-    ctx.save();
-    ctx.imageSmoothingQuality = 'high';
-    ctx.globalCompositeOperation = 'destination-in';
-    ctx.drawImage(mask.c, 0, 0, w, h);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.drawImage(bloom.c, 0, 0, w, h);
-    ctx.restore();
-  };
-}
-
 function paintPaperPlate(ctx, rect, seed) {
   paintPlateStains(ctx, rect, seed);
   inkPlateEdge(ctx, rect, seed);
@@ -568,6 +441,8 @@ export function createWatercolorUI() {
 
   // Reloj de cada panel: `v` recorre 0→1 una coreografía única (aguada, grabado, pinceladas, texto) y la desanda al cerrar.
   // Se puede invertir a mitad de camino.
+  const OPEN_MS = 480;
+  const CLOSE_MS = 230;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   const newClock = () => ({ v: 0, from: 0, to: 0, p: 1, last: 0, scene: null, paper: null });
   const menu = newClock();
@@ -701,6 +576,13 @@ export function createWatercolorUI() {
     c.height = Math.round(cssH * k);
     return c;
   };
+
+  // Inversa del avance de la aguada: cuándo llega el agua a una distancia 0…1
+  const washTime = new Float32Array(513);
+  for (let i = 0, u = 0; i <= 512; i++) {
+    while (u < 1 && washRadius(u) < i / 512) u += 0.001;
+    washTime[i] = Math.min(1, u);
+  }
 
   // Lienzos y ruido de papel de una zona de la pantalla, en celdas de PX píxeles
   const PX = 3;

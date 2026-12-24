@@ -254,35 +254,24 @@ body.office-closing .office{pointer-events:none}
   #dock{left:12px;right:12px;top:auto;bottom:76px;width:auto;max-height:56vh}
 }
 
-/* ── láminas Caudal y Huellas ── */
+/* ── lámina Caudal ── */
 .osheets{display:flex;gap:6px;padding:2px 0 8px 108px}
 .office .osheets button{border:0;background:none;padding:2px 6px;font:italic 600 14px/1.2 var(--serif);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .office .osheets button:hover{text-decoration-color:var(--ink)}
-.sheet{position:fixed;left:0;right:0;bottom:0;height:min(84vh,max(520px,76vh));z-index:20;display:flex;flex-direction:column;padding:58px 30px 14px}
-.sheet:not(.up){pointer-events:none}
+.sheet{position:fixed;left:0;right:0;bottom:0;height:min(84vh,max(520px,76vh));z-index:20;display:flex;flex-direction:column;padding:40px 30px 14px;transform:translateY(103%);transition:transform .42s cubic-bezier(.22,.8,.3,1)}
+.sheet.up{transform:none}
 .sheet[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){.sheet{transition:none}}
+.sheet-mist{position:absolute;inset:0;z-index:-2;-webkit-backdrop-filter:blur(7px) saturate(1.1);backdrop-filter:blur(7px) saturate(1.1)}
 .sheet-art{position:absolute;inset:0;z-index:-1}
 .sheet button{border:0;background:none;color:var(--ink);cursor:pointer}
-/* la misma letra y los mismos botones que el menú y la ficha */
-.sheet header{display:flex;align-items:baseline}
-.sheet-tabs{display:flex;gap:18px}
-.sheet-tabs button{padding:3px 2px;font:italic 600 18px/1.1 var(--serif);letter-spacing:.01em;color:var(--dim)}
-.sheet-tabs button[aria-pressed=true]{color:var(--ink)}
-.sheet .sheet-close{position:absolute;right:24px;top:60px;width:20px;height:20px;padding:0;border:1px solid rgba(48,40,32,.18);border-radius:50%;display:grid;place-items:center;font:600 13px/1 var(--font);color:var(--dim)}
-.sheet .sheet-close:hover{background:rgba(198,64,48,.14);color:#9e2a1c;border-color:rgba(198,64,48,.35)}
-.sheet-win{position:absolute;right:58px;top:60px;display:flex;gap:3px}
-.sheet[data-sheet=prints] .sheet-win{display:none}
-.sheet .sheet-win button{font:600 9.5px var(--mono);padding:3px 5px;border:1px solid rgba(48,40,32,.2);border-radius:2px;background:rgba(48,40,32,.06)}
-.sheet .sheet-win button[aria-pressed=true]{background:var(--ink);color:#f7f3eb;border-color:var(--ink)}
-.sheet-body{flex:1;min-height:0;display:flex;gap:18px;margin-top:10px}
+.sheet header{display:flex;align-items:baseline;padding-right:200px}
+.sheet h2{margin:0;font:700 30px/1.1 var(--serif)}
+.sheet-close{position:absolute;right:20px;top:36px;font:400 30px/1 var(--serif)}
+.sheet-win{position:absolute;right:64px;top:45px;display:flex;gap:4px}
+.sheet-win button{padding:3px 6px;font:italic 500 13px/1 var(--serif);color:var(--dim)}
+.sheet-win button[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.sheet-body{flex:1;min-height:0;display:flex;margin-top:10px}
 .sheet-stage{flex:1;min-width:0;min-height:0;overflow:auto hidden}
 .sheet-stage canvas{display:block}
-.sheet-side{width:270px;flex:none;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;padding:0 8px 0 16px}
-.sheet-side:empty{display:none}
-.sheet-side .lab{position:relative;text-align:left;max-width:100%;flex:none;font:inherit}
-.sheet-tip{position:fixed;z-index:21;max-width:360px;padding:8px 12px 9px;border-top:1px solid rgba(42,36,30,.3);border-left:1px solid rgba(42,36,30,.3);background:rgba(236,232,222,.96);font:600 12.5px/1.45 var(--serif);pointer-events:none}
-.sheet-tip[hidden]{display:none}
-.sheet-tip b{display:block;margin-bottom:3px;word-break:break-all;font:600 9.5px var(--mono);color:var(--dim)}
-.sheet-tip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
-.sheet-tip small{font:600 10px var(--mono);color:var(--dim)}
-@media (max-width:760px){.sheet{height:90vh;padding:46px 14px 10px}.sheet-side{display:none}.sheet-win{position:static;margin-top:8px}.sheet .sheet-close{right:14px;top:49px}}
+@media (max-width:760px){.sheet{height:90vh;padding:40px 14px 10px}.sheet header{padding-right:40px}.sheet-win{position:static;margin-top:6px}}

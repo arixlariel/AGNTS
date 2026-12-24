@@ -4,7 +4,7 @@ import { doneText, statusPhrase } from '../../shared/status.js';
 import { awayNews, watchReturn } from '../../shared/away.js';
 import { activityRows, detailHTML, TOOL_ICON } from './panel.js';
 import { createWatercolorUI, paintEntry } from './watercolor-ui.js';
-import { createSheets } from './sheets.js';
+import { createSheet } from './sheets.js';
 import { ALERT_COLORS, COLOR_PRIORITY, TOOL_NAME } from '../../shared/palette.js';
 import { esc, dots, fmtTok, fmtReset, agoText, lasting } from '../../shared/format.js';
 const wcUi = createWatercolorUI();
@@ -126,7 +126,7 @@ function closeOne() {
 }
 // El menú sigue abierto mientras se eligen cosas en el lienzo, y las va marcando. Donde lo tapa, se cierra al elegir
 function onCanvasPick(id, x, y, clusterKey) {
-  if (sheets.open) { sheets.show(null); return; } // pulsar el lienzo que asoma por encima la baja
+  if (sheet.open) { sheet.show(false); return; } // pulsar el lienzo que asoma por encima la baja
   const outside = !menuOpen() || !wcUi.insideMenu(x, y);
   if (!id && !clusterKey) { if (outside) closeOne(); return; }
   if (menuOpen() && outside && innerWidth <= 900) setOfficeOpen(false);
@@ -151,11 +151,9 @@ try {
   throw e;
 }
 
-// Las láminas Caudal y Huellas, encima del lienzo
-const sheets = createSheets({
+// La lámina Caudal, encima del lienzo
+const sheet = createSheet({
   colorOf: (id) => { const s = data.sessions.find((x) => x.id === id); return s ? sessColor(s) : '#a8957a'; },
-  sessionOf: (id) => data.sessions.find((x) => x.id === id),
-  entryHTML: (s) => entryText(s),
   onPick: (id) => select(id, { focus: true }),
   onToggle: (open) => { if (open && menuOpen()) setOfficeOpen(false); scene.quiet(open); },
 });
@@ -267,7 +265,7 @@ function initOfficeMenu() {
         <button data-rel="children" title="Solo hijos" aria-pressed="false">${REL_ICON}Hijos</button>
       </div>
     </div>
-    <div class="osheets"><button data-open-sheet="flow" title="Caudal (C)">Caudal</button><button data-open-sheet="prints" title="Huellas (H)">Huellas</button></div>
+    <div class="osheets"><button data-open-sheet title="Caudal (C)">Caudal</button></div>
     <div id="officeNeeds"></div>
     <div id="officeClaims"></div>
     <div class="osec" data-wc-block="harnesses">
@@ -302,8 +300,7 @@ function initOfficeMenu() {
     renderOffice();
   });
   officePanel.addEventListener('click', (e) => {
-    const sheet = e.target.closest('[data-open-sheet]');
-    if (sheet) { sheets.show(sheet.dataset.openSheet); return; }
+    if (e.target.closest('[data-open-sheet]')) { sheet.show(true); return; }
     const cbtn = e.target.closest('[data-release-claim]');
     if (cbtn) {
       releaseOfficeClaim(cbtn.dataset.releaseClaim, cbtn);
@@ -601,12 +598,11 @@ async function openEditor(cwd, file = '') {
 
 addEventListener('keydown', (e) => {
   const typing = /input|textarea|select/i.test(e.target.tagName);
-  if (sheets.open) { // con una lámina delante, el teclado es suyo
+  if (sheet.open) { // con la lámina delante, el teclado es suyo
     const k = e.key.toLowerCase(), plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat;
-    if (plain && k === 'escape') sheets.show(null);
-    else if (plain && k === 'm') { sheets.show(null); setOfficeOpen(true, { search: false }); }
-    else if (plain && k === 'c') sheets.toggle('flow');
-    else if (plain && k === 'h') sheets.toggle('prints');
+    if (plain && k === 'escape') sheet.show(false);
+    else if (plain && k === 'm') { sheet.show(false); setOfficeOpen(true, { search: false }); }
+    else if (plain && k === 'c') sheet.toggle();
     return;
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -628,8 +624,7 @@ addEventListener('keydown', (e) => {
   // sin llevar el cursor al buscador: así la misma tecla lo cierra (con / se abre ya escribiendo)
   if ((key === 'm' || key === 'i') && !e.repeat) setOfficeOpen(!menuOpen(), { search: false });
   else if (key === 'f') scene.reset();
-  else if (key === 'c' && !e.repeat) sheets.show('flow');
-  else if (key === 'h' && !e.repeat) sheets.show('prints');
+  else if (key === 'c' && !e.repeat) sheet.show(true);
   else if (key === 'escape' && !e.repeat) {
     // una cosa por pulsación, aunque se mantenga la tecla: cierra la ficha, luego el menú, luego el resumen y, sin nada abierto, vuelve a la vista general
     if (closeOne()) return;

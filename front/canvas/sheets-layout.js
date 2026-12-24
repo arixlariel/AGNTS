@@ -1,4 +1,4 @@
-// Geometría de las láminas Caudal y Huellas. Sin DOM.
+// Geometría de la lámina Caudal. Sin DOM.
 
 /** Las `keep` mayores y el resto junto, por `key`. */
 function group(rows, key, keep, rest) {
@@ -51,43 +51,4 @@ export function layoutFlow(rows, h, { window = 'd7', talks = 11, projects = 6, g
     p.out += c.h;
   }
   return { total, tools: T, projects: P, talks: C, ribbons };
-}
-
-/** Reparte un rectángulo entre `items` según su `v`, partiendo por el lado largo: [[item, x, y, w, h]]. */
-export function split(items, x, y, w, h, out = []) {
-  if (items.length < 2) { if (items.length) out.push([items[0], x, y, w, h]); return out; }
-  const total = items.reduce((n, a) => n + a.v, 0);
-  let sum = 0, i = 0;
-  while (i < items.length - 1 && sum + items[i].v / 2 < total / 2) sum += items[i++].v;
-  i = Math.max(1, i);
-  const r = items.slice(0, i).reduce((n, a) => n + a.v, 0) / total;
-  if (w > h) { split(items.slice(0, i), x, y, w * r, h, out); split(items.slice(i), x + w * r, y, w * (1 - r), h, out); }
-  else { split(items.slice(0, i), x, y, w, h * r, out); split(items.slice(i), x, y + h * r, w, h * (1 - r), out); }
-  return out;
-}
-
-/** Círculos sin pisarse dentro de una elipse (rx, ry) centrada en 0: de mayor a menor, en espiral desde el centro. */
-export function pack(weights, rx, ry, { max = 58, gap = 4 } = {}) {
-  const order = weights.map((v, i) => [Math.sqrt(v), i]).sort((a, b) => b[0] - a[0]);
-  if (!order.length || rx <= 0 || ry <= 0) return [];
-  let scale = Math.min(max / order[0][0], Math.sqrt((rx * ry * 0.95) / weights.reduce((n, v) => n + v, 0)));
-  const squash = ry / rx;
-  for (let attempt = 0; attempt < 40; attempt++, scale *= 0.93) {
-    const placed = [];
-    for (const [root, i] of order) {
-      const r = root * scale;
-      let spot = null;
-      for (let t = 0; t < rx && !spot; t += 2.5) {
-        for (let k = 0, n = Math.max(1, Math.round(t / 3)); k < n && !spot; k++) {
-          const a = (k / n) * Math.PI * 2 + t * 0.11 + i, x = Math.cos(a) * t, y = Math.sin(a) * t * squash;
-          if ((x / Math.max(1, rx - r)) ** 2 + (y / Math.max(1, ry - r)) ** 2 > 1) continue;
-          if (placed.every((c) => (c.x - x) ** 2 + (c.y - y) ** 2 >= (c.r + r + gap) ** 2)) spot = { i, x, y, r };
-        }
-      }
-      if (!spot) break;
-      placed.push(spot);
-    }
-    if (placed.length === order.length) return placed.sort((a, b) => a.i - b.i);
-  }
-  return [];
 }
