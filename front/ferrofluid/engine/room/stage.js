@@ -198,8 +198,7 @@ export async function createStage(canvas) {
     return (framed = { key, az, el, dist: far, target });
   }
   const farthest = () => Math.max(4, home().dist * 1.35);
-  // it opens from across the room and closes in: the way in
-  const cam = { az: -0.55, el: 0.72, dist: 5.2, target: [0, TOP, 0] };
+  const cam = { az: 0.05, el: 0.75, dist: 3.6, target: [0, TOP, 0] };
   const goal = { az: REST_AZ, el: REST_EL, dist: 2.6, target: [0, TOP + 0.08, 0], free: true };
   let idleFor = 0;
   const nearest = (angle, to) => to + Math.round((angle - to) / TAU) * TAU;
@@ -227,7 +226,7 @@ export async function createStage(canvas) {
   const view = { pos: [0, 2, 3], fwd: [0, 0, -1], right: [1, 0, 0], up: [0, 1, 0], map: [2, -1, -2, 1], still: false };
   // (w, h) is the visible stage, (cw, ch) what is rendered. In cinema mode the canvas is the whole window and
   // the stage is a window onto it, so the stage can change size every frame without reallocating anything.
-  let w = 1, h = 1, cw = 1, ch = 1, ox = 0, oy = 0, shift = 0, pushed = 0, push = 0, wide = false, lens = FOV, roll = 0;
+  let w = 1, h = 1, cw = 1, ch = 1, ox = 0, oy = 0, shift = 0, wide = false, lens = FOV, roll = 0;
 
   /** From a point of the room to pixels of the stage. */
   function toScreen(x, y, z) {
@@ -307,8 +306,8 @@ export async function createStage(canvas) {
   // ---- size ---------------------------------------------------------------------------------------
   const host = canvas.parentElement;
   const best = Math.min(2, devicePixelRatio || 1);
-  // how many pixels are traced per CSS pixel; the loop moves it to keep the frame rate
-  let scale = Math.min(1.35, best);
+  // how many pixels are drawn per CSS pixel: all the screen has, until the frame rate says otherwise
+  let scale = best;
   function measure() {
     const r = host.getBoundingClientRect();
     w = Math.max(1, Math.floor(r.width)); h = Math.max(1, Math.floor(r.height));
@@ -424,10 +423,7 @@ export async function createStage(canvas) {
       const rest = home();
       if (rest.key !== goal.key) Object.assign(goal, { key: rest.key, target: [...rest.target], dist: rest.dist, el: rest.el, az: nearest(cam.az, rest.az) });
     }
-    // the way in is taken slowly enough to be seen; with reduced motion there is no way in
-    const k = calm ? 1 : 1 - Math.exp(-(t < 3.5 ? 1.25 : 3.2) * dt);
-    push += (pushed - push) * (calm ? 1 : 1 - Math.exp(-2.2 * dt));
-    const dist = cam.dist * (1 - 0.17 * push);
+    const k = 1 - Math.exp(-3.2 * dt);
     const before = [...view.pos, ...view.right, ...view.up, ...view.map];
     cam.az += (goal.az - cam.az) * k;
     cam.el += (goal.el - cam.el) * k;
@@ -445,10 +441,10 @@ export async function createStage(canvas) {
     const right = r0.map((v, i) => v * cr + u0[i] * sr), up = u0.map((v, i) => v * cr - r0[i] * sr);
     // never through a wall or the ceiling: the camera comes closer instead
     const at = { x: cam.target[0], y: cam.target[1], z: cam.target[2] };
-    const near = Math.min(dist, reachIn(at, { x: back[0], y: back[1], z: back[2] }));
+    const near = Math.min(cam.dist, reachIn(at, { x: back[0], y: back[1], z: back[2] }));
     view.pos = cam.target.map((v, i) => v + back[i] * near);
     // where a wall holds the camera closer than asked, a wider lens keeps the same things in frame
-    const fov = Math.min(Math.max(lens, 80), (360 / Math.PI) * Math.atan(Math.tan((lens * Math.PI) / 360) * (dist / near)));
+    const fov = Math.min(Math.max(lens, 80), (360 / Math.PI) * Math.atan(Math.tan((lens * Math.PI) / 360) * (cam.dist / near)));
     const tan = Math.tan((fov * Math.PI) / 360);
     view.fwd = back.map((v) => -v);
     view.right = right.map((v) => v * tan * aspect);
@@ -477,8 +473,8 @@ export async function createStage(canvas) {
     benches: () => [...benches],
     /** Render the whole window (for cinema mode) or just the stage. */
     setWide: (on) => { wide = on; resize(); },
-    /** Cinema closes in on the benches; leaving it pulls back out. */
-    cinema: (on) => { pushed = on ? 1 : 0; idleFor = 0; },
+    /** Under 1 closes in, over 1 pulls back. */
+    zoom: (factor) => zoomBy(factor),
     onFrame: (fn) => { frameFns.add(fn); return () => frameFns.delete(fn); },
     /** Callouts: what needs you or is busy, and what is looked at. The rest keep quiet until the pointer is on them. */
     anchors() {
@@ -525,8 +521,8 @@ export async function createStage(canvas) {
     stepDrops(dt);
     const molecule = moleculeScene(dt);
     const d = Math.min(2, devicePixelRatio || 1);
-    // never more than about three million pixels drawn, however big the window
-    const s = Math.min(scale, Math.sqrt(3.4e6 / (cw * ch)));
+    // never more pixels than a large Retina window holds
+    const s = Math.min(scale, Math.sqrt(6.5e6 / (cw * ch)));
     const tanY = Math.hypot(...view.up), tanX = Math.hypot(...view.right);
     const [mx, ox0, my, oy0] = view.map;
     renderer.render({
@@ -540,12 +536,12 @@ export async function createStage(canvas) {
 
     if (acc > 0.75) {
       api.fps = Math.round(frames / acc); acc = 0; frames = 0;
-      if (!document.hidden && t > 3 && busy) {
+      if (!document.hidden && t > 8 && busy) {
         // only below 30 frames a second is detail given up; with room to spare it comes back
         slow = api.fps < 29 ? slow + 1 : 0;
         quick = api.fps > 55 ? quick + 1 : 0;
         if (slow >= 2 && scale > 0.7) { scale = Math.max(0.7, scale - 0.15); slow = 0; }
-        else if (quick >= 8 && scale < best) { scale = Math.min(best, scale + 0.15); quick = 0; }
+        else if (quick >= 3 && scale < best) { scale = Math.min(best, scale + 0.15); quick = 0; }
       }
       Object.assign(stats, { fps: api.fps, scale: s, pools: pools.size, benches: benches.length });
     }

@@ -64,7 +64,7 @@ Los tres primeros te necesitan y son los únicos que avisan.
 
 Cada proyecto es un plato de porcelana con ferrofluido y cada agente una esfera. Liso: nadie trabaja. Púas: alguien trabaja o su contexto es grande. Pinchos altos que tiemblan: error, bucle, coincidencia en carpeta o límite de uso. Retícula roja: te espera. Los platos están sobre mesas de roble de un taller: hay seis por mesa y, según llegan proyectos, entran más mesas (hasta seis, 36 platos) y la cámara se aleja. Cada proyecto conserva su sitio. Sobre cada plato flotan hasta seis esferas; las listas lo tienen todo.
 
-Clic selecciona, arrastrar o WASD gira, la rueda acerca, `⌘K`/`Ctrl+K` o `/` busca, `N` salta a la siguiente alerta, espacio lanza un pulso, `R` recoloca y `F` o un clic en el logo entran y salen del modo cine. En la constelación se arrastra, se usa la rueda y las flechas. `?lang=en` pone la interfaz en inglés y `?demo=1` usa un simulador.
+Clic selecciona, arrastrar o WASD gira, la rueda acerca, `⌘K`/`Ctrl+K` o `/` busca, `N` salta a la siguiente alerta, espacio lanza un pulso, `Intro` acerca, `Retroceso` aleja, `R` recoloca y `F` o un clic en el logo entran y salen del modo cine. En la constelación se arrastra, se usa la rueda y las flechas. `?lang=en` pone la interfaz en inglés y `?demo=1` usa un simulador.
 
 La sala se ve como una foto: la geometría y la luz que rebota se hornean antes en Blender (Cycles) con modelos y materiales escaneados CC0 (ver `tools/ferrofluid/README.md`), y la página calcula en directo el sol de la ventana, los reflejos y el líquido (`front/ferrofluid/engine/room/`). Necesita WebGL2. La resolución solo baja si no se llega a 30 FPS.
 

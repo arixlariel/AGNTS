@@ -175,6 +175,12 @@ try {
   check('F leaves cinema', (await size()).width < 1600);
   await room.page.keyboard.press('f'); await room.page.waitForTimeout(1500);
   check('and F enters it again', (await size()).width === 1600);
+  const far = () => room.page.evaluate(() => Math.hypot(...window.__stage.eye()));
+  const d0 = await far();
+  await room.page.keyboard.press('Enter'); await room.page.waitForTimeout(1800);
+  const d1 = await far();
+  await room.page.keyboard.press('Backspace'); await room.page.waitForTimeout(1800);
+  check('Enter zooms in and Backspace zooms out', d1 < d0 - 0.1 && (await far()) > d1 + 0.1, `${d0.toFixed(2)} ${d1.toFixed(2)}`);
   await room.page.locator('.logo').click(); await room.page.waitForTimeout(1500);
   check('the logo leaves it and the canvas is the stage again', Math.abs((await size()).width - before.width) < 2);
   const azimuth = () => room.page.evaluate(() => window.__stage.azimuth);
