@@ -28,27 +28,20 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     const g = c.getContext('2d'); g.setTransform(dpr(), 0, 0, dpr(), 0, 0); return g;
   };
 
-  // Papel translúcido de borde pintado
+  // Papel translúcido de borde pintado, con una orilla de agua por encima
   function paper() {
     const w = box.clientWidth, h = box.clientHeight, g = size(art, w, h), r = rngf(311);
     const p1 = r.U(0, TAU), p2 = r.U(0, TAU), edge = [];
     for (let x = -12; x <= w + 12; x += 12) edge.push([x, 24 + Math.sin(x / 190 + p1) * 9 + Math.sin(x / 67 + p2) * 4 + r.G() * 1.4]);
-    const shape = (dy, jitter = 0) => {
+    const trace = (dy, jitter = 0) => {
       g.beginPath();
       edge.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y + dy + (jitter ? r.G() * jitter : 0)));
-      g.lineTo(w + 12, h + 12); g.lineTo(-12, h + 12); g.closePath();
     };
+    const shape = (dy, jitter) => { trace(dy, jitter); g.lineTo(w + 12, h + 12); g.lineTo(-12, h + 12); g.closePath(); };
     g.clearRect(0, 0, w, h);
-    for (let l = 0; l < 5; l++) { shape(-12 + l * 3, 2.4); g.fillStyle = rgba(l % 2 ? '#d5c8ac' : '#c3d0d3', 0.11); g.fill(); }
-    shape(0); g.fillStyle = rgba(PAPER, 0.8); g.fill();
-    g.save(); shape(0); g.clip();
-    for (let i = 0; i < 9; i++) wcBlob(g, r, r.U(0, w), r.U(0, h), r.U(0.12, 0.3) * w, r.U(0.18, 0.4) * h, ['#f6f1e6', '#d9cdb2', '#b9cbd1'][i % 3], 6, 0.045);
-    g.restore();
-    g.lineJoin = 'round';
-    for (const [dy, a, lw] of [[0, 0.34, 1], [2.5, 0.14, 2.4]]) {
-      g.beginPath(); edge.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y + dy + r.G() * 0.5));
-      g.strokeStyle = rgba('#5a4a36', a); g.lineWidth = lw; g.stroke();
-    }
+    shape(-12, 2); g.fillStyle = 'rgba(197,212,214,0.4)'; g.fill();
+    shape(0); g.fillStyle = 'rgba(236,232,220,0.9)'; g.fill();
+    trace(0); g.strokeStyle = 'rgba(122,98,66,0.5)'; g.lineWidth = 1; g.lineJoin = 'round'; g.stroke();
     mist.style.clipPath = ground.style.clipPath = `polygon(${edge.map(([x, y]) => `${x}px ${y}px`).join(',')},${w}px ${h}px,0 ${h}px)`;
   }
   // Las curvas son las del terreno que queda justo debajo, con la misma cámara: se rehacen al moverla o acercarse
@@ -82,22 +75,39 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
   }
 
   /* ── Caudal ── */
-  // Una cinta de aguada: varias pasadas temblorosas del mismo trazo y el borde más cargado
-  function ribbon(g, x0, y0, x1, y1, h, color, seed) {
+  // Una cinta de aguada húmeda, con grano y curvas de nivel por dentro: cuanto más ancha, más curvas.
+  // El color de la conversación sangra desde el tronco (de `from` a `color`)
+  function ribbon(g, x0, y0, x1, y1, h, color, seed, from = color) {
     const r = rngf(seed), mid = (x0 + x1) / 2, hh = Math.max(1.6, h);
-    for (let l = 0; l < 9; l++) {
-      const j = () => r.G() * Math.min(2.6, 0.8 + hh * 0.03), a = j(), b = j(), c = j(), d = j();
+    const path = (j) => {
+      const q = () => r.G() * j;
       g.beginPath();
-      g.moveTo(x0, y0 + a); g.bezierCurveTo(mid + j() * 4, y0 + a, mid + j() * 4, y1 + b, x1, y1 + b);
-      g.lineTo(x1, y1 + hh + c); g.bezierCurveTo(mid + j() * 4, y1 + hh + c, mid + j() * 4, y0 + hh + d, x0, y0 + hh + d);
+      g.moveTo(x0, y0 + q()); g.bezierCurveTo(mid + q() * 4, y0 + q(), mid + q() * 4, y1 + q(), x1, y1 + q());
+      g.lineTo(x1, y1 + hh + q()); g.bezierCurveTo(mid + q() * 4, y1 + hh + q(), mid + q() * 4, y0 + hh + q(), x0, y0 + hh + q());
       g.closePath();
-      g.fillStyle = rgba(color, 0.042); g.fill();
-      if (l === 8) { g.strokeStyle = rgba(mix(color, '#1c1410', 0.25), 0.34); g.lineWidth = 0.9; g.stroke(); }
+    };
+    const wet = g.createLinearGradient(x0, 0, x1, 0);
+    wet.addColorStop(0, rgba(from, 0.055)); wet.addColorStop(1, rgba(color, 0.06));
+    g.fillStyle = wet;
+    for (let l = 0; l < 14; l++) { path(Math.min(9, 1.5 + hh * 0.09)); g.fill(); }
+    const dark = mix(color, '#1c1410', 0.3);
+    g.fillStyle = rgba(dark, 0.16);
+    for (let i = 0; i < Math.min(90, hh * 1.2); i++) {
+      const t = r.R(), u = 1 - t, a = u * u * u + 3 * u * u * t, b = 1 - a;
+      g.beginPath(); g.arc(u * u * u * x0 + 3 * u * t * mid + t * t * t * x1, y0 * a + y1 * b + r.R() * hh, r.U(0.4, 1.7), 0, TAU); g.fill();
+    }
+    const n = Math.max(1, Math.floor(hh / 7));
+    for (let k = 0; k <= n; k++) {
+      const f = hh * (k / n), w = Math.sin(k * 1.7) * 3, rim = k === 0 || k === n;
+      g.beginPath(); g.moveTo(x0, y0 + f);
+      g.bezierCurveTo(mid - 30 + w * 6, y0 + f + w, mid + 30 - w * 6, y1 + f - w, x1, y1 + f);
+      g.strokeStyle = rgba(dark, rim ? 0.5 : k % 4 ? 0.22 : 0.42); g.lineWidth = rim ? 1.2 : 0.8; g.stroke();
     }
   }
+  // Un alto del mapa: halos de aguada alrededor y el pigmento en el centro
   function node(g, x, y, h, color, seed) {
     const r = rngf(seed);
-    for (let l = 0; l < 4; l++) { g.fillStyle = rgba(color, 0.42); g.beginPath(); g.roundRect(x - 5 + r.G(), y - 1 + r.G(), 10, Math.max(3, h + 2), 4); g.fill(); }
+    for (let k = 3; k >= 0; k--) wcBlob(g, r, x, y + h / 2, 5 + k * 4, Math.max(4, h / 2) + k * 3, color, 3, k ? 0.05 : 0.32);
   }
   function paintFlow(W, H) {
     const rows = data.rows || [], left = 140, label = Math.min(330, Math.max(210, W * 0.28));
@@ -109,7 +119,8 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     for (const rb of L.ribbons) {
       const talk = rb.side ? L.talks.find((c) => c.id === rb.to) : null, seed = hashStr(rb.from + rb.to);
       const keys = rb.side ? [rb.to, `p:${rb.from}`, ...talk.parts.map((q) => `t:${q.tool}`)] : [`t:${rb.from}`, `p:${rb.to}`];
-      layer(W, H, keys, (g) => ribbon(g, rb.side ? x1 : x0, Y + rb.y0, rb.side ? x2 : x1, Y + rb.y1, rb.h, talk ? tint(talk.id) : EARTH, seed));
+      const color = talk ? tint(talk.id) : EARTH;
+      layer(W, H, keys, (g) => ribbon(g, rb.side ? x1 : x0, Y + rb.y0, rb.side ? x2 : x1, Y + rb.y1, rb.h, color, seed, talk ? mix(color, EARTH, 0.7) : color));
     }
     // al señalar una conversación, solo se enciende la parte del caudal de cada herramienta que es suya
     for (const c of L.talks) {
