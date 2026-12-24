@@ -17,6 +17,18 @@ test('Caudal: las tres columnas suman lo mismo, caben en el alto y lo pequeño s
   assert.equal(layoutFlow(rows, 800, { window: 'h5' }), null); // nada en 5 h
 });
 
+test('Caudal: cada herramienta de un proyecto enseña a quien más gasta, el resto se agrupa y cada tramo suma lo suyo', () => {
+  const big = Array.from({ length: 6 }, (_, i) => row(`a${i}`, 'antigravity', 'p', 1000 - i));
+  const small = [row('c0', 'claude', 'p', 300), ...Array.from({ length: 30 }, (_, i) => row(`x${i}`, 'claude', 'p', 1))];
+  const L = layoutFlow([...big, ...small], 800, { rows: 6 });
+  assert.ok(L.talks.some((c) => c.id === 'c0')); // aunque todo lo de Antigravity gaste más
+  assert.equal(L.talks.length, 6);
+  const rest = L.talks.find((c) => c.id === 'rest:p');
+  assert.equal(rest.n, big.length + small.length - 5);
+  for (const c of L.talks) assert.equal(c.parts.reduce((n, q) => n + q.v, 0), c.v);
+  assert.deepEqual(L.talks.find((c) => c.id === 'c0').parts.map((q) => q.tool), ['claude']);
+});
+
 test('Caudal: sin consumo, una conversación no sale', () => {
   const sessions = [{ id: 'uno', tool: 'claude', project: 'a', title: 'uno' }, { id: 'dos', tool: 'codex', project: 'b', title: 'dos' }];
   assert.deepEqual(flowOf(sessions, new Map([['uno', { h5: 0, d7: 0 }], ['dos', { h5: 1, d7: 5 }]])).map((r) => [r.id, r.d7]), [['dos', 5]]);

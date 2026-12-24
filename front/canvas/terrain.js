@@ -151,7 +151,7 @@ function stretch(n, pts) {
 }
 
 export function createTerrain() {
-  let shown = null, old = null, job = null, sig = '', want = '', since = 0, born = 0, spent = 0;
+  let shown = null, old = null, job = null, sig = '', seen = 0, want = '', since = 0, born = 0, spent = 0;
   /** Pide el terreno de estos proyectos: { x, y, R, alpha }. Mientras se calcula sigue el que hubiera. */
   function ask(spots, bounds, t) {
     const now = [...spots.flatMap((s) => [s.x, s.y, s.R]), ...bounds].map(Math.round).join();
@@ -166,13 +166,16 @@ export function createTerrain() {
     for (;;) {
       const { done, value } = job.next();
       if (done || performance.now() >= end) spent += performance.now() - start;
-      if (done) { old = shown; shown = value; born = t; job = null; return false; }
+      if (done) { old = shown; shown = value; born = t; seen++; job = null; return false; }
       if (performance.now() >= end) return true;
     }
   }
   function paint(x, land, alpha, cam, box) {
     x.globalAlpha = alpha;
     x.drawImage(land.land, land.x, land.y, land.w, land.h);
+    stroke(x, land, alpha, cam, box);
+  }
+  function stroke(x, land, alpha, cam, box) {
     const minor = smoothstep(2.6, 7, land.gap * cam.z); // de lejos solo quedan las maestras
     x.lineCap = 'round';
     for (const [main, wet, a, lw] of [[false, false, 0.26 * minor, 0.8], [false, true, 0.24 * minor, 0.8], [true, false, 0.46, 1.1], [true, true, 0.38, 1.05]]) {
@@ -184,6 +187,9 @@ export function createTerrain() {
   }
   return {
     ask, run,
+    /** Solo las curvas, para repetirlas tal cual encima de un panel. */
+    lines(x, cam, box, alpha = 1) { if (shown) stroke(x, shown, alpha, cam, box); },
+    get version() { return seen; },
     /** `box`: lo que se ve, en unidades del lienzo */
     draw(x, cam, t, box) {
       if (!shown) return;

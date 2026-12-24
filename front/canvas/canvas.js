@@ -586,6 +586,14 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     focusCluster(key, snap = false) { camera.go(clusterView(key), { snap }); },
     reset() { camera.go(everything); },
     /** Con el menú abierto los avisos del borde se retiran: ahí ya está la lista entera. */
+    /** Las curvas de nivel que caen en ese rectángulo de la pantalla, pintadas en `g` con su esquina en (0, 0). */
+    contours(g, left, top, w, h, dpr, alpha) {
+      const sc = dpr * cam.z, x0 = (left - cam.x) / cam.z, y0 = (top - cam.y) / cam.z;
+      g.setTransform(sc, 0, 0, sc, dpr * (cam.x - left), dpr * (cam.y - top));
+      terrain.lines(g, cam, [x0, y0, x0 + w / cam.z, y0 + h / cam.z], alpha);
+    },
+    /** Cambia cuando esas curvas se ven en otro sitio. */
+    get contoursKey() { return `${cam.x},${cam.y},${cam.z},${terrain.version}`; },
     quiet(on) { quiet = on; wake(); },
     clusters: () => [...C.values()].map((c) => ({ key: c.key, was: c.was, name: c.name, n: c.items.length, colors: styleOf(c).colors })).sort((a, b) => b.n - a.n),
     colorOf: (id) => S.get(id)?.cn || null,

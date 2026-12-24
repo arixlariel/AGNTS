@@ -153,6 +153,7 @@ try {
 
 // La lámina Caudal, encima del lienzo
 const sheet = createSheet({
+  scene,
   colorOf: (id) => { const s = data.sessions.find((x) => x.id === id); return s ? sessColor(s) : '#a8957a'; },
   onPick: (id) => select(id, { focus: true }),
   onToggle: (open) => { if (open && menuOpen()) setOfficeOpen(false); scene.quiet(open); },

@@ -261,9 +261,13 @@ body.office-closing .office{pointer-events:none}
 .sheet{position:fixed;left:0;right:0;bottom:0;height:min(84vh,max(520px,76vh));z-index:20;display:flex;flex-direction:column;padding:40px 30px 14px;transform:translateY(103%);transition:transform .42s cubic-bezier(.22,.8,.3,1)}
 .sheet.up{transform:none}
 .sheet[hidden]{display:none}
-@media (prefers-reduced-motion:reduce){.sheet{transition:none}}
+@media (prefers-reduced-motion:reduce){.sheet,.sheet .sheet-ground canvas{transition:none}}
 .sheet-mist{position:absolute;inset:0;z-index:-2;-webkit-backdrop-filter:blur(7px) saturate(1.1);backdrop-filter:blur(7px) saturate(1.1)}
 .sheet-art{position:absolute;inset:0;z-index:-1}
+/* las curvas van en su sitio de la pantalla mientras la hoja sube: se mueven al revés que ella, recortadas a su borde */
+.sheet-ground{position:absolute;inset:0;z-index:-1}
+.sheet-ground canvas{display:block;transform:translateY(-103%);transition:transform .42s cubic-bezier(.22,.8,.3,1)}
+.sheet.up .sheet-ground canvas{transform:none}
 .sheet button{border:0;background:none;color:var(--ink);cursor:pointer}
 .sheet header{display:flex;align-items:baseline;padding-right:200px}
 .sheet h2{margin:0;font:700 30px/1.1 var(--serif)}

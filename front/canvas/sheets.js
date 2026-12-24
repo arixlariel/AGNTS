@@ -8,16 +8,18 @@ import { fmtTok } from '../../shared/format.js';
 const INK = '#2a241e', DIM = '#746a5d', PAPER = '#e9e8e3', EARTH = '#a8957a';
 const SERIF = '"Iowan Old Style","Palatino Linotype",Georgia,serif';
 
-export function createSheet({ colorOf, onPick, onToggle }) {
+export function createSheet({ scene, colorOf, onPick, onToggle }) {
   const box = document.createElement('section');
   box.className = 'sheet'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Caudal');
-  box.innerHTML = `<div class="sheet-mist"></div><canvas class="sheet-art" aria-hidden="true"></canvas>
+  box.innerHTML = `<div class="sheet-mist"></div><canvas class="sheet-art" aria-hidden="true"></canvas><div class="sheet-ground" aria-hidden="true"><canvas></canvas></div>
     <header><h2>Caudal</h2></header>
     <div class="sheet-win" role="group" aria-label="Periodo"><button data-win="h5">5 horas</button><button data-win="d7">7 días</button></div>
     <button class="sheet-close" title="Cerrar (Esc)" aria-label="Cerrar">×</button>
     <div class="sheet-body"><div class="sheet-stage"><canvas></canvas></div></div>`;
   document.body.append(box);
-  const [mist, art] = box.children;
+  const [mist, art, ground] = box.children;
+  const lines = ground.firstElementChild;
+  let drawn = '', watch = 0;
   const stage = box.querySelector('.sheet-stage'), canvas = stage.firstElementChild;
   let open = false, data = null, sig = '', win = 'd7', hits = [], lit = null, layers = null, timer = 0, ticket = 0, leaving = 0;
   const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
@@ -26,7 +28,7 @@ export function createSheet({ colorOf, onPick, onToggle }) {
     const g = c.getContext('2d'); g.setTransform(dpr(), 0, 0, dpr(), 0, 0); return g;
   };
 
-  // Papel translúcido de borde pintado, con curvas de nivel como el terreno del lienzo
+  // Papel translúcido de borde pintado
   function paper() {
     const w = box.clientWidth, h = box.clientHeight, g = size(art, w, h), r = rngf(311);
     const p1 = r.U(0, TAU), p2 = r.U(0, TAU), edge = [];
@@ -41,32 +43,22 @@ export function createSheet({ colorOf, onPick, onToggle }) {
     shape(0); g.fillStyle = rgba(PAPER, 0.8); g.fill();
     g.save(); shape(0); g.clip();
     for (let i = 0; i < 9; i++) wcBlob(g, r, r.U(0, w), r.U(0, h), r.U(0.12, 0.3) * w, r.U(0.18, 0.4) * h, ['#f6f1e6', '#d9cdb2', '#b9cbd1'][i % 3], 6, 0.045);
-    contours(g, w, h);
     g.restore();
     g.lineJoin = 'round';
     for (const [dy, a, lw] of [[0, 0.34, 1], [2.5, 0.14, 2.4]]) {
       g.beginPath(); edge.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y + dy + r.G() * 0.5));
       g.strokeStyle = rgba('#5a4a36', a); g.lineWidth = lw; g.stroke();
     }
-    mist.style.clipPath = `polygon(${edge.map(([x, y]) => `${x}px ${y}px`).join(',')},${w}px ${h}px,0 ${h}px)`;
+    mist.style.clipPath = ground.style.clipPath = `polygon(${edge.map(([x, y]) => `${x}px ${y}px`).join(',')},${w}px ${h}px,0 ${h}px)`;
   }
-  function contours(g, w, h) {
-    const r = rngf(907), C = 14, nx = Math.ceil(w / C) + 1, ny = Math.ceil(h / C) + 1;
-    const hills = Array.from({ length: 11 }, () => [r.U(0, w), r.U(0, h), r.U(90, 260), r.U(-0.6, 1)]);
-    const z = Array.from({ length: ny }, (_, j) => Array.from({ length: nx }, (_, i) => hills.reduce((v, [x, y, s, a]) => v + a * Math.exp(-((i * C - x) ** 2 + (j * C - y) ** 2) / (s * s)), 0)));
-    for (let k = -5; k <= 14; k++) {
-      const level = k * 0.11 + 0.013;
-      g.beginPath();
-      for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-        const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], cuts = [];
-        for (let e = 0; e < 4; e++) {
-          const [ax, ay] = q[e], [bx, by] = q[(e + 1) % 4], a = z[ay][ax] - level, b = z[by][bx] - level;
-          if (a > 0 !== b > 0) { const t = a / (a - b); cuts.push([(ax + (bx - ax) * t) * C, (ay + (by - ay) * t) * C]); }
-        }
-        for (let c = 0; c + 1 < cuts.length; c += 2) { g.moveTo(...cuts[c]); g.lineTo(...cuts[c + 1]); }
-      }
-      g.strokeStyle = rgba('#6d5a40', k % 5 ? 0.09 : 0.17); g.lineWidth = k % 5 ? 0.8 : 1.1; g.stroke();
-    }
+  // Las curvas son las del terreno que queda justo debajo, con la misma cámara: se rehacen al moverla o acercarse
+  function follow() {
+    watch = requestAnimationFrame(follow);
+    const w = box.clientWidth, h = box.clientHeight, key = `${scene.contoursKey},${w},${h}`;
+    if (key === drawn) return;
+    drawn = key;
+    const g = size(lines, w, h);
+    scene.contours(g, 0, innerHeight - h, w, h, dpr(), 0.8);
   }
 
   const text = (g, str, x, y, { size: px = 13, bold = false, italic = false, color = INK, align = 'left', max = 0, halo = true } = {}) => {
@@ -77,15 +69,15 @@ export function createSheet({ colorOf, onPick, onToggle }) {
     g.fillStyle = color; g.fillText(s, x, y);
   };
   // cada forma se pinta una vez en su propia capa; al señalar algo solo se vuelven a componer
-  const layer = (w, h, keys, paint) => {
+  const layer = (w, h, keys, paint, only = null) => {
     const c = document.createElement('canvas'), g = size(c, w, h);
     paint(g);
-    layers.push({ c, keys, w, h });
+    layers.push({ c, keys, only });
   };
   function compose() {
     const g = canvas.getContext('2d');
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
-    for (const l of layers) { g.globalAlpha = !lit || !l.keys || l.keys.includes(lit) ? 1 : 0.16; g.drawImage(l.c, 0, 0); }
+    for (const l of layers) { if (l.only && l.only !== lit) continue; g.globalAlpha = !lit || !l.keys || l.keys.includes(lit) ? 1 : 0.16; g.drawImage(l.c, 0, 0); }
     g.restore();
   }
 
@@ -109,15 +101,24 @@ export function createSheet({ colorOf, onPick, onToggle }) {
   }
   function paintFlow(W, H) {
     const rows = data.rows || [], left = 140, label = Math.min(330, Math.max(210, W * 0.28));
-    const L = layoutFlow(rows, H - 24, { window: win, talks: H > 460 ? 11 : 6, projects: H > 460 ? 6 : 4, gap: H > 620 ? 16 : 9 });
+    const L = layoutFlow(rows, H - 24, { window: win, rows: Math.floor((H - 24) / 18), projects: H > 460 ? 6 : 4, gap: H > 620 ? 16 : 9 });
     size(canvas, W, H);
     if (!L) return false;
     const x0 = left, x2 = W - label - 16, x1 = x0 + (x2 - x0) * 0.46, Y = 12;
     const tint = (id) => (id.startsWith('rest:') ? EARTH : colorOf(id));
     for (const rb of L.ribbons) {
       const talk = rb.side ? L.talks.find((c) => c.id === rb.to) : null, seed = hashStr(rb.from + rb.to);
-      const keys = rb.side ? [rb.to, `p:${rb.from}`] : [`t:${rb.from}`, `p:${rb.to}`, ...L.talks.filter((c) => c.project === rb.to).map((c) => c.id)];
+      const keys = rb.side ? [rb.to, `p:${rb.from}`, ...talk.parts.map((q) => `t:${q.tool}`)] : [`t:${rb.from}`, `p:${rb.to}`];
       layer(W, H, keys, (g) => ribbon(g, rb.side ? x1 : x0, Y + rb.y0, rb.side ? x2 : x1, Y + rb.y1, rb.h, talk ? tint(talk.id) : EARTH, seed));
+    }
+    // al señalar una conversación, solo se enciende la parte del caudal de cada herramienta que es suya
+    for (const c of L.talks) {
+      layer(W, H, null, (g) => {
+        for (const q of c.parts) {
+          for (let i = 0; i < 2; i++) ribbon(g, x0, Y + q.y0, x1, Y + q.y1, q.h, tint(c.id), hashStr(c.id + q.tool) + i);
+          text(g, `${fmtTok(q.v)} de ${TOOL_NAME[q.tool]}`, (x0 + x1) / 2, Y + (q.y0 + q.y1 + q.h) / 2, { size: 13, bold: true, align: 'center' });
+        }
+      }, c.id);
     }
     layer(W, H, null, (g) => {
       for (const t of L.tools) {
@@ -140,7 +141,7 @@ export function createSheet({ colorOf, onPick, onToggle }) {
       for (const [i, c] of L.talks.entries()) {
         const y = ys[i];
         node(g, x2, Y + c.y, c.h, tint(c.id), hashStr(c.id));
-        const title = c.id.startsWith('rest:') ? `${c.n} ${c.n === 1 ? 'conversación más' : 'conversaciones más'}` : c.title;
+        const title = c.id.startsWith('rest:') ? `${c.n} ${c.n === 1 ? 'agente' : 'agentes'} más` : c.title;
         const amount = fmtTok(c.v);
         g.font = `italic 500 12px ${SERIF}`;
         const room = label - g.measureText(amount).width - 12;
@@ -184,16 +185,18 @@ export function createSheet({ colorOf, onPick, onToggle }) {
   function show(on) {
     if (open === on) return;
     open = on; sig = '';
-    clearInterval(timer); clearTimeout(leaving);
+    clearInterval(timer); clearTimeout(leaving); cancelAnimationFrame(watch);
     onToggle(on);
     if (!on) { // baja con lo que tenía pintado
       box.classList.remove('up');
-      leaving = setTimeout(() => { box.hidden = true; }, 420);
+      follow(); // mientras baja, las curvas siguen quietas sobre su sitio
+      leaving = setTimeout(() => { box.hidden = true; cancelAnimationFrame(watch); }, 420);
       return;
     }
     data = null;
     box.hidden = false;
     paper();
+    drawn = ''; follow();
     paint(); load();
     box.offsetHeight; // para que la subida arranque desde abajo
     box.classList.add('up');
