@@ -1,12 +1,12 @@
 # AGNTS — Project Rules
 
 ## Stack
-- Node.js ESM (`>=22.13`). One backend (`backend/`), modules shared with the browser (`shared/`) and three fronts (`front/canvas` Canvas 2D, `front/ferrofluid` and `front/origami` three.js/WebGPU).
-- The backend and Canvas have no runtime dependencies; `three` is only for drawing Ferrofluid.
+- Node.js ESM (`>=22.13`). One backend (`backend/`), modules shared with the browser (`shared/`) and two fronts (`front/canvas` Canvas 2D and `front/origami` three.js/WebGPU).
+- The backend and Canvas have no runtime dependencies; `three` is only for drawing Origami.
 
 ## Commands
-- `npm start`: the three fronts in one process (4747 Canvas, 4795 Ferrofluid, 4798 Origami). `npm run canvas|ferrofluid|origami` for one; `PORT` only with one; `--demo`, `--open`.
-- `npm test`: unit tests. `npm run test:e2e`: Ferrofluid and Origami in a browser over a fake backend. The concept images are kept outside git in `docs/concepts/`.
+- `npm start`: the two fronts in one process (4747 Canvas, 4798 Origami). `npm run canvas|origami` for one; `PORT` only with one; `--demo`, `--open`.
+- `npm test`: unit tests. `npm run test:e2e`: Origami in a browser over a fake backend. The concept images are kept outside git in `docs/concepts/`.
 - `npm run check`: syntax, secrets, personal paths and emails (files and unpushed commits), big files and tests; run it before every push.
 - `npm run doctor`: what the app finds on this machine.
 - `node backend/cli.mjs <cmd>`: zero-token CLI for agents (`status`, `brief`, `handoff`, `claim`, `release`, `claims`, `unnamed`, `name`).
@@ -24,7 +24,7 @@
 2. `sessions.mjs` joins them, `projects.mjs` groups folders and `folders.mjs` follows the ones that are renamed or moved, `signals.mjs` decides the status, `compaction.mjs` and `git.mjs` add their part.
 3. `snapshot.mjs` is the only source of truth for the web server (`backend/http.mjs` serves any front, `backend/server.mjs` starts them), the embedded view (`mcp.mjs` + `view.mjs`) and the terminal (`cli.mjs`). `api.mjs` holds every route; `activity.mjs`, `office.mjs`, `claims.mjs`, `editor.mjs`, `layout.mjs` and `config.mjs` do the work behind them.
 
-**Fronts**: `front/ferrofluid` is `core/` (data), `engine/` (3D), `ui/` (panels), with `importmap.json` for three. `front/origami` is `data/` (model and demo, no DOM), `engine/` (camera, materials, folded and built pieces, clusters, stage), `ui/` (captions, panel, search, away).
+**Fronts**: `front/origami` is `data/` (model and demo, no DOM), `engine/` (camera, materials, folded and built pieces, clusters, stage), with `importmap.json` for three, `ui/` (captions, panel, search, away).
 
 **A new front or route**: every front gets the same API and the same `x-agent-canvas` header for writes. What may differ per front lives only in `APPS` (`backend/http.mjs`).
 
@@ -49,5 +49,3 @@
 - **UI specificity & cleanup (`front/canvas/style.css`, `front/canvas/panel.js`, `front/canvas/app.js`):** use `:where(...)` (not `:is(#detail, ...)`) for generic button styling so `.orow` and `.hcard` keep priority; never show phase names (`Arrecife`/`Tinta`/etc.) or redundant color dots next to clicked item names, and never include a `resume` copy button. The stroke of the status phrase is a canvas inside `.phrase` (`dressPhrase`), so it scrolls and is cut with its text: do not paint it on `#art-layer`. The tab icon is the drawing of the menu button on its watercolor stain, with no count.
 - **Origami, one cluster per project (`front/origami`):** place and architecture are for life and saved through `/api/layout` as `origami1:dir:<cwd>` = `[slot, variant]`. Desks are coloured with the shared status colours (`GARDEN_COLOR`), everything else stays paper, concrete, wood and copper. All geometry is made by code; the only outside images are the scanned concrete and oak in `tools/origami/source`. No `innerHTML`, no inline style.
 - **Origami lighting:** indirect light is baked in Blender (`tools/origami`: `bake.sh` = export + `bake.py`), the sun and moving shadows are live. At rest `engine/photo` path traces the live scene in WebGPU (its materials come from `userData.photo`); what moves is marked `userData.live` and drawn over it; the small town (`engine/detail.js`) is never baked. After changing the still part of a cluster (`architecture()` in `engine/cluster.js`) or `data/look.js`, run `tools/origami/bake.sh` (the bake test fails if you forget). Check picture changes on real captures and light changes against Cycles: `reference.mjs` + `reference.py`. Stress cases: `node test/origami/breaker.mjs`.
-- **Ferrofluid is baked, not traced:** `tools/ferrofluid/room.py` (Blender) builds the workshop and writes `front/ferrofluid/assets/`; `engine/room/` draws it with three's WebGLRenderer. Numbers for benches and trays live twice (`room.py` and `engine/room/layout.js`; `test/ferrofluid/layout.test.mjs` checks they agree). Change the sun or the room there and rebake: the page reads the sun from `room.json`. Never write Python float16 into `THREE.Float16BufferAttribute` from a `Uint16Array` (it converts the numbers). Quality drops only below 30 fps. Verify picture changes on real captures, against a Cycles render of the same frame (`room.py -- --ref`). A running server must be restarted to serve a new file type.
-- **Ferrofluid never re-derives a status:** words are checked one by one against `shared/status.js` (`test/ferrofluid/status.test.mjs`); its camera never leaves the room or goes under the table.

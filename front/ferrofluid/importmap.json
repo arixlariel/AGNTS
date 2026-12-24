@@ -1,8 +1,0 @@
-{
-  "imports": {
-    "three": "/vendor/three/build/three.webgpu.js",
-    "three/webgpu": "/vendor/three/build/three.webgpu.js",
-    "three/tsl": "/vendor/three/build/three.tsl.js",
-    "three/addons/": "/vendor/three/examples/jsm/"
-  }
-}

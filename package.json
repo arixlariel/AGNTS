@@ -1,7 +1,7 @@
 {
   "name": "agnts",
   "version": "1.0.0",
-  "description": "Tus agentes de Claude Code, Codex y Antigravity en tres vistas: Agent Canvas, Agent Ferrofluid y Agent Origami.",
+  "description": "Tus agentes de Claude Code, Codex y Antigravity en dos vistas: Agent Canvas y Agent Origami.",
   "type": "module",
   "bin": {
     "agent-canvas": "./backend/cli.mjs"
@@ -9,12 +9,11 @@
   "scripts": {
     "start": "node backend/server.mjs",
     "canvas": "node backend/server.mjs canvas",
-    "ferrofluid": "node backend/server.mjs ferrofluid",
     "origami": "node backend/server.mjs origami",
     "demo": "node backend/server.mjs --demo --open",
     "cli": "node backend/cli.mjs",
     "test": "node --test \"test/**/*.test.mjs\"",
-    "test:e2e": "node test/ferrofluid/e2e.mjs && node test/origami/e2e.mjs",
+    "test:e2e": "node test/origami/e2e.mjs",
     "check": "node tools/prepush-check.mjs",
     "doctor": "node tools/doctor.mjs"
   },

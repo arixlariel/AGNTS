@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Arranca las vistas sobre una sola lectura de datos: `node backend/server.mjs [canvas|ferrofluid|origami…] [--demo] [--open]`.
+// Arranca las vistas sobre una sola lectura de datos: `node backend/server.mjs [canvas|origami…] [--demo] [--open]`.
 // Sin nombres arrancan las tres. Solo escuchan en 127.0.0.1.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

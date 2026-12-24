@@ -32,7 +32,7 @@ for (const id of git('rev-list', 'HEAD', '--not', '--remotes').split('\n').filte
 // 2. Lo que es solo de esta máquina, y la promesa de no depender de nada
 for (const f of ['canvas.config.json', 'canvas.layout.json', 'canvas.claims.json', '.canvas-folders.json', 'aliases.json']) if (files.some((x) => path.basename(x) === f)) problems.push(`${f} se subiría y es solo de esta máquina`);
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-// el backend y Canvas se quedan sin dependencias; three es solo para dibujar Ferrofluid y Origami
+// el backend y Canvas se quedan sin dependencias; three es solo para dibujar Origami
 if (Object.keys(pkg.dependencies || {}).some((d) => d !== 'three')) problems.push('package.json declara dependencias que no son three');
 
 // 3. Sintaxis y pruebas, a la vez

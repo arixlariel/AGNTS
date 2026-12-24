@@ -1,4 +1,4 @@
-// Rutas de las tres vistas, iguales en el servidor web (server.mjs) y en la vista embebida (mcp.mjs).
+// Rutas de las dos vistas, iguales en el servidor web (server.mjs) y en la vista embebida (mcp.mjs).
 import { searchActivity } from './activity.mjs';
 import { release } from './claims.mjs';
 import { openInEditor, openPlan } from './editor.mjs';

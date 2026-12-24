@@ -22,13 +22,13 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Sintaxis, secretos, datos personales y tests
         run: node tools/prepush-check.mjs
-      - name: Arranque de las tres vistas en modo demo
+      - name: Arranque de las dos vistas en modo demo
         shell: bash
         run: |
           node backend/server.mjs --demo &
           state=$(curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:4747/api/state)
           [[ $state == *'"demo":true'* ]]
-          for port in 4747 4795 4798; do
+          for port in 4747 4798; do
             page=$(curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:$port/)
             [[ $page == *'<html'* ]]
           done

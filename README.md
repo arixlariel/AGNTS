@@ -1,18 +1,17 @@
 # AGNTS
 
-Tus agentes de Claude Code, Codex y Antigravity, en tres vistas sobre los mismos datos. Todo ocurre en tu máquina: se leen los registros que esas herramientas ya guardan, no se cambian y no se manda nada fuera.
+Tus agentes de Claude Code, Codex y Antigravity, en dos vistas sobre los mismos datos. Todo ocurre en tu máquina: se leen los registros que esas herramientas ya guardan, no se cambian y no se manda nada fuera.
 
 | Vista | Qué es | Dirección |
 |---|---|---|
 | [Agent Canvas](front/canvas) | Lienzo de acuarela: cada proyecto una mancha, cada conversación algo que vive dentro | http://127.0.0.1:4747 |
-| [Agent Ferrofluid](front/ferrofluid) | Un estudio 3D: estanques de ferrofluido y una esfera por agente | http://127.0.0.1:4795 |
 | [Agent Origami](front/origami) | Maquetas de papel y hormigón: un clúster por proyecto | http://127.0.0.1:4798 |
 
 ```bash
 git clone https://github.com/arixlariel/AGNTS.git
 cd AGNTS
-npm install              # lo necesitan Ferrofluid y Origami (three)
-npm start                # las tres; o npm run canvas | ferrofluid | origami
+npm install              # lo necesita Origami (three)
+npm start                # las dos; o npm run canvas | origami
 npm run demo             # con datos de ejemplo
 ```
 
@@ -20,7 +19,7 @@ Necesita [Node](https://nodejs.org) 22.13 o superior. Encuentra solo las convers
 
 ## El color
 
-El color es el mismo en las tres vistas: solo depende del estado, nunca de la herramienta, y dura hasta que se resuelve lo que lo causó. Si coinciden varios, gana el de más arriba:
+El color es el mismo en las dos vistas: solo depende del estado, nunca de la herramienta, y dura hasta que se resuelve lo que lo causó. Si coinciden varios, gana el de más arriba:
 
 | Color | Qué pasa |
 |---|---|
@@ -59,14 +58,6 @@ Los tres primeros te necesitan y son los únicos que avisan.
 | `/` o Ctrl+K | Buscar un proyecto, un agente o lo que hizo en las últimas 24 horas |
 | `F` | Verlo todo |
 | `Esc` | Cerrar el panel, luego el menú, luego el resumen y, sin nada abierto, verlo todo |
-
-## Agent Ferrofluid
-
-Cada proyecto es un plato de porcelana con ferrofluido y cada agente una esfera. Liso: nadie trabaja. Púas: alguien trabaja o su contexto es grande. Pinchos altos que tiemblan: error, bucle, coincidencia en carpeta o límite de uso. Retícula roja: te espera. Los platos están sobre mesas de roble de un taller: hay seis por mesa y, según llegan proyectos, entran más mesas (hasta seis, 36 platos) y la cámara se aleja. Cada proyecto conserva su sitio. Sobre cada plato flotan hasta seis esferas; las listas lo tienen todo.
-
-Clic selecciona, arrastrar o WASD gira, la rueda acerca, `⌘K`/`Ctrl+K` o `/` busca, `N` salta a la siguiente alerta, espacio lanza un pulso, `Intro` acerca, `Retroceso` aleja, `R` recoloca y `F` o un clic en el logo entran y salen del modo cine. En la constelación se arrastra, se usa la rueda y las flechas. `?lang=en` pone la interfaz en inglés y `?demo=1` usa un simulador.
-
-La sala se ve como una foto: la geometría y la luz que rebota se hornean antes en Blender (Cycles) con modelos y materiales escaneados CC0 (ver `tools/ferrofluid/README.md`), y la página calcula en directo el sol de la ventana, los reflejos y el líquido (`front/ferrofluid/engine/room/`). Necesita WebGL2. La resolución solo baja si no se llega a 30 FPS.
 
 ## Agent Origami
 
@@ -133,8 +124,8 @@ El formato de estos registros no es público en Codex ni en Antigravity y puede 
 ## Desarrollo
 
 ```bash
-npm test              # pruebas del backend y de las tres vistas
-npm run test:e2e      # Ferrofluid (Chrome) y Origami (Chromium de Playwright) de principio a fin
+npm test              # pruebas del backend y de las dos vistas
+npm run test:e2e      # Origami (Chromium de Playwright) de principio a fin
 npm run check         # sintaxis, secretos, rutas y correos personales, archivos grandes y tests: antes de subir
 npm run doctor        # qué encuentra en esta máquina
 ```
@@ -142,7 +133,7 @@ npm run doctor        # qué encuentra en esta máquina
 | Carpeta | Contenido |
 |---|---|
 | `backend/` | Lectores de cada herramienta, estado, API, servidor, terminal (`cli.mjs`) y vista embebida (`mcp.mjs`) |
-| `shared/` | Estados, colores, frases y formatos: los usan el backend y las tres vistas |
+| `shared/` | Estados, colores, frases y formatos: los usan el backend y las dos vistas |
 | `front/` | Una carpeta por vista |
 | `data/` | Tus ajustes y disposición; no se sube |
 

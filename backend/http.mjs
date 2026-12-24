@@ -1,4 +1,4 @@
-// El servidor web de las tres vistas. Uno solo: cada una es una carpeta de front/ en su propio puerto, con los mismos datos y rutas.
+// El servidor web de las dos vistas. Uno solo: cada una es una carpeta de front/ en su propio puerto, con los mismos datos y rutas.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +14,6 @@ const SHARED = path.join(ROOT, 'shared'), THREE = path.join(ROOT, 'node_modules'
 export const APPS = {
   // los editores la abren en un marco propio y sus textos llevan estilos en línea
   canvas: { name: 'Agent Canvas', port: 4747, inlineStyle: true, frames: ' vscode-webview: vscode-file:' },
-  ferrofluid: { name: 'Agent Ferrofluid', port: 4795, inlineStyle: true },
   origami: { name: 'Agent Origami', port: 4798 },
 };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.png': 'image/png', '.bin': 'application/octet-stream', '.txt': 'text/plain; charset=utf-8' };
@@ -77,22 +76,13 @@ export function createServer(id, backend) {
     send(req, res, 200, type, body, headers, file);
   }
 
-  /** Cambia cuando cambia un archivo de la vista: una pestaña abierta puede recargarse sola. */
-  function version() {
-    const files = [pub, SHARED].flatMap((dir) => fs.readdirSync(dir, { recursive: true }).map((f) => path.join(dir, f)));
-    return `${files.length}:${Math.max(...files.map((f) => stat(f)?.mtimeMs || 0))}`;
-  }
-
   async function handle(req, res) {
     const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (isForeign(req, pathname)) return sendText(req, res, 403, 'Solo desde esta máquina');
     const reading = req.method === 'GET' || req.method === 'HEAD';
     if (!isData(pathname)) return reading ? sendFile(req, res, pathname) : sendJson(req, res, { status: 405, data: { error: 'método no permitido' } });
     if (pathname === '/events') return backend.stream(res, HEADERS);
-    if (reading) {
-      if (pathname === '/api/version') return sendText(req, res, 200, version());
-      return sendJson(req, res, backend.api({ route: req.url }));
-    }
+    if (reading) return sendJson(req, res, backend.api({ route: req.url }));
     // esta cabecera obliga al navegador a pedir permiso antes de mandar nada desde otra web
     if (req.headers['x-agent-canvas'] !== '1') return sendJson(req, res, { status: 405, data: { error: 'método no permitido' } });
     // solo la disposición del lienzo es grande
