@@ -1,6 +1,6 @@
 // La lámina Caudal, que sube desde abajo sobre el lienzo: por dónde se van los tokens.
-// Se pinta a la acuarela y solo cuando cambia algo. Aquí el color dice una sola cosa, de qué herramienta son los tokens,
-// y lo dice igual en las tres columnas.
+// Se pinta a la acuarela y solo cuando cambia algo. A la izquierda del proyecto el color es el de la herramienta;
+// a la derecha, el que tiene ahora cada conversación en el lienzo.
 import { TAU, hashStr, mix, rgba, rngf } from './math-art.js';
 import { layoutFlow } from './sheets-layout.js';
 import { HARNESS_PIGMENT } from './watercolor-ui.js';
@@ -18,7 +18,7 @@ const at = (colors, p) => {
 };
 const SERIF = '"Iowan Old Style","Palatino Linotype",Georgia,serif';
 
-export function createSheet({ scene, onPick, onToggle }) {
+export function createSheet({ scene, colorOf, onPick, onToggle }) {
   const box = document.createElement('section');
   box.className = 'sheet'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Caudal');
   box.innerHTML = `<div class="sheet-mist"></div><canvas class="sheet-art" aria-hidden="true"></canvas><div class="sheet-ground" aria-hidden="true"><canvas></canvas></div>
@@ -114,25 +114,22 @@ export function createSheet({ scene, onPick, onToggle }) {
     }
   }
   // Un nodo es un huso de pigmento, sin canto; si junta varias herramientas, cada una ocupa su parte
-  function node(g, x, y, h, by, order, on = () => true, own = false) {
-    const ry = Math.max(4, h / 2), mine = order.filter((t) => by[t]), sum = mine.reduce((n, t) => n + by[t], 0);
+  // `segs` son sus partes de arriba abajo: { tool, color, v }
+  function node(g, x, y, h, segs, on = () => true) {
+    const ry = Math.max(4, h / 2), sum = segs.reduce((n, q) => n + q.v, 0);
     const paint = (a) => {
-      const tone = (t, c = official(t)[0]) => rgba(c, a * (on(t) ? 1 : 0.2));
-      // en su propio nodo la herramienta luce todos sus colores, de arriba abajo
-      const solo = own ? official(mine[0]) : [];
-      if (mine.length === 1 && solo.length < 2) return tone(mine[0]);
+      const tone = (q) => rgba(q.color, a * (on(q.tool) ? 1 : 0.2));
+      if (segs.length === 1) return tone(segs[0]);
       const f = g.createLinearGradient(0, y, 0, y + Math.max(1, h));
-      if (mine.length === 1) solo.forEach((c, i) => f.addColorStop(i / (solo.length - 1), tone(mine[0], c)));
-      else { // de una herramienta a otra se pasa poco a poco, también en las partes pequeñas
-        let start = 0;
-        mine.forEach((t, i) => {
-          const share = by[t] / sum, end = start + share;
-          const blend = (other) => Math.min(share, by[other] / sum, 44 / Math.max(1, h)) / 2;
-          const from = i ? start + blend(mine[i - 1]) : 0, to = i < mine.length - 1 ? end - blend(mine[i + 1]) : 1;
-          f.addColorStop(Math.min(1, from), tone(t)); f.addColorStop(Math.min(1, Math.max(from, to)), tone(t));
-          start = end;
-        });
-      }
+      // de una parte a otra se pasa poco a poco, también en las pequeñas
+      let start = 0;
+      segs.forEach((q, i) => {
+        const share = q.v / sum, end = start + share;
+        const blend = (other) => Math.min(share, other.v / sum, 44 / Math.max(1, h)) / 2;
+        const from = i ? start + blend(segs[i - 1]) : 0, to = i < segs.length - 1 ? end - blend(segs[i + 1]) : 1;
+        f.addColorStop(Math.min(1, from), tone(q)); f.addColorStop(Math.min(1, Math.max(from, to)), tone(q));
+        start = end;
+      });
       return f;
     };
     for (let k = 9; k >= 0; k--) {
@@ -140,6 +137,16 @@ export function createSheet({ scene, onPick, onToggle }) {
       g.beginPath(); g.ellipse(x, y + h / 2, 3 + k * 1.4, ry + k * 1.1, 0, 0, TAU); g.fill();
     }
   }
+
+  const toolSegs = (by, order) => order.filter((t) => by[t]).map((tool) => ({ tool, color: official(tool)[0], v: by[tool] }));
+  // en su propio nodo la herramienta luce todos sus colores, de arriba abajo
+  const ownSegs = (tool, v) => official(tool).map((color) => ({ tool, color, v: v / official(tool).length }));
+  // lo que una conversación (o un grupo) gasta de una herramienta, repartido por el color que tiene cada una ahora
+  const states = (members, tool) => {
+    const sum = new Map();
+    for (const m of members) if (m.tool === tool) { const c = colorOf(m.id); sum.set(c, (sum.get(c) || 0) + m.v); }
+    return [...sum].sort((a, b) => b[1] - a[1]).map(([color, v]) => ({ tool, color, v }));
+  };
 
   // Lo señalado: una herramienta, un proyecto o una conversación. Las tres se miran igual
   const same = (a, b) => a?.kind === b?.kind && a?.id === b?.id;
@@ -153,10 +160,19 @@ export function createSheet({ scene, onPick, onToggle }) {
     if (!L) return null;
     const x0 = left, x2 = W - label - 16, x1 = x0 + (x2 - x0) * 0.46;
     const base = document.createElement('canvas'), g = size(base, W, H);
-    for (const rb of L.ribbons) drawRibbon(g, rb, x0, x1, x2, Y);
+    for (const rb of L.ribbons) drawRibbon(g, L, rb, x0, x1, x2, Y);
     return { L, W, H, x0, x1, x2, Y, label, base, hits: [] };
   }
-  const drawRibbon = (g, rb, x0, x1, x2, Y) => ribbon(g, rb.side ? x1 : x0, Y + rb.y0, rb.h0, rb.side ? x2 : x1, Y + rb.y1, rb.h1, course(rb.tool), hashStr(rb.tool + rb.project + (rb.talk || '')));
+  function drawRibbon(g, L, rb, x0, x1, x2, Y) {
+    const seed = hashStr(rb.tool + rb.project + (rb.talk || ''));
+    if (!rb.side) return ribbon(g, x0, Y + rb.y0, rb.h0, x1, Y + rb.y1, rb.h1, course(rb.tool), seed);
+    let off = 0;
+    for (const q of states(L.talks.find((c) => c.id === rb.talk).members, rb.tool)) {
+      const at0 = off / rb.v, part = q.v / rb.v;
+      ribbon(g, x1, Y + rb.y0 + rb.h0 * at0, rb.h0 * part, x2, Y + rb.y1 + rb.h1 * at0, rb.h1 * part, q.color, seed + off);
+      off += q.v;
+    }
+  }
 
   function draw() {
     if (!flow) return;
@@ -166,23 +182,23 @@ export function createSheet({ scene, onPick, onToggle }) {
     const figures = [];
     if (lit) for (const rb of L.ribbons) {
       if (!inRibbon(rb, lit)) continue;
-      if (lit.kind !== 'talk' || rb.side) drawRibbon(g, rb, x0, x1, x2, Y);
+      if (lit.kind !== 'talk' || rb.side) drawRibbon(g, L, rb, x0, x1, x2, Y);
       else for (const q of rb.parts.filter((p) => p.talk === lit.id)) {
         ribbon(g, x0, Y + q.y0, q.h0, x1, Y + q.y1, q.h1, course(rb.tool), hashStr(rb.tool + lit.id));
         figures.push(q);
       }
     }
     const fade = (kind, n) => { g.globalAlpha = !lit || through(kind, n) ? 1 : 0.2; };
-    const pin = (kind, n, x) => { g.globalAlpha = 1; node(g, x, Y + n.y, n.h, n.by, L.order, (tool) => !lit || through(kind, n, tool), kind === 'tool'); fade(kind, n); };
+    const pin = (kind, n, x, segs) => { g.globalAlpha = 1; node(g, x, Y + n.y, n.h, segs, (tool) => !lit || through(kind, n, tool)); fade(kind, n); };
 
     for (const t of L.tools) {
-      pin('tool', { ...t, by: { [t.name]: t.v } }, x0);
+      pin('tool', t, x0, ownSegs(t.name, t.v));
       const y = Math.min(H - 20, Math.max(20, Y + t.y + t.h / 2));
       text(g, TOOL_NAME[t.name], x0 - 16, y - 8, { size: 16, bold: true, align: 'right' });
       text(g, fmtTok(t.v), x0 - 16, y + 11, { italic: true, color: DIM, align: 'right' });
     }
     for (const p of L.projects) {
-      pin('project', p, x1);
+      pin('project', p, x1, toolSegs(p.by, L.order));
       const y = Y + p.y + Math.min(p.h / 2, 18), str = `${p.name}, ${fmtTok(p.v)}`;
       text(g, str, x1 + 20, y, { size: 14, bold: true });
       const sel = { kind: 'project', id: p.name };
@@ -190,7 +206,7 @@ export function createSheet({ scene, onPick, onToggle }) {
     }
     for (const c of L.talks) {
       const rest = c.id.startsWith('rest:'), y = Y + c.y + c.h / 2, sel = { kind: 'talk', id: c.id }, open = rest ? null : c.id;
-      pin('talk', c, x2);
+      pin('talk', c, x2, L.order.flatMap((tool) => states(c.members, tool)));
       const title = rest ? `${c.n} ${c.n === 1 ? 'agente' : 'agentes'}${c.more ? ' más' : ''}` : c.title;
       // si es todo lo de su proyecto, la cifra ya está junto al nombre del proyecto
       const amount = c.alone ? '' : fmtTok(c.v);
@@ -240,7 +256,7 @@ export function createSheet({ scene, onPick, onToggle }) {
     try {
       const r = await fetch('/api/flow');
       if (!r.ok) return;
-      const next = await r.json(), mark = JSON.stringify(next);
+      const next = await r.json(), mark = JSON.stringify([next, (next.rows || []).map((row) => colorOf(row.id))]);
       if (mine !== ticket || !open || mark === sig) return;
       data = next; sig = mark; paint();
     } catch { /* se queda lo que hubiera y se vuelve a pedir */ }

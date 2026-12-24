@@ -52,8 +52,8 @@ export function layoutFlow(rows, h, { window = 'd7', rows: room = 24, projects =
   const right = new Map();
   for (const r of live) {
     const p = proj.of(r), id = named.has(r.id) ? r.id : `rest:${p}`;
-    const node = right.get(id) || { id, project: p, title: r.title, v: 0, n: 0, only: r.id, by: {} };
-    node.v += r.v; node.n++; node.by[r.tool] = (node.by[r.tool] || 0) + r.v; right.set(id, node);
+    const node = right.get(id) || { id, project: p, title: r.title, v: 0, n: 0, only: r.id, by: {}, members: [] };
+    node.v += r.v; node.n++; node.members.push({ id: r.id, tool: r.tool, v: r.v }); node.by[r.tool] = (node.by[r.tool] || 0) + r.v; right.set(id, node);
   }
   // un grupo de uno no es un grupo: sale con su nombre
   for (const node of right.values()) if (node.n === 1) node.id = node.only;
