@@ -110,16 +110,13 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       g.strokeStyle = fade(rim ? 0.5 : k % 4 ? 0.22 : 0.42); g.lineWidth = rim ? 1.2 : 0.8; g.stroke();
     }
   }
-  // Un nodo es pigmento encharcado donde se juntan las cintas: a lo largo de todas, y fundido hacia fuera sin borde
+  // Un nodo es un huso de pigmento, afilado en las puntas; muchas pasadas muy tenues para que no tenga canto
   function node(g, x, y, h, color) {
-    g.save();
-    g.lineCap = 'round';
-    for (let k = 0; k < 9; k++) {
-      g.strokeStyle = rgba(color, 0.035 + k * k * 0.0032);
-      g.lineWidth = 24 - k * 2.3;
-      g.beginPath(); g.moveTo(x, y + 1); g.lineTo(x, y + Math.max(1.5, h - 1)); g.stroke();
+    const ry = Math.max(4, h / 2);
+    for (let k = 9; k >= 0; k--) {
+      g.fillStyle = rgba(color, k ? 0.04 + (9 - k) * 0.006 : 0.3);
+      g.beginPath(); g.ellipse(x, y + h / 2, 3.5 + k * 1.5, ry + k * 1.1, 0, 0, TAU); g.fill();
     }
-    g.restore();
   }
   function paintFlow(W, H) {
     const rows = data.rows || [], left = 140, label = Math.min(330, Math.max(210, W * 0.28));
