@@ -33,5 +33,7 @@ try {
   const note = document.createElement('p');
   note.className = 'fatal';
   note.textContent = t(`The 3D engine could not start: ${e.message}`, `El motor 3D no pudo arrancar: ${e.message}`);
+  // a server started before this version does not know the new kinds of file: the page is new, the server is not
+  if (/: 404$/.test(e.message)) note.textContent += t('. Stop the server and start it again: it is older than this version.', '. Para el servidor y vuelve a arrancarlo: es anterior a esta versión.');
   document.body.append(note);
 }
