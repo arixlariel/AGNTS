@@ -32,7 +32,11 @@ test('Caudal: cada herramienta de un proyecto enseña a quien más gasta, el res
 test('Caudal: una conversación grande no se queda en el grupo aunque su herramienta gaste muchísimo más', () => {
   const rows = [row('top', 'antigravity', 'p', 2100), row('big', 'antigravity', 'p', 1800), ...Array.from({ length: 60 }, (_, i) => row(`m${i}`, 'antigravity', 'p', 400))];
   assert.ok(1800 < 0.08 * rows.reduce((n, r) => n + r.d7, 0));
-  assert.deepEqual(layoutFlow(rows, 800).talks.map((c) => c.id), ['top', 'big', 'rest:p']);
+  const L = layoutFlow(rows, 800);
+  assert.deepEqual(L.talks.map((c) => c.id), ['top', 'big', 'rest:p']);
+  assert.ok(L.talks.at(-1).more); // ya se ha nombrado a alguno: «60 agentes más»
+  const quiet = layoutFlow(Array.from({ length: 80 }, (_, i) => row(`q${i}`, 'claude', `p${i % 8}`, i < 8 ? 9000 : 10)), 800);
+  assert.ok(quiet.talks.filter((c) => c.project === OTHERS).every((c) => !c.more));
 });
 
 test('Caudal: sin consumo, una conversación no sale', () => {

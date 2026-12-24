@@ -2,10 +2,11 @@
 // Se pinta a la acuarela y solo cuando cambia algo; el color de un agente es el mismo que en el lienzo.
 import { TAU, hashStr, mix, rgba, rngf } from './math-art.js';
 import { layoutFlow } from './sheets-layout.js';
+import { HARNESS_PIGMENT } from './watercolor-ui.js';
 import { TOOL_NAME } from '../../shared/palette.js';
 import { fmtTok } from '../../shared/format.js';
 
-const INK = '#2a241e', DIM = '#746a5d', PAPER = '#e9e8e3', EARTH = '#a8957a';
+const INK = '#2a241e', DIM = '#746a5d', PAPER = '#e9e8e3', REST = '#8d857a';
 const SERIF = '"Iowan Old Style","Palatino Linotype",Georgia,serif';
 
 export function createSheet({ scene, colorOf, onPick, onToggle }) {
@@ -74,8 +75,14 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
 
   /* ── Caudal ── */
   // Una cinta de aguada húmeda, con grano y curvas de nivel por dentro: cuanto más ancha, más curvas.
-  // El color de la conversación sangra desde el tronco (de `from` a `color`)
-  function ribbon(g, x0, y0, x1, y1, h, color, seed, from = color) {
+  // `color` es uno o varios repartidos a lo largo, como las pinceladas de cada herramienta en el menú
+  function ribbon(g, x0, y0, x1, y1, h, color, seed) {
+    const cols = [].concat(color), tone = (at) => cols[Math.round(at * (cols.length - 1))];
+    const along = (stops, paint) => {
+      const f = g.createLinearGradient(x0, 0, x1, 0);
+      for (const [at, a] of stops) f.addColorStop(at, rgba(paint(tone(at)), a));
+      return f;
+    };
     const r = rngf(seed), mid = (x0 + x1) / 2, hh = Math.max(1.6, h);
     const path = (j) => {
       const q = () => r.G() * j;
@@ -84,19 +91,13 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       g.lineTo(x1, y1 + hh + q()); g.bezierCurveTo(mid + q() * 4, y1 + hh + q(), mid + q() * 4, y0 + hh + q(), x0, y0 + hh + q());
       g.closePath();
     };
-    const wet = g.createLinearGradient(x0, 0, x1, 0);
     // la aguada entra y sale de cada nodo poco a poco, sin canto
     const lip = Math.min(0.2, 16 / Math.max(1, x1 - x0));
-    wet.addColorStop(0, rgba(from, 0.012)); wet.addColorStop(lip, rgba(from, 0.055)); wet.addColorStop(1 - lip, rgba(color, 0.06)); wet.addColorStop(1, rgba(color, 0.012));
-    g.fillStyle = wet;
+    g.fillStyle = along([[0, 0.012], [lip, 0.055], [0.36, 0.058], [0.64, 0.058], [1 - lip, 0.06], [1, 0.012]], (c) => c);
     for (let l = 0; l < 14; l++) { path(Math.min(9, 1.5 + hh * 0.09)); g.fill(); }
-    const dark = mix(color, '#1c1410', 0.3);
+    const shade = (c) => mix(c, '#1c1410', 0.3), dark = shade(cols[0]);
     const soft = Math.min(0.4, 46 / Math.max(1, x1 - x0));
-    const fade = (a) => {
-      const f = g.createLinearGradient(x0, 0, x1, 0);
-      for (const [at, k] of [[0, 0], [soft, 1], [1 - soft, 1], [1, 0]]) f.addColorStop(at, rgba(dark, a * k));
-      return f;
-    };
+    const fade = (alpha) => along([[0, 0], [soft, alpha], [0.5, alpha], [1 - soft, alpha], [1, 0]], shade);
     g.fillStyle = rgba(dark, 0.16);
     for (let i = 0; i < Math.min(90, hh * 1.2); i++) {
       const t = r.R(), u = 1 - t, a = u * u * u + 3 * u * u * t, b = 1 - a;
@@ -112,9 +113,15 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
   }
   // Un nodo es un huso de pigmento, afilado en las puntas; muchas pasadas muy tenues para que no tenga canto
   function node(g, x, y, h, color) {
-    const ry = Math.max(4, h / 2);
+    const ry = Math.max(4, h / 2), cols = [].concat(color);
+    const paint = (a) => {
+      if (cols.length === 1) return rgba(cols[0], a);
+      const f = g.createLinearGradient(0, y, 0, y + h);
+      cols.forEach((c, i) => f.addColorStop(i / (cols.length - 1), rgba(c, a)));
+      return f;
+    };
     for (let k = 9; k >= 0; k--) {
-      g.fillStyle = rgba(color, k ? 0.04 + (9 - k) * 0.006 : 0.3);
+      g.fillStyle = paint(k ? 0.04 + (9 - k) * 0.006 : 0.45);
       g.beginPath(); g.ellipse(x, y + h / 2, 3.5 + k * 1.5, ry + k * 1.1, 0, 0, TAU); g.fill();
     }
   }
@@ -124,18 +131,19 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     size(canvas, W, H);
     if (!L) return false;
     const x0 = left, x2 = W - label - 16, x1 = x0 + (x2 - x0) * 0.46, Y = 12;
-    const tint = (id) => (id.startsWith('rest:') ? EARTH : colorOf(id));
+    const tint = (id) => (id.startsWith('rest:') ? REST : colorOf(id));
+    const pigment = (tool) => (HARNESS_PIGMENT[tool] || HARNESS_PIGMENT.local)[0];
     for (const rb of L.ribbons) {
       const talk = rb.side ? L.talks.find((c) => c.id === rb.to) : null, seed = hashStr(rb.from + rb.to);
       const keys = rb.side ? [rb.to, `p:${rb.from}`, ...talk.parts.map((q) => `t:${q.tool}`)] : [`t:${rb.from}`, `p:${rb.to}`];
-      const color = talk ? tint(talk.id) : EARTH;
-      layer(W, H, keys, (g) => ribbon(g, rb.side ? x1 : x0, Y + rb.y0, rb.side ? x2 : x1, Y + rb.y1, rb.h, color, seed, talk ? mix(color, EARTH, 0.7) : color));
+      // del lado de la herramienta, su pigmento del menú; del de la conversación, el color de su estado
+      layer(W, H, keys, (g) => ribbon(g, rb.side ? x1 : x0, Y + rb.y0, rb.side ? x2 : x1, Y + rb.y1, rb.h, talk ? tint(talk.id) : pigment(rb.from), seed));
     }
     // al señalar una conversación, solo se enciende la parte del caudal de cada herramienta que es suya
     for (const c of L.talks) {
       layer(W, H, null, (g) => {
         for (const q of c.parts) {
-          for (let i = 0; i < 2; i++) ribbon(g, x0, Y + q.y0, x1, Y + q.y1, q.h, tint(c.id), hashStr(c.id + q.tool) + i);
+          ribbon(g, x0, Y + q.y0, x1, Y + q.y1, q.h, tint(c.id), hashStr(c.id + q.tool));
           const thin = q.h < 18, mid = Y + (q.y0 + q.y1) / 2;
           text(g, fmtTok(q.v), (x0 + x1) / 2, thin ? mid - 9 : mid + q.h / 2, { size: 13, bold: true, align: 'center', color: thin ? INK : '#f8f5ec' });
         }
@@ -143,7 +151,7 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     }
     layer(W, H, null, (g) => {
       for (const t of L.tools) {
-        node(g, x0, Y + t.y, t.h, INK);
+        node(g, x0, Y + t.y, t.h, pigment(t.name));
         const y = Y + t.y + t.h / 2;
         text(g, TOOL_NAME[t.name], x0 - 16, y - 8, { size: 16, bold: true, align: 'right' });
         text(g, fmtTok(t.v), x0 - 16, y + 11, { italic: true, color: DIM, align: 'right' });
@@ -162,7 +170,7 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       for (const [i, c] of L.talks.entries()) {
         const y = ys[i];
         node(g, x2, Y + c.y, c.h, tint(c.id));
-        const title = c.id.startsWith('rest:') ? `${c.n} ${c.n === 1 ? 'agente' : 'agentes'} más` : c.title;
+        const title = c.id.startsWith('rest:') ? `${c.n} ${c.n === 1 ? 'agente' : 'agentes'}${c.more ? ' más' : ''}` : c.title;
         const amount = fmtTok(c.v);
         g.font = `italic 500 12px ${SERIF}`;
         const room = label - g.measureText(amount).width - 12;

@@ -50,6 +50,9 @@ export function layoutFlow(rows, h, { window = 'd7', rows: room = 24, projects =
   }
   // un grupo de uno no es un grupo: sale con su nombre
   for (const node of right.values()) if (node.n === 1) node.id = node.only;
+  // «más» solo si en ese proyecto ya se ha nombrado a alguno
+  const spoken = new Set([...right.values()].filter((n) => !n.id.startsWith('rest:')).map((n) => n.project));
+  for (const node of right.values()) node.more = spoken.has(node.project);
   const column = (names, value) => names.map((name) => ({ name, v: value(name) })).filter((n) => n.v > 0);
   const pNames = [...proj.top].sort((a, b) => proj.sum.get(b) - proj.sum.get(a)).concat(OTHERS);
   const P = column(pNames, (p) => live.filter((r) => proj.of(r) === p).reduce((n, r) => n + r.v, 0));
