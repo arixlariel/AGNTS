@@ -1,19 +1,20 @@
 // Las dos láminas, que suben desde abajo sobre el lienzo: Caudal (por dónde se van los tokens) y Huellas (qué archivos toca cada agente).
 // Se pintan a la acuarela y solo cuando cambia algo; el color de un agente es el mismo que en el lienzo.
 import { TAU, hashStr, mix, rgba, rngf, wc, wcBlob } from './math-art.js';
-import { paintEntry } from './watercolor-ui.js';
+import { WATER, createWash, paintEntry, paintPick, paintRow, paintSheetEngraving, paintSheetPaper } from './watercolor-ui.js';
 import { layoutFlow, pack, split } from './sheets-layout.js';
 import { TOOL_NAME } from '../../shared/palette.js';
 import { esc, fmtTok } from '../../shared/format.js';
 
 const INK = '#2a241e', DIM = '#746a5d', PAPER = '#e9e8e3', EARTH = '#a8957a';
 const SERIF = '"Iowan Old Style","Palatino Linotype",Georgia,serif';
+const MONO = '"SF Mono","JetBrains Mono",ui-monospace,Menlo,Consolas,monospace';
 const NAMES = { flow: 'Caudal', prints: 'Huellas' };
 
 export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }) {
   const box = document.createElement('section');
   box.className = 'sheet'; box.hidden = true; box.setAttribute('role', 'dialog');
-  box.innerHTML = `<div class="sheet-mist"></div><canvas class="sheet-art" aria-hidden="true"></canvas>
+  box.innerHTML = `<canvas class="sheet-art" aria-hidden="true"></canvas>
     <header><div class="sheet-tabs">${Object.entries(NAMES).map(([id, name]) => `<button data-sheet="${id}">${name}</button>`).join('')}</div></header>
     <div class="sheet-win" role="group" aria-label="Periodo"><button data-win="h5">5 horas</button><button data-win="d7">7 días</button></div>
     <button class="sheet-close" title="Cerrar (Esc)" aria-label="Cerrar">×</button>
@@ -21,65 +22,85 @@ export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }
   // fuera de la lámina: dentro, su desplazamiento le cambiaría el sitio
   const tip = document.createElement('div'); tip.className = 'sheet-tip'; tip.hidden = true;
   document.body.append(box, tip);
-  const [mist, art] = box.children;
+  const [art] = box.children;
   const stage = box.querySelector('.sheet-stage'), canvas = stage.firstElementChild, side = box.querySelector('.sheet-side');
-  let open = null, data = null, sig = '', win = 'd7', hits = [], lit = null, layers = null, timer = 0, ticket = 0, leaving = 0;
+  let open = null, data = null, sig = '', win = 'd7', hits = [], lit = null, layers = null, timer = 0, ticket = 0;
   const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
   const size = (c, w, h) => {
     c.width = Math.round(w * dpr()); c.height = Math.round(h * dpr()); c.style.width = `${w}px`; c.style.height = `${h}px`;
     const g = c.getContext('2d'); g.setTransform(dpr(), 0, 0, dpr(), 0, 0); return g;
   };
 
-  // Papel translúcido de borde pintado, con curvas de nivel como el terreno del lienzo
+  // Todo lo que no se mueve: velo y papel, arco grabado y la pincelada ocre de la pestaña elegida
+  let base = null, wash = null;
   function paper() {
-    const w = box.clientWidth, h = box.clientHeight, g = size(art, w, h), r = rngf(311);
-    const p1 = r.U(0, TAU), p2 = r.U(0, TAU), edge = [];
-    for (let x = -12; x <= w + 12; x += 12) edge.push([x, 24 + Math.sin(x / 190 + p1) * 9 + Math.sin(x / 67 + p2) * 4 + r.G() * 1.4]);
-    const shape = (dy, jitter = 0) => {
-      g.beginPath();
-      edge.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y + dy + (jitter ? r.G() * jitter : 0)));
-      g.lineTo(w + 12, h + 12); g.lineTo(-12, h + 12); g.closePath();
-    };
-    g.clearRect(0, 0, w, h);
-    for (let l = 0; l < 5; l++) { shape(-12 + l * 3, 2.4); g.fillStyle = rgba(l % 2 ? '#d5c8ac' : '#c3d0d3', 0.11); g.fill(); }
-    shape(0); g.fillStyle = rgba(PAPER, 0.8); g.fill();
-    g.save(); shape(0); g.clip();
-    for (let i = 0; i < 9; i++) wcBlob(g, r, r.U(0, w), r.U(0, h), r.U(0.12, 0.3) * w, r.U(0.18, 0.4) * h, ['#f6f1e6', '#d9cdb2', '#b9cbd1'][i % 3], 6, 0.045);
-    contours(g, w, h);
-    g.restore();
-    g.lineJoin = 'round';
-    for (const [dy, a, lw] of [[0, 0.34, 1], [2.5, 0.14, 2.4]]) {
-      g.beginPath(); edge.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y + dy + r.G() * 0.5));
-      g.strokeStyle = rgba('#5a4a36', a); g.lineWidth = lw; g.stroke();
-    }
-    mist.style.clipPath = `polygon(${edge.map(([x, y]) => `${x}px ${y}px`).join(',')},${w}px ${h}px,0 ${h}px)`;
+    const w = box.clientWidth, h = box.clientHeight;
+    base = document.createElement('canvas');
+    const g = size(base, w, h);
+    paintSheetPaper(g, w, h);
+    size(art, w, h);
+    wash = null;
   }
-  function contours(g, w, h) {
-    const r = rngf(907), C = 14, nx = Math.ceil(w / C) + 1, ny = Math.ceil(h / C) + 1;
-    const hills = Array.from({ length: 11 }, () => [r.U(0, w), r.U(0, h), r.U(90, 260), r.U(-0.6, 1)]);
-    const z = Array.from({ length: ny }, (_, j) => Array.from({ length: nx }, (_, i) => hills.reduce((v, [x, y, s, a]) => v + a * Math.exp(-((i * C - x) ** 2 + (j * C - y) ** 2) / (s * s)), 0)));
-    for (let k = -5; k <= 14; k++) {
-      const level = k * 0.11 + 0.013;
-      g.beginPath();
-      for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-        const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], cuts = [];
-        for (let e = 0; e < 4; e++) {
-          const [ax, ay] = q[e], [bx, by] = q[(e + 1) % 4], a = z[ay][ax] - level, b = z[by][bx] - level;
-          if (a > 0 !== b > 0) { const t = a / (a - b); cuts.push([(ax + (bx - ax) * t) * C, (ay + (by - ay) * t) * C]); }
-        }
-        for (let c = 0; c + 1 < cuts.length; c += 2) { g.moveTo(...cuts[c]); g.lineTo(...cuts[c + 1]); }
-      }
-      g.strokeStyle = rgba('#6d5a40', k % 5 ? 0.09 : 0.17); g.lineWidth = k % 5 ? 0.8 : 1.1; g.stroke();
+  // La aguada: el mismo reloj que el menú (abre en 480 ms, se recoge en 230 y puede darse la vuelta a medias)
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const clock = { v: 0, from: 0, to: 0, p: 1, last: 0 };
+  let raf = 0;
+  const span = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+  const ease = (k) => 1 - (1 - k) ** 3;
+  function turn(to) {
+    if (clock.to === to) return;
+    Object.assign(clock, { from: clock.v, to, last: 0, p: calm.matches ? 1 : 0 });
+    schedule();
+  }
+  const schedule = () => { raf ||= requestAnimationFrame(frame); };
+  function frame(now) {
+    raf = 0;
+    if (clock.p < 1) {
+      const dt = clock.last ? Math.min(34, now - clock.last) : 0;
+      clock.last = now;
+      clock.p = Math.min(1, clock.p + dt / ((clock.to ? WATER.OPEN_MS : WATER.CLOSE_MS) * Math.sqrt(Math.max(0.05, Math.abs(clock.to - clock.from)))));
     }
+    clock.v = clock.from + (clock.to - clock.from) * (clock.to ? clock.p : 1 - (1 - clock.p) ** 1.7);
+    render();
+    if (clock.p < 1) schedule();
+    else if (!clock.to) box.hidden = true;
+  }
+  function render() {
+    if (!base) return;
+    const t = clock.v, moving = clock.p < 1, g = art.getContext('2d'), w = box.clientWidth, h = box.clientHeight;
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, art.width, art.height); g.drawImage(base, 0, 0); g.restore();
+    paintSheetEngraving(g, w, moving ? t : 1);
+    const tab = box.querySelector('[data-sheet][aria-pressed=true]');
+    if (tab) {
+      const r = tab.getBoundingClientRect(), o = box.getBoundingClientRect();
+      paintPick(g, { left: r.left - o.left - 6, right: r.right - o.left + 8, width: r.width + 14, top: r.top - o.top - 2, height: r.height + 4 });
+    }
+    if (moving) (wash ||= createWash(w, h))(g, t);
+    // Cada texto se posa cuando el agua ya ha pasado por él: de abajo arriba
+    const bottom = box.getBoundingClientRect().bottom;
+    for (const el of box.querySelectorAll('header,.sheet-win,.sheet-close,.sheet-side > *')) {
+      const k = moving ? ease(span(t, 0.22 + 0.34 * Math.min(1, (bottom - el.getBoundingClientRect().bottom) / h), 0.62 + 0.34 * Math.min(1, (bottom - el.getBoundingClientRect().bottom) / h))) : 1;
+      el.style.opacity = moving ? k.toFixed(3) : '';
+      el.style.translate = moving ? `0 ${(9 * (1 - k)).toFixed(2)}px` : '';
+    }
+    // y el pincel va extendiendo el dibujo hacia arriba
+    const p = moving ? ease(span(t, 0.16, 0.9)) * 1.25 : 2;
+    stage.style.maskImage = p >= 1.25 ? '' : `linear-gradient(to top, #000 ${((p - 0.25) * 100).toFixed(1)}%, transparent ${(p * 100).toFixed(1)}%)`;
   }
 
-  const text = (g, str, x, y, { size: px = 13, bold = false, italic = false, color = INK, align = 'left', max = 0, halo = true } = {}) => {
-    g.font = `${italic ? 'italic ' : ''}${bold ? 700 : 500} ${px}px ${SERIF}`; g.textAlign = align; g.textBaseline = 'middle';
-    let s = String(str);
+  const text = (g, str, x, y, { size: px = 13, weight = 600, italic = false, mono = false, caps = false, color = INK, align = 'left', max = 0, halo = false } = {}) => {
+    g.save();
+    g.font = `${italic ? 'italic ' : ''}${weight} ${px}px ${mono ? MONO : SERIF}`; g.textAlign = align; g.textBaseline = 'middle';
+    if (caps) g.letterSpacing = `${(px * 0.15).toFixed(2)}px`;
+    let s = caps ? String(str).toUpperCase() : String(str);
     if (max && g.measureText(s).width > max) { while (s.length > 1 && g.measureText(s + '…').width > max) s = s.slice(0, -1); s += '…'; }
-    if (halo) { g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = rgba(PAPER, 0.8); g.strokeText(s, x, y); }
+    if (halo) { g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(235,231,220,0.86)'; g.strokeText(s, x, y); }
     g.fillStyle = color; g.fillText(s, x, y);
+    g.restore();
   };
+  const HEAD = { mono: true, caps: true, size: 9, color: DIM }; // como las cabeceras de sección del menú
+  const META = { mono: true, weight: 500, size: 9.5, color: '#3a3128' }; // como la segunda línea de cada fila
+
   // cada forma se pinta una vez en su propia capa; al señalar algo solo se vuelven a componer
   const layer = (w, h, keys, paint) => {
     const c = document.createElement('canvas'), g = size(c, w, h);
@@ -112,49 +133,56 @@ export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }
     for (let l = 0; l < 4; l++) { g.fillStyle = rgba(color, 0.42); g.beginPath(); g.roundRect(x - 5 + r.G(), y - 1 + r.G(), 10, Math.max(3, h + 2), 4); g.fill(); }
   }
   function paintFlow(W, H) {
-    const rows = data.rows || [], left = 140, label = Math.min(330, Math.max(210, W * 0.28));
-    const L = layoutFlow(rows, H - 24, { window: win, talks: H > 460 ? 11 : 6, projects: H > 460 ? 6 : 4, gap: H > 620 ? 16 : 9 });
+    const rows = data.rows || [], left = 130, label = Math.min(310, Math.max(220, W * 0.26)), TOP = 26;
+    // tantas conversaciones como filas de menú quepan en la columna
+    const fit = Math.floor((H - TOP - 8) / 34), lay = (talks) => layoutFlow(rows, H - TOP - 20, { window: win, talks, projects: H > 440 ? 6 : 4, gap: H > 600 ? 16 : 9 });
+    let talks = 11, L = lay(talks);
+    while (L && L.talks.length > fit && talks > 1) L = lay(--talks);
     size(canvas, W, H);
     if (!L) return false;
-    const x0 = left, x2 = W - label - 16, x1 = x0 + (x2 - x0) * 0.46, Y = 12;
+    const x0 = left, x2 = W - label - 22, x1 = x0 + (x2 - x0) * 0.46, Y = TOP + 8;
     const tint = (id) => (id.startsWith('rest:') ? EARTH : colorOf(id));
     for (const rb of L.ribbons) {
       const talk = rb.side ? L.talks.find((c) => c.id === rb.to) : null, seed = hashStr(rb.from + rb.to);
       const keys = rb.side ? [rb.to, `p:${rb.from}`] : [`t:${rb.from}`, `p:${rb.to}`, ...L.talks.filter((c) => c.project === rb.to).map((c) => c.id)];
       layer(W, H, keys, (g) => ribbon(g, rb.side ? x1 : x0, Y + rb.y0, rb.side ? x2 : x1, Y + rb.y1, rb.h, talk ? tint(talk.id) : EARTH, seed));
     }
+    // los rótulos no se pisan: hacia abajo y, si no caben, de vuelta hacia arriba
+    const spread = (list, gap) => {
+      const ys = [];
+      list.forEach((c, i) => ys.push(Math.max(Y + c.y + Math.min(c.h / 2, 18), i ? ys[i - 1] + gap : Y + 10)));
+      for (let i = ys.length - 1, max = H - 18; i >= 0; i--, max -= gap) ys[i] = Math.min(ys[i], max);
+      return ys;
+    };
+    const ys = spread(L.talks, Math.min(34, (H - Y - 28) / Math.max(1, L.talks.length - 1))), mids = spread(L.projects, 32);
     layer(W, H, null, (g) => {
+      text(g, 'Herramienta', x0 - 14, 9, { ...HEAD, align: 'right' });
+      text(g, 'Proyecto', x1 + 14, 9, HEAD);
+      text(g, 'Conversación', x2 + 18, 9, HEAD);
       for (const t of L.tools) {
         node(g, x0, Y + t.y, t.h, INK, 5);
         const y = Y + t.y + t.h / 2;
-        text(g, TOOL_NAME[t.name], x0 - 16, y - 8, { size: 16, bold: true, align: 'right' });
-        text(g, fmtTok(t.v), x0 - 16, y + 11, { italic: true, color: DIM, align: 'right' });
+        text(g, TOOL_NAME[t.name], x0 - 14, y - 7, { align: 'right' });
+        text(g, fmtTok(t.v), x0 - 14, y + 8, { ...META, align: 'right' });
       }
-      let last = -99;
-      for (const p of L.projects) {
+      for (const [i, p] of L.projects.entries()) {
         node(g, x1, Y + p.y, p.h, INK, 7);
-        const y = Math.min(H - 10, Math.max(Y + p.y + Math.min(p.h / 2, 18), last + 20));
-        last = y;
-        text(g, `${p.name}, ${fmtTok(p.v)}`, x1 + 14, y, { size: 14, bold: true });
-      }
-      // los rótulos no se pisan: hacia abajo y, si no caben, de vuelta hacia arriba
-      const ys = [];
-      L.talks.forEach((c, i) => ys.push(Math.max(Y + c.y + c.h / 2, i ? ys[i - 1] + 17 : 0)));
-      for (let i = ys.length - 1, max = H - 10; i >= 0; i--, max -= 17) ys[i] = Math.min(ys[i], max);
-      for (const [i, c] of L.talks.entries()) {
-        const y = ys[i];
-        node(g, x2, Y + c.y, c.h, tint(c.id), hashStr(c.id));
-        const title = c.id.startsWith('rest:') ? `${c.n} ${c.n === 1 ? 'conversación más' : 'conversaciones más'}` : c.title;
-        const amount = fmtTok(c.v);
-        g.font = `italic 500 12px ${SERIF}`;
-        const room = label - g.measureText(amount).width - 12;
-        text(g, title, x2 + 14, y, { max: room });
-        g.font = `500 13px ${SERIF}`;
-        const used = Math.min(room, g.measureText(title).width);
-        text(g, amount, x2 + 14 + used + 8, y, { size: 12, italic: true, color: DIM });
-        hits.push({ x: x2 - 8, y: y - 9, w: label + 24, h: 18, key: c.id, id: c.id.startsWith('rest:') ? null : c.id });
+        const y = mids[i];
+        text(g, p.name, x1 + 14, y - 6, { halo: true });
+        text(g, fmtTok(p.v), x1 + 14, y + 9, { ...META, halo: true });
       }
     });
+    for (const [i, c] of L.talks.entries()) {
+      const y = ys[i], rest = c.id.startsWith('rest:');
+      layer(W, H, [c.id, `p:${c.project}`], (g) => {
+        node(g, x2, Y + c.y, c.h, tint(c.id), hashStr(c.id));
+        paintRow(g, { left: x2 + 14, right: x2 + label + 8, width: label - 6, top: y - 16, height: 32 }, tint(c.id), hashStr(c.id), i % 2 ? 1.4 : -1.4);
+        const title = rest ? `${c.n} ${c.n === 1 ? 'conversación más' : 'conversaciones más'}` : c.title;
+        text(g, title, x2 + 18, y - 6, { max: label - 20 });
+        text(g, [fmtTok(c.v), c.project].filter((v) => v && !String(v).startsWith('rest:')).join(' · '), x2 + 18, y + 9, { ...META, max: label - 20 });
+      });
+      hits.push({ x: x2 - 8, y: y - 16, w: label + 24, h: 32, key: c.id, id: rest ? null : c.id });
+    }
     for (const p of L.projects) hits.push({ x: x1 - 8, y: Y + p.y, w: 120, h: Math.max(16, p.h), key: `p:${p.name}` });
     for (const t of L.tools) hits.push({ x: 0, y: Y + t.y, w: x0 + 8, h: Math.max(30, t.h), key: `t:${t.name}` });
     return true;
@@ -169,7 +197,7 @@ export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }
     if (!projects.length) return false;
     const shown = projects.map((p) => ({ p, v: Math.sqrt(p.total) + 4 })).sort((a, b) => b.v - a.v);
     for (const [{ p }, x, y, w, h] of split(shown, 0, 0, W, H)) {
-      const cx = x + w / 2, cy = y + h / 2 + 12, rx = Math.min(w / 2 - 14, (h / 2 - 28) * 1.3), ry = Math.min(h / 2 - 28, (w / 2 - 14) * 1.3), seed = hashStr(p.name);
+      const cx = x + w / 2, cy = y + h / 2 + 14, rx = Math.min(w / 2 - 14, (h / 2 - 28) * 1.3), ry = Math.min(h / 2 - 28, (w / 2 - 14) * 1.3), seed = hashStr(p.name);
       layer(W, H, null, (g) => {
         const r = rngf(seed);
         wcBlob(g, r, cx, cy, rx * 0.98, ry * 1.02, '#c9b18c', 9, 0.043);
@@ -189,14 +217,14 @@ export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }
             wc(g, r, px + Math.cos(a) * s.r * 0.46, py + Math.sin(a) * s.r * 0.46, s.r * 0.46, mix(c, PAPER, 0.2), { layers: 14, alpha: 0.075, edge: 0.3, edgeW: 0.8 });
           });
           if (f.edits) { g.fillStyle = rgba(INK, 0.7); g.beginPath(); g.arc(px, py - s.r * 0.56, Math.min(3, 1.2 + s.r * 0.04), 0, TAU); g.fill(); }
-          if (s.r >= 19) text(g, f.name, px, py, { size: Math.min(14, Math.max(10, s.r * 0.27)), align: 'center', max: s.r * 2.1 });
+          if (s.r >= 19) text(g, f.name, px, py, { ...META, size: s.r > 40 ? 10.5 : 9.5, color: INK, align: 'center', max: s.r * 2.1, halo: true });
         });
         hits.push({ x: px, y: py, r: s.r, key: `f:${p.name}/${f.path}`, id: who[0], tip: { title: f.path, lines: who.slice(0, 4).map((id) => [colorOf(id), sessionOf(id).title, f.by[id]]) } });
       });
       layer(W, H, null, (g) => {
         const title = `${p.name}`, count = `${p.total} ${p.total === 1 ? 'archivo' : 'archivos'}`;
-        text(g, title, cx, y + 18, { size: 17, bold: true, align: 'center', max: w - 24 });
-        text(g, count, cx, y + 36, { size: 12, italic: true, color: DIM, align: 'center' });
+        text(g, title, cx, y + 16, { size: 18, italic: true, align: 'center', max: w - 24, halo: true });
+        text(g, count, cx, y + 34, { ...HEAD, size: 8.5, align: 'center', halo: true });
       });
     }
     return true;
@@ -206,7 +234,7 @@ export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }
     const sum = new Map();
     for (const p of data.projects || []) for (const f of p.files) for (const [id, n] of Object.entries(f.by)) sum.set(id, (sum.get(id) || 0) + n);
     const list = [...sum.keys()].filter(sessionOf).sort((a, b) => sum.get(b) - sum.get(a)).slice(0, 9);
-    side.innerHTML = list.map((id) => `<button class="lab" data-item="${esc(id)}" data-c="${colorOf(id)}"><canvas aria-hidden="true"></canvas><span class="oname">${entryHTML(sessionOf(id))}</span></button>`).join('');
+    side.innerHTML = (list.length ? '<div class="ost">Agentes</div>' : '') + list.map((id) => `<button class="lab" data-item="${esc(id)}" data-c="${colorOf(id)}"><canvas aria-hidden="true"></canvas><span class="oname">${entryHTML(sessionOf(id))}</span></button>`).join('');
     side.querySelectorAll('.lab').forEach((el) => paintEntry(el.firstElementChild, el, el.dataset.item));
   }
 
@@ -224,9 +252,10 @@ export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }
     const drawn = data && (open === 'flow' ? paintFlow(W, H) : paintPrints(W, H));
     if (!drawn) {
       size(canvas, W, H);
-      layer(W, H, null, (g) => text(g, !data ? 'Cargando…' : open === 'flow' ? 'Ningún consumo en este periodo' : 'Ningún archivo tocado en las últimas 24 horas', W / 2, H / 2, { size: 17, italic: true, color: DIM, align: 'center' }));
+      layer(W, H, null, (g) => text(g, !data ? 'Cargando…' : open === 'flow' ? 'Ningún consumo en este periodo' : 'Ningún archivo tocado en las últimas 24 horas', W / 2, H / 2, { size: 12, weight: 500, italic: true, color: DIM, align: 'center' }));
     }
     compose();
+    render();
   }
 
   async function load() {
@@ -245,19 +274,20 @@ export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }
     if (open === id) return;
     const was = open;
     open = id; sig = ''; tip.hidden = true;
-    clearInterval(timer); clearTimeout(leaving);
+    clearInterval(timer);
     onToggle(Boolean(id));
-    if (!id) { // baja con lo que tenía pintado
+    if (!id) { // se recoge con lo que tenía pintado
       box.classList.remove('up');
-      leaving = setTimeout(() => { box.hidden = true; }, 420);
+      turn(0);
       return;
     }
     data = null;
     box.hidden = false;
+    box.classList.add('up');
     if (!was) paper();
     paint(); load();
-    box.offsetHeight; // para que la subida arranque desde abajo
-    box.classList.add('up');
+    turn(1);
+    render(); // el primer cuadro ya sin nada a la vista
     timer = setInterval(() => { if (!document.hidden) load(); }, 10_000);
   }
 
