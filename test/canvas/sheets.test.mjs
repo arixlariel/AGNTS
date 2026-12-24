@@ -17,6 +17,18 @@ test('Caudal: las tres columnas suman lo mismo, caben en el alto y lo pequeño s
   assert.equal(layoutFlow(rows, 800, { window: 'h5' }), null); // nada en 5 h
 });
 
+test('Caudal: las tres columnas van de arriba abajo, también si tienen un solo nodo', () => {
+  const many = Array.from({ length: 30 }, (_, i) => row(`s${i}`, ['claude', 'codex', 'antigravity'][i % 3], `p${i % 5}`, 100 + i * i * 40));
+  const one = [row('a', 'claude', 'p', 900), row('b', 'claude', 'p', 300), row('c', 'claude', 'p', 200)];
+  for (const rows of [many, one]) {
+    const L = layoutFlow(rows, 600);
+    for (const column of [L.tools, L.projects, L.talks]) {
+      assert.ok(Math.abs(column[0].y) < 0.5);
+      assert.ok(Math.abs(column.at(-1).y + column.at(-1).h - 600) < 0.5);
+    }
+  }
+});
+
 test('Caudal: cada herramienta de un proyecto enseña a quien más gasta, el resto se agrupa y cada tramo suma lo suyo', () => {
   const big = Array.from({ length: 6 }, (_, i) => row(`a${i}`, 'antigravity', 'p', 1000 - i));
   const small = [row('c0', 'claude', 'p', 300), ...Array.from({ length: 30 }, (_, i) => row(`x${i}`, 'claude', 'p', 1))];
@@ -25,8 +37,10 @@ test('Caudal: cada herramienta de un proyecto enseña a quien más gasta, el res
   assert.equal(L.talks.length, 6);
   const rest = L.talks.find((c) => c.id === 'rest:p');
   assert.equal(rest.n, big.length + small.length - 5);
-  for (const c of L.talks) assert.equal(c.parts.reduce((n, q) => n + q.v, 0), c.v);
-  assert.deepEqual(L.talks.find((c) => c.id === 'c0').parts.map((q) => q.tool), ['claude']);
+  // cada conversación suma lo mismo a los dos lados y en su herramienta
+  const parts = L.ribbons.filter((r) => !r.side).flatMap((r) => r.parts.map((q) => ({ ...q, tool: r.tool })));
+  for (const c of L.talks) for (const list of [parts, L.ribbons.filter((r) => r.side)]) assert.equal(list.filter((q) => q.talk === c.id).reduce((n, q) => n + q.v, 0), c.v);
+  assert.deepEqual(parts.filter((q) => q.talk === 'c0').map((q) => q.tool), ['claude']);
 });
 
 test('Caudal: una conversación grande no se queda en el grupo aunque su herramienta gaste muchísimo más', () => {

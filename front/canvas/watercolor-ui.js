@@ -296,7 +296,7 @@ function paperNoise(w, h, px, seed, scales) {
 }
 
 // Pigmento de cada harness, tomado de su marca: aguada, borde y carga
-export const HARNESS_PIGMENT = {
+const HARNESS_PIGMENT = {
   claude: ['#d97757', '#a84f32', 0.045],
   codex: [['#b1a7ff', '#a293ff', '#7f86ff'], '#6a5fd0', 0.05],
   antigravity: [['#3186ff', '#00b95c', '#fbbc04', '#fc413d'], ['#2466c4', '#0a8a49', '#b98a08', '#bd322f'], 0.034],

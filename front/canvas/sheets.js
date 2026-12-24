@@ -1,15 +1,17 @@
 // La lámina Caudal, que sube desde abajo sobre el lienzo: por dónde se van los tokens.
-// Se pinta a la acuarela y solo cuando cambia algo; el color de un agente es el mismo que en el lienzo.
+// Se pinta a la acuarela y solo cuando cambia algo. Aquí el color dice una sola cosa, de qué herramienta son los tokens,
+// y lo dice igual en las tres columnas.
 import { TAU, hashStr, mix, rgba, rngf } from './math-art.js';
 import { layoutFlow } from './sheets-layout.js';
-import { HARNESS_PIGMENT } from './watercolor-ui.js';
 import { TOOL_NAME } from '../../shared/palette.js';
 import { fmtTok } from '../../shared/format.js';
 
-const INK = '#2a241e', DIM = '#746a5d', PAPER = '#e9e8e3', REST = '#8d857a';
+const INK = '#2a241e', DIM = '#746a5d';
+// cuatro tonos que no se confunden entre sí ni al atenuarse
+const PIGMENT = { claude: '#c8603a', antigravity: '#2b6cc4', codex: '#5c8a2e', local: '#b0881a' };
 const SERIF = '"Iowan Old Style","Palatino Linotype",Georgia,serif';
 
-export function createSheet({ scene, colorOf, onPick, onToggle }) {
+export function createSheet({ scene, onPick, onToggle }) {
   const box = document.createElement('section');
   box.className = 'sheet'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Caudal');
   box.innerHTML = `<div class="sheet-mist"></div><canvas class="sheet-art" aria-hidden="true"></canvas><div class="sheet-ground" aria-hidden="true"><canvas></canvas></div>
@@ -21,7 +23,7 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
   const lines = ground.firstElementChild;
   let drawn = '', watch = 0;
   const stage = box.querySelector('.sheet-stage'), canvas = stage.firstElementChild;
-  let open = false, data = null, sig = '', win = 'd7', hits = [], lit = null, layers = null, timer = 0, ticket = 0, leaving = 0;
+  let open = false, data = null, sig = '', win = 'd7', flow = null, lit = null, timer = 0, ticket = 0, leaving = 0;
   const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
   const size = (c, w, h) => {
     c.width = Math.round(w * dpr()); c.height = Math.round(h * dpr()); c.style.width = `${w}px`; c.style.height = `${h}px`;
@@ -60,143 +62,151 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     if (max && g.measureText(s).width > max) { while (s.length > 1 && g.measureText(s + '…').width > max) s = s.slice(0, -1); s += '…'; }
     g.fillStyle = color; g.fillText(s, x, y);
   };
-  // cada forma se pinta una vez en su propia capa; al señalar algo solo se vuelven a componer
-  const layer = (w, h, keys, paint, only = null) => {
-    const c = document.createElement('canvas'), g = size(c, w, h);
-    paint(g);
-    layers.push({ c, keys, only });
-  };
-  function compose() {
-    const g = canvas.getContext('2d');
-    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
-    for (const l of layers) { if (l.only && l.only !== lit) continue; g.globalAlpha = !lit || !l.keys || l.keys.includes(lit) ? 1 : 0.16; g.drawImage(l.c, 0, 0); }
-    g.restore();
-  }
-
   /* ── Caudal ── */
-  // Una cinta de aguada húmeda, con grano y curvas de nivel por dentro: cuanto más ancha, más curvas.
-  // `color` es uno o varios repartidos a lo largo, como las pinceladas de cada herramienta en el menú
-  function ribbon(g, x0, y0, x1, y1, h, color, seed) {
-    const cols = [].concat(color), tone = (at) => cols[Math.round(at * (cols.length - 1))];
-    const along = (stops, paint) => {
+  // Una cinta de aguada húmeda, con grano y curvas de nivel por dentro: cuanto más ancha, más curvas
+  const outline = (x0, y0, h0, x1, y1, h1, q = () => 0, p = new Path2D()) => {
+    const mid = (x0 + x1) / 2;
+    p.moveTo(x0, y0 + q()); p.bezierCurveTo(mid + q() * 4, y0 + q(), mid + q() * 4, y1 + q(), x1, y1 + q());
+    p.lineTo(x1, y1 + h1 + q()); p.bezierCurveTo(mid + q() * 4, y1 + h1 + q(), mid + q() * 4, y0 + h0 + q(), x0, y0 + h0 + q());
+    p.closePath();
+    return p;
+  };
+  function ribbon(g, x0, y0, h0, x1, y1, h1, color, seed) {
+    const r = rngf(seed), mid = (x0 + x1) / 2;
+    h0 = Math.max(1.6, h0); h1 = Math.max(1.6, h1);
+    const along = (stops, tone) => {
       const f = g.createLinearGradient(x0, 0, x1, 0);
-      for (const [at, a] of stops) f.addColorStop(at, rgba(paint(tone(at)), a));
+      for (const [at, a] of stops) f.addColorStop(at, rgba(tone, a));
       return f;
-    };
-    const r = rngf(seed), mid = (x0 + x1) / 2, hh = Math.max(1.6, h);
-    const path = (j) => {
-      const q = () => r.G() * j;
-      g.beginPath();
-      g.moveTo(x0, y0 + q()); g.bezierCurveTo(mid + q() * 4, y0 + q(), mid + q() * 4, y1 + q(), x1, y1 + q());
-      g.lineTo(x1, y1 + hh + q()); g.bezierCurveTo(mid + q() * 4, y1 + hh + q(), mid + q() * 4, y0 + hh + q(), x0, y0 + hh + q());
-      g.closePath();
     };
     // la aguada entra y sale de cada nodo poco a poco, sin canto
     const lip = Math.min(0.2, 16 / Math.max(1, x1 - x0));
-    g.fillStyle = along([[0, 0.012], [lip, 0.055], [0.36, 0.058], [0.64, 0.058], [1 - lip, 0.06], [1, 0.012]], (c) => c);
-    for (let l = 0; l < 14; l++) { path(Math.min(9, 1.5 + hh * 0.09)); g.fill(); }
-    const shade = (c) => mix(c, '#1c1410', 0.3), dark = shade(cols[0]);
-    const soft = Math.min(0.4, 46 / Math.max(1, x1 - x0));
-    const fade = (alpha) => along([[0, 0], [soft, alpha], [0.5, alpha], [1 - soft, alpha], [1, 0]], shade);
+    g.fillStyle = along([[0, 0.012], [lip, 0.055], [1 - lip, 0.055], [1, 0.012]], color);
+    const jitter = Math.min(6, 1 + (h0 + h1) * 0.04);
+    for (let l = 0; l < 14; l++) g.fill(outline(x0, y0, h0, x1, y1, h1, () => r.G() * jitter));
+    const dark = mix(color, '#1c1410', 0.3), soft = Math.min(0.4, 46 / Math.max(1, x1 - x0));
+    const fade = (a) => along([[0, 0], [soft, a], [1 - soft, a], [1, 0]], dark);
     g.fillStyle = rgba(dark, 0.16);
-    for (let i = 0; i < Math.min(90, hh * 1.2); i++) {
+    for (let i = 0; i < Math.min(90, h0 * 1.2); i++) {
       const t = r.R(), u = 1 - t, a = u * u * u + 3 * u * u * t, b = 1 - a;
-      g.beginPath(); g.arc(u * u * u * x0 + 3 * u * t * mid + t * t * t * x1, y0 * a + y1 * b + r.R() * hh, r.U(0.4, 1.7), 0, TAU); g.fill();
+      g.beginPath(); g.arc(u * u * u * x0 + 3 * u * t * mid + t * t * t * x1, y0 * a + y1 * b + r.R() * (h0 * a + h1 * b), r.U(0.4, 1.7), 0, TAU); g.fill();
     }
-    const n = Math.max(1, Math.floor(hh / 7));
+    const n = Math.max(1, Math.floor(Math.min(h0, h1) / 7));
     for (let k = 0; k <= n; k++) {
-      const f = hh * (k / n), w = Math.sin(k * 1.7) * 3, rim = k === 0 || k === n;
-      g.beginPath(); g.moveTo(x0, y0 + f);
-      g.bezierCurveTo(mid - 30 + w * 6, y0 + f + w, mid + 30 - w * 6, y1 + f - w, x1, y1 + f);
+      const f0 = h0 * (k / n), f1 = h1 * (k / n), w = Math.sin(k * 1.7) * 3, rim = k === 0 || k === n;
+      g.beginPath(); g.moveTo(x0, y0 + f0);
+      g.bezierCurveTo(mid - 30 + w * 6, y0 + f0 + w, mid + 30 - w * 6, y1 + f1 - w, x1, y1 + f1);
       g.strokeStyle = fade(rim ? 0.5 : k % 4 ? 0.22 : 0.42); g.lineWidth = rim ? 1.2 : 0.8; g.stroke();
     }
   }
-  // Un nodo es un huso de pigmento, afilado en las puntas; muchas pasadas muy tenues para que no tenga canto
-  function node(g, x, y, h, color) {
-    const ry = Math.max(4, h / 2), cols = [].concat(color);
+  // Un nodo es un huso de pigmento, sin canto; si junta varias herramientas, cada una ocupa su parte
+  function node(g, x, y, h, by, order, on = () => true) {
+    const ry = Math.max(4, h / 2), mine = order.filter((t) => by[t]), sum = mine.reduce((n, t) => n + by[t], 0);
     const paint = (a) => {
-      if (cols.length === 1) return rgba(cols[0], a);
-      const f = g.createLinearGradient(0, y, 0, y + h);
-      cols.forEach((c, i) => f.addColorStop(i / (cols.length - 1), rgba(c, a)));
+      const tone = (t) => rgba(PIGMENT[t], a * (on(t) ? 1 : 0.2));
+      if (mine.length === 1) return tone(mine[0]);
+      const f = g.createLinearGradient(0, y, 0, y + Math.max(1, h));
+      let at = 0;
+      for (const t of mine) {
+        const next = Math.min(1, at + by[t] / sum);
+        f.addColorStop(at, tone(t)); f.addColorStop(next, tone(t));
+        at = next;
+      }
       return f;
     };
     for (let k = 9; k >= 0; k--) {
-      g.fillStyle = paint(k ? 0.04 + (9 - k) * 0.006 : 0.45);
-      g.beginPath(); g.ellipse(x, y + h / 2, 3.5 + k * 1.5, ry + k * 1.1, 0, 0, TAU); g.fill();
+      g.fillStyle = paint(k ? 0.04 + (9 - k) * 0.006 : 0.75);
+      g.beginPath(); g.ellipse(x, y + h / 2, 3 + k * 1.4, ry + k * 1.1, 0, 0, TAU); g.fill();
     }
   }
-  function paintFlow(W, H) {
-    const rows = data.rows || [], left = 140, label = Math.min(330, Math.max(210, W * 0.28));
-    const L = layoutFlow(rows, H - 24, { window: win, rows: Math.floor((H - 24) / 18), projects: H > 460 ? 6 : 4, gap: H > 620 ? 16 : 9 });
-    size(canvas, W, H);
-    if (!L) return false;
-    const x0 = left, x2 = W - label - 16, x1 = x0 + (x2 - x0) * 0.46, Y = 12;
-    const tint = (id) => (id.startsWith('rest:') ? REST : colorOf(id));
-    const pigment = (tool) => (HARNESS_PIGMENT[tool] || HARNESS_PIGMENT.local)[0];
-    for (const rb of L.ribbons) {
-      const talk = rb.side ? L.talks.find((c) => c.id === rb.to) : null, seed = hashStr(rb.from + rb.to);
-      const keys = rb.side ? [rb.to, `p:${rb.from}`, ...talk.parts.map((q) => `t:${q.tool}`)] : [`t:${rb.from}`, `p:${rb.to}`];
-      // del lado de la herramienta, su pigmento del menú; del de la conversación, el color de su estado
-      layer(W, H, keys, (g) => ribbon(g, rb.side ? x1 : x0, Y + rb.y0, rb.side ? x2 : x1, Y + rb.y1, rb.h, talk ? tint(talk.id) : pigment(rb.from), seed));
+
+  // Lo señalado: una herramienta, un proyecto o una conversación. Las tres se miran igual
+  const same = (a, b) => a?.kind === b?.kind && a?.id === b?.id;
+  const inRibbon = (rb, s) => (s.kind === 'tool' ? rb.tool === s.id : s.kind === 'project' ? rb.project === s.id : rb.side ? rb.talk === s.id : rb.parts.some((q) => q.talk === s.id));
+  const through = (kind, n, tool) => flow.L.ribbons.some((rb) => (!tool || rb.tool === tool) && inRibbon(rb, lit)
+    && (kind === 'tool' ? rb.tool === n.name : kind === 'project' ? rb.project === n.name : rb.side ? rb.talk === n.id : false));
+
+  function build(W, H) {
+    const rows = data.rows || [], left = 140, label = Math.min(330, Math.max(210, W * 0.28)), Y = 14;
+    const L = layoutFlow(rows, H - 30, { window: win, rows: Math.floor((H - 30) / 18), projects: H > 460 ? 6 : 4 });
+    if (!L) return null;
+    const x0 = left, x2 = W - label - 16, x1 = x0 + (x2 - x0) * 0.46;
+    const base = document.createElement('canvas'), g = size(base, W, H);
+    for (const rb of L.ribbons) drawRibbon(g, rb, x0, x1, x2, Y);
+    return { L, W, H, x0, x1, x2, Y, label, base, hits: [] };
+  }
+  const drawRibbon = (g, rb, x0, x1, x2, Y) => ribbon(g, rb.side ? x1 : x0, Y + rb.y0, rb.h0, rb.side ? x2 : x1, Y + rb.y1, rb.h1, PIGMENT[rb.tool], hashStr(rb.tool + rb.project + (rb.talk || '')));
+
+  function draw() {
+    if (!flow) return;
+    const { L, W, H, x0, x1, x2, Y, label, base } = flow, g = size(canvas, W, H), hits = flow.hits = [];
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = lit ? 0.1 : 1; g.drawImage(base, 0, 0); g.restore();
+    // encima, solo lo señalado y en sus mismos colores; de una conversación, a la izquierda solo su tramo
+    const figures = [];
+    if (lit) for (const rb of L.ribbons) {
+      if (!inRibbon(rb, lit)) continue;
+      if (lit.kind !== 'talk' || rb.side) drawRibbon(g, rb, x0, x1, x2, Y);
+      else for (const q of rb.parts.filter((p) => p.talk === lit.id)) {
+        ribbon(g, x0, Y + q.y0, q.h0, x1, Y + q.y1, q.h1, PIGMENT[rb.tool], hashStr(rb.tool + lit.id));
+        figures.push(q);
+      }
     }
-    // al señalar una conversación, solo se enciende la parte del caudal de cada herramienta que es suya
+    const fade = (kind, n) => { g.globalAlpha = !lit || through(kind, n) ? 1 : 0.2; };
+    const pin = (kind, n, x) => { g.globalAlpha = 1; node(g, x, Y + n.y, n.h, n.by || { [n.name]: n.v }, L.order, (tool) => !lit || through(kind, n, tool)); fade(kind, n); };
+
+    for (const t of L.tools) {
+      pin('tool', { ...t, by: { [t.name]: t.v } }, x0);
+      const y = Math.min(H - 20, Math.max(20, Y + t.y + t.h / 2));
+      text(g, TOOL_NAME[t.name], x0 - 16, y - 8, { size: 16, bold: true, align: 'right' });
+      text(g, fmtTok(t.v), x0 - 16, y + 11, { italic: true, color: DIM, align: 'right' });
+    }
+    for (const p of L.projects) {
+      pin('project', p, x1);
+      const y = Y + p.y + Math.min(p.h / 2, 18), str = `${p.name}, ${fmtTok(p.v)}`;
+      text(g, str, x1 + 20, y, { size: 14, bold: true });
+      const sel = { kind: 'project', id: p.name };
+      hits.push({ x: x1 - 12, y: y - 10, w: 32 + g.measureText(str).width, h: 20, sel }, { x: x1 - 12, y: Y + p.y - 3, w: 24, h: p.h + 6, sel });
+    }
     for (const c of L.talks) {
-      layer(W, H, null, (g) => {
-        for (const q of c.parts) {
-          ribbon(g, x0, Y + q.y0, x1, Y + q.y1, q.h, tint(c.id), hashStr(c.id + q.tool));
-          const thin = q.h < 18, mid = Y + (q.y0 + q.y1) / 2;
-          text(g, fmtTok(q.v), (x0 + x1) / 2, thin ? mid - 9 : mid + q.h / 2, { size: 13, bold: true, align: 'center', color: thin ? INK : '#f8f5ec' });
-        }
-      }, c.id);
+      const rest = c.id.startsWith('rest:'), y = Y + c.y + c.h / 2, sel = { kind: 'talk', id: c.id }, open = rest ? null : c.id;
+      pin('talk', c, x2);
+      const title = rest ? `${c.n} ${c.n === 1 ? 'agente' : 'agentes'}${c.more ? ' más' : ''}` : c.title;
+      // si es todo lo de su proyecto, la cifra ya está junto al nombre del proyecto
+      const amount = c.alone ? '' : fmtTok(c.v);
+      g.font = `italic 500 12px ${SERIF}`;
+      const room = label - g.measureText(amount).width - 12;
+      text(g, title, x2 + 22, y, { max: room });
+      g.font = `500 13px ${SERIF}`;
+      text(g, amount, x2 + 22 + Math.min(room, g.measureText(title).width) + 8, y, { size: 12, italic: true, color: DIM });
+      hits.push({ x: x2 - 10, y: y - 8.5, w: label + 26, h: 17, sel, open });
     }
-    layer(W, H, null, (g) => {
-      for (const t of L.tools) {
-        node(g, x0, Y + t.y, t.h, pigment(t.name));
-        const y = Y + t.y + t.h / 2;
-        text(g, TOOL_NAME[t.name], x0 - 16, y - 8, { size: 16, bold: true, align: 'right' });
-        text(g, fmtTok(t.v), x0 - 16, y + 11, { italic: true, color: DIM, align: 'right' });
-      }
-      let last = -99;
-      for (const p of L.projects) {
-        node(g, x1, Y + p.y, p.h, INK);
-        const y = Math.min(H - 10, Math.max(Y + p.y + Math.min(p.h / 2, 18), last + 20));
-        last = y;
-        text(g, `${p.name}, ${fmtTok(p.v)}`, x1 + 20, y, { size: 14, bold: true });
-      }
-      // los rótulos no se pisan: hacia abajo y, si no caben, de vuelta hacia arriba
-      const ys = [];
-      L.talks.forEach((c, i) => ys.push(Math.max(Y + c.y + c.h / 2, i ? ys[i - 1] + 17 : 0)));
-      for (let i = ys.length - 1, max = H - 10; i >= 0; i--, max -= 17) ys[i] = Math.min(ys[i], max);
-      for (const [i, c] of L.talks.entries()) {
-        const y = ys[i];
-        node(g, x2, Y + c.y, c.h, tint(c.id));
-        const title = c.id.startsWith('rest:') ? `${c.n} ${c.n === 1 ? 'agente' : 'agentes'}${c.more ? ' más' : ''}` : c.title;
-        const amount = fmtTok(c.v);
-        g.font = `italic 500 12px ${SERIF}`;
-        const room = label - g.measureText(amount).width - 12;
-        text(g, title, x2 + 22, y, { max: room });
-        g.font = `500 13px ${SERIF}`;
-        const used = Math.min(room, g.measureText(title).width);
-        text(g, amount, x2 + 22 + used + 8, y, { size: 12, italic: true, color: DIM });
-        hits.push({ x: x2 - 8, y: y - 9, w: label + 24, h: 18, key: c.id, id: c.id.startsWith('rest:') ? null : c.id });
-      }
+    g.globalAlpha = 1;
+    // las cifras de lo señalado, escalonadas a lo ancho y cada una sobre su tramo
+    figures.forEach((q, i) => {
+      const t = figures.length > 1 ? 0.3 + 0.4 * (i / (figures.length - 1)) : 0.5, u = 1 - t;
+      const a = u * u * u + 3 * u * u * t, b = 1 - a, mid = (x0 + x1) / 2;
+      const x = u * u * u * x0 + 3 * u * t * mid + t * t * t * x1, top = Y + q.y0 * a + q.y1 * b, h = q.h0 * a + q.h1 * b;
+      const inside = h >= 20;
+      text(g, fmtTok(q.v), x, inside ? top + h / 2 : top - 9, { size: 13, bold: true, align: 'center', color: inside ? '#fbf8f0' : INK });
     });
-    for (const p of L.projects) hits.push({ x: x1 - 8, y: Y + p.y, w: 120, h: Math.max(16, p.h), key: `p:${p.name}` });
-    for (const t of L.tools) hits.push({ x: 0, y: Y + t.y, w: x0 + 8, h: Math.max(30, t.h), key: `t:${t.name}` });
-    return true;
+
+    // señalar el nodo o el rótulo manda; si no, la cinta: a la izquierda su herramienta, a la derecha su conversación
+    for (const t of L.tools) hits.push({ x: 0, y: Y + t.y - 4, w: x0 + 14, h: Math.max(36, t.h + 8), sel: { kind: 'tool', id: t.name } });
+    for (const rb of [...L.ribbons].sort((a, b) => a.h0 - b.h0)) {
+      const path = outline(rb.side ? x1 : x0, Y + rb.y0, rb.h0, rb.side ? x2 : x1, Y + rb.y1, rb.h1);
+      hits.push({ path, sel: rb.side ? { kind: 'talk', id: rb.talk } : { kind: 'tool', id: rb.tool }, open: rb.side && !rb.talk.startsWith('rest:') ? rb.talk : null });
+    }
   }
 
   function paint() {
     if (!open) return;
     box.querySelectorAll('[data-win]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.win === win)));
-    hits = []; layers = []; lit = null;
+    lit = null;
     // no cabe en menos: en un móvil se desliza de lado
     const W = Math.max(760, stage.clientWidth), H = Math.max(360, stage.clientHeight);
-    if (!(data && paintFlow(W, H))) {
-      size(canvas, W, H);
-      layer(W, H, null, (g) => text(g, data ? 'Ningún consumo en este periodo' : 'Cargando…', stage.clientWidth / 2, H / 2, { size: 17, italic: true, color: DIM, align: 'center' }));
-    }
-    compose();
+    flow = data && build(W, H);
+    if (flow) draw();
+    else text(size(canvas, W, H), data ? 'Ningún consumo en este periodo' : 'Cargando…', stage.clientWidth / 2, H / 2, { size: 17, italic: true, color: DIM, align: 'center' });
   }
 
   async function load() {
@@ -233,17 +243,23 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
   }
 
   const hitAt = (e) => {
-    const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    return hits.find((h) => (h.r ? (x - h.x) ** 2 + (y - h.y) ** 2 <= h.r ** 2 : x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h));
+    const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, g = canvas.getContext('2d');
+    return flow?.hits.find((h) => {
+      if (!h.path) return x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h;
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.lineWidth = 6; // las cintas finas, con algo de margen
+      const on = g.isPointInPath(h.path, x, y) || g.isPointInStroke(h.path, x, y);
+      g.restore();
+      return on;
+    });
   };
-  const light = (key) => { if (key !== lit) { lit = key; compose(); } };
+  const light = (sel) => { if (!same(sel, lit)) { lit = sel; draw(); } };
   canvas.addEventListener('pointermove', (e) => {
     const h = hitAt(e);
-    light(h?.key || null);
-    canvas.style.cursor = h?.id ? 'pointer' : 'default';
+    light(h?.sel || null);
+    canvas.style.cursor = h?.open ? 'pointer' : 'default';
   });
   canvas.addEventListener('pointerleave', () => light(null));
-  canvas.addEventListener('click', (e) => { const id = hitAt(e)?.id; if (id) { show(false); onPick(id); } });
+  canvas.addEventListener('click', (e) => { const id = hitAt(e)?.open; if (id) { show(false); onPick(id); } });
   box.addEventListener('click', (e) => {
     e.stopPropagation(); // que no cierre el menú que hay debajo
     const period = e.target.closest('[data-win]');
