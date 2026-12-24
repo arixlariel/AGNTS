@@ -126,6 +126,7 @@ function closeOne() {
 }
 // El menú sigue abierto mientras se eligen cosas en el lienzo, y las va marcando. Donde lo tapa, se cierra al elegir
 function onCanvasPick(id, x, y, clusterKey) {
+  if (sheets.open) { sheets.show(null); return; } // pulsar el lienzo que asoma por encima la baja
   const outside = !menuOpen() || !wcUi.insideMenu(x, y);
   if (!id && !clusterKey) { if (outside) closeOne(); return; }
   if (menuOpen() && outside && innerWidth <= 900) setOfficeOpen(false);
@@ -156,7 +157,7 @@ const sheets = createSheets({
   sessionOf: (id) => data.sessions.find((x) => x.id === id),
   entryHTML: (s) => entryText(s),
   onPick: (id) => select(id, { focus: true }),
-  onToggle: (open) => { document.body.classList.toggle('sheet-open', open); scene.quiet(open || menuOpen()); },
+  onToggle: (open) => { if (open && menuOpen()) setOfficeOpen(false); scene.quiet(open); },
 });
 
 function fetchSessionDetail(id) {
@@ -245,7 +246,7 @@ function initOfficeMenu() {
   const btn = document.createElement('button');
   btn.id = 'officeBtn';
   btn.className = 'office-btn';
-  btn.title = 'Menú radial (I)';
+  btn.title = 'Menú radial (M)';
   btn.setAttribute('aria-label', 'Menú radial');
   btn.setAttribute('aria-expanded', 'false');
   btn.innerHTML = '<b id="officeBadge" class="obadge"></b>';
@@ -603,6 +604,7 @@ addEventListener('keydown', (e) => {
   if (sheets.open) { // con una lámina delante, el teclado es suyo
     const k = e.key.toLowerCase(), plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat;
     if (plain && k === 'escape') sheets.show(null);
+    else if (plain && k === 'm') { sheets.show(null); setOfficeOpen(true, { search: false }); }
     else if (plain && k === 'c') sheets.toggle('flow');
     else if (plain && k === 'h') sheets.toggle('prints');
     return;
@@ -624,7 +626,7 @@ addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return; // Cmd+F busca en la página: es del navegador
   const key = e.key.toLowerCase();
   // sin llevar el cursor al buscador: así la misma tecla lo cierra (con / se abre ya escribiendo)
-  if (key === 'i' && !e.repeat) setOfficeOpen(!menuOpen(), { search: false });
+  if ((key === 'm' || key === 'i') && !e.repeat) setOfficeOpen(!menuOpen(), { search: false });
   else if (key === 'f') scene.reset();
   else if (key === 'c' && !e.repeat) sheets.show('flow');
   else if (key === 'h' && !e.repeat) sheets.show('prints');

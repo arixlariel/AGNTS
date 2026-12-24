@@ -44,6 +44,7 @@ Los tres primeros te necesitan y son los únicos que avisan.
 - **Avisos en el borde.** Al acercarte, un dibujo del estilo de cada proyecto (gota, medusa, flor o planeta) señala hacia el que te necesita y no se ve. Púlsala para ir.
 - **Mientras no estabas.** Al volver después de 15 minutos o más, un resumen de lo que ha terminado o se ha parado.
 - **Mapa.** El fondo es un mapa topográfico: cada proyecto es un alto rodeado de curvas de nivel, y el agua queda en lo más bajo. Es solo dibujo, no indica nada.
+- **Menú (M).** El menú radial se abre y se cierra con la M.
 - **Caudal (C).** Por dónde se van los tokens en 5 horas o 7 días: herramienta, proyecto y conversación.
 - **Huellas (H).** Los archivos leídos o editados en las últimas 24 horas, en una mancha por proyecto. Cuanto más grande la gota, más veces; si la han tocado varios agentes, se mezclan sus colores.
 - **Sitio fijo.** La disposición se guarda y es la misma en cualquier navegador.

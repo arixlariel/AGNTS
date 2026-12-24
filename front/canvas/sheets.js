@@ -1,4 +1,4 @@
-// Las dos láminas sobre el papel: Caudal (por dónde se van los tokens) y Huellas (qué archivos toca cada agente).
+// Las dos láminas, que suben desde abajo sobre el lienzo: Caudal (por dónde se van los tokens) y Huellas (qué archivos toca cada agente).
 // Se pintan a la acuarela y solo cuando cambia algo; el color de un agente es el mismo que en el lienzo.
 import { TAU, hashStr, mix, rgba, rngf, wc, wcBlob } from './math-art.js';
 import { paintEntry } from './watercolor-ui.js';
@@ -9,38 +9,75 @@ import { esc, fmtTok } from '../../shared/format.js';
 const INK = '#2a241e', DIM = '#746a5d', PAPER = '#e9e8e3', EARTH = '#a8957a';
 const SERIF = '"Iowan Old Style","Palatino Linotype",Georgia,serif';
 const NAMES = { flow: 'Caudal', prints: 'Huellas' };
-const SUBTITLE = { flow: 'Por dónde se van los tokens: herramienta, proyecto y conversación', prints: 'Los archivos de las últimas 24 horas: cuanto más grande la gota, más veces' };
 
 export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }) {
   const box = document.createElement('section');
   box.className = 'sheet'; box.hidden = true; box.setAttribute('role', 'dialog');
-  box.innerHTML = `<canvas class="sheet-art" aria-hidden="true"></canvas>
-    <header><div class="sheet-tabs">${Object.entries(NAMES).map(([id, name]) => `<button data-sheet="${id}">${name}</button>`).join('')}</div><p></p></header>
+  box.innerHTML = `<div class="sheet-mist"></div><canvas class="sheet-art" aria-hidden="true"></canvas>
+    <header><div class="sheet-tabs">${Object.entries(NAMES).map(([id, name]) => `<button data-sheet="${id}">${name}</button>`).join('')}</div></header>
     <div class="sheet-win" role="group" aria-label="Periodo"><button data-win="h5">5 horas</button><button data-win="d7">7 días</button></div>
     <button class="sheet-close" title="Cerrar (Esc)" aria-label="Cerrar">×</button>
-    <div class="sheet-body"><div class="sheet-stage"><canvas></canvas></div><div class="sheet-side"></div></div>
-    <div class="sheet-tip" hidden></div>`;
-  document.body.appendChild(box);
-  const [art, header] = [box.firstElementChild, box.querySelector('header')];
-  const stage = box.querySelector('.sheet-stage'), canvas = stage.firstElementChild, side = box.querySelector('.sheet-side'), tip = box.querySelector('.sheet-tip');
-  let open = null, data = null, sig = '', win = 'd7', hits = [], lit = null, layers = null, timer = 0, ticket = 0;
+    <div class="sheet-body"><div class="sheet-stage"><canvas></canvas></div><div class="sheet-side"></div></div>`;
+  // fuera de la lámina: dentro, su desplazamiento le cambiaría el sitio
+  const tip = document.createElement('div'); tip.className = 'sheet-tip'; tip.hidden = true;
+  document.body.append(box, tip);
+  const [mist, art] = box.children;
+  const stage = box.querySelector('.sheet-stage'), canvas = stage.firstElementChild, side = box.querySelector('.sheet-side');
+  let open = null, data = null, sig = '', win = 'd7', hits = [], lit = null, layers = null, timer = 0, ticket = 0, leaving = 0;
   const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
   const size = (c, w, h) => {
     c.width = Math.round(w * dpr()); c.height = Math.round(h * dpr()); c.style.width = `${w}px`; c.style.height = `${h}px`;
     const g = c.getContext('2d'); g.setTransform(dpr(), 0, 0, dpr(), 0, 0); return g;
   };
 
+  // Papel translúcido de borde pintado, con curvas de nivel como el terreno del lienzo
   function paper() {
-    const w = innerWidth, h = innerHeight, g = size(art, w, h), r = rngf(311);
-    g.fillStyle = PAPER; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 9; i++) wcBlob(g, r, r.U(0, w), r.U(0, h), r.U(0.18, 0.4) * w, r.U(0.14, 0.34) * h, i % 2 ? '#f6f1e6' : '#d9d2c2', 5, 0.05);
+    const w = box.clientWidth, h = box.clientHeight, g = size(art, w, h), r = rngf(311);
+    const p1 = r.U(0, TAU), p2 = r.U(0, TAU), edge = [];
+    for (let x = -12; x <= w + 12; x += 12) edge.push([x, 24 + Math.sin(x / 190 + p1) * 9 + Math.sin(x / 67 + p2) * 4 + r.G() * 1.4]);
+    const shape = (dy, jitter = 0) => {
+      g.beginPath();
+      edge.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y + dy + (jitter ? r.G() * jitter : 0)));
+      g.lineTo(w + 12, h + 12); g.lineTo(-12, h + 12); g.closePath();
+    };
+    g.clearRect(0, 0, w, h);
+    for (let l = 0; l < 5; l++) { shape(-12 + l * 3, 2.4); g.fillStyle = rgba(l % 2 ? '#d5c8ac' : '#c3d0d3', 0.11); g.fill(); }
+    shape(0); g.fillStyle = rgba(PAPER, 0.8); g.fill();
+    g.save(); shape(0); g.clip();
+    for (let i = 0; i < 9; i++) wcBlob(g, r, r.U(0, w), r.U(0, h), r.U(0.12, 0.3) * w, r.U(0.18, 0.4) * h, ['#f6f1e6', '#d9cdb2', '#b9cbd1'][i % 3], 6, 0.045);
+    contours(g, w, h);
+    g.restore();
+    g.lineJoin = 'round';
+    for (const [dy, a, lw] of [[0, 0.34, 1], [2.5, 0.14, 2.4]]) {
+      g.beginPath(); edge.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y + dy + r.G() * 0.5));
+      g.strokeStyle = rgba('#5a4a36', a); g.lineWidth = lw; g.stroke();
+    }
+    mist.style.clipPath = `polygon(${edge.map(([x, y]) => `${x}px ${y}px`).join(',')},${w}px ${h}px,0 ${h}px)`;
+  }
+  function contours(g, w, h) {
+    const r = rngf(907), C = 14, nx = Math.ceil(w / C) + 1, ny = Math.ceil(h / C) + 1;
+    const hills = Array.from({ length: 11 }, () => [r.U(0, w), r.U(0, h), r.U(90, 260), r.U(-0.6, 1)]);
+    const z = Array.from({ length: ny }, (_, j) => Array.from({ length: nx }, (_, i) => hills.reduce((v, [x, y, s, a]) => v + a * Math.exp(-((i * C - x) ** 2 + (j * C - y) ** 2) / (s * s)), 0)));
+    for (let k = -5; k <= 14; k++) {
+      const level = k * 0.11 + 0.013;
+      g.beginPath();
+      for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+        const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], cuts = [];
+        for (let e = 0; e < 4; e++) {
+          const [ax, ay] = q[e], [bx, by] = q[(e + 1) % 4], a = z[ay][ax] - level, b = z[by][bx] - level;
+          if (a > 0 !== b > 0) { const t = a / (a - b); cuts.push([(ax + (bx - ax) * t) * C, (ay + (by - ay) * t) * C]); }
+        }
+        for (let c = 0; c + 1 < cuts.length; c += 2) { g.moveTo(...cuts[c]); g.lineTo(...cuts[c + 1]); }
+      }
+      g.strokeStyle = rgba('#6d5a40', k % 5 ? 0.09 : 0.17); g.lineWidth = k % 5 ? 0.8 : 1.1; g.stroke();
+    }
   }
 
   const text = (g, str, x, y, { size: px = 13, bold = false, italic = false, color = INK, align = 'left', max = 0, halo = true } = {}) => {
     g.font = `${italic ? 'italic ' : ''}${bold ? 700 : 500} ${px}px ${SERIF}`; g.textAlign = align; g.textBaseline = 'middle';
     let s = String(str);
     if (max && g.measureText(s).width > max) { while (s.length > 1 && g.measureText(s + '…').width > max) s = s.slice(0, -1); s += '…'; }
-    if (halo) { g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = rgba(PAPER, 0.85); g.strokeText(s, x, y); }
+    if (halo) { g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = rgba(PAPER, 0.8); g.strokeText(s, x, y); }
     g.fillStyle = color; g.fillText(s, x, y);
   };
   // cada forma se pinta una vez en su propia capa; al señalar algo solo se vuelven a componer
@@ -76,7 +113,7 @@ export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }
   }
   function paintFlow(W, H) {
     const rows = data.rows || [], left = 140, label = Math.min(330, Math.max(210, W * 0.28));
-    const L = layoutFlow(rows, H - 24, { window: win, talks: H > 640 ? 11 : 6, projects: H > 640 ? 6 : 4, gap: H > 640 ? 16 : 10 });
+    const L = layoutFlow(rows, H - 24, { window: win, talks: H > 460 ? 11 : 6, projects: H > 460 ? 6 : 4, gap: H > 620 ? 16 : 9 });
     size(canvas, W, H);
     if (!L) return false;
     const x0 = left, x2 = W - label - 16, x1 = x0 + (x2 - x0) * 0.46, Y = 12;
@@ -100,10 +137,12 @@ export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }
         last = y;
         text(g, `${p.name}, ${fmtTok(p.v)}`, x1 + 14, y, { size: 14, bold: true });
       }
-      last = -99;
-      for (const c of L.talks) {
-        const y = Math.min(H - 10, Math.max(Y + c.y + c.h / 2, last + 17));
-        last = y;
+      // los rótulos no se pisan: hacia abajo y, si no caben, de vuelta hacia arriba
+      const ys = [];
+      L.talks.forEach((c, i) => ys.push(Math.max(Y + c.y + c.h / 2, i ? ys[i - 1] + 17 : 0)));
+      for (let i = ys.length - 1, max = H - 10; i >= 0; i--, max -= 17) ys[i] = Math.min(ys[i], max);
+      for (const [i, c] of L.talks.entries()) {
+        const y = ys[i];
         node(g, x2, Y + c.y, c.h, tint(c.id), hashStr(c.id));
         const title = c.id.startsWith('rest:') ? `${c.n} ${c.n === 1 ? 'conversación más' : 'conversaciones más'}` : c.title;
         const amount = fmtTok(c.v);
@@ -175,7 +214,6 @@ export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }
     if (!open) return;
     box.dataset.sheet = open;
     box.setAttribute('aria-label', NAMES[open]);
-    header.lastElementChild.textContent = SUBTITLE[open];
     box.querySelectorAll('[data-sheet]').forEach((b) => b.setAttribute?.('aria-pressed', String(b.dataset.sheet === open)));
     box.querySelectorAll('[data-win]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.win === win)));
     hits = []; layers = []; lit = null; tip.hidden = true;
@@ -206,13 +244,20 @@ export function createSheets({ colorOf, entryHTML, sessionOf, onPick, onToggle }
   function show(id) {
     if (open === id) return;
     const was = open;
-    open = id; data = null; sig = '';
-    box.hidden = !id;
-    clearInterval(timer);
+    open = id; sig = ''; tip.hidden = true;
+    clearInterval(timer); clearTimeout(leaving);
     onToggle(Boolean(id));
-    if (!id) return;
+    if (!id) { // baja con lo que tenía pintado
+      box.classList.remove('up');
+      leaving = setTimeout(() => { box.hidden = true; }, 420);
+      return;
+    }
+    data = null;
+    box.hidden = false;
     if (!was) paper();
     paint(); load();
+    box.offsetHeight; // para que la subida arranque desde abajo
+    box.classList.add('up');
     timer = setInterval(() => { if (!document.hidden) load(); }, 10_000);
   }
 
