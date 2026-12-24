@@ -13,3 +13,4 @@ canvas.claims.json
 aliases.json
 # Concepto de referencia de Ferrofluid: nunca se ha versionado
 docs/concepts/
+__pycache__/

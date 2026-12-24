@@ -29,7 +29,7 @@ const settle = (page) => page.waitForTimeout(900);
 const clusters = (page) => page.evaluate(() => origami.stage.clusters.map((c) => ({ name: c.project.name, slot: c.place.slot, variant: c.place.variant, resting: c.resting })));
 const camera = (page) => page.evaluate(() => [origami.stage.cam.x, origami.stage.cam.z, origami.stage.cam.d].map((v) => Math.round(v) || 0));
 /** The pixel over an agent's desk. */
-const deskOf = (page, id) => page.evaluate((id) => { const p = origami.stage.clusters.map((c) => c.spot(id)).find(Boolean); return origami.stage.cam.screen([p[0], p[1] - 0.6, p[2]]); }, id);
+const deskOf = (page, id) => page.evaluate((id) => { const p = origami.stage.clusters.map((c) => c.spot(id)).find(Boolean); return origami.stage.cam.screen([p[0], p[1] - 0.4, p[2]]); }, id);
 
 await check('the concept: four clusters, its captions and a seal for the approval', async () => {
   const page = await open('?demo=1', { viewport: { width: 1344, height: 756 } });

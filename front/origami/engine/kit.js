@@ -66,16 +66,45 @@ export class Bag {
 }
 
 /** A cube folded from one sheet: every face creased into a star. */
-export function foldedCube(s, depth = 0.34) {
+export function foldedCube(s, depth = 0.34, sides = [0, 1, 2, 3, 4, 5]) {
   const tris = [];
   const faces = [[V(1, 0, 0), V(0, 0, -1), V(0, 1, 0)], [V(-1, 0, 0), V(0, 0, 1), V(0, 1, 0)], [V(0, 1, 0), V(1, 0, 0), V(0, 0, -1)], [V(0, -1, 0), V(1, 0, 0), V(0, 0, 1)], [V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)], [V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0)]];
-  for (const [n, u, v] of faces) {
+  for (const [n, u, v] of sides.map((i) => faces[i])) {
     const at = (a, b, out) => n.clone().multiplyScalar(s * (1 + out)).addScaledVector(u, a * s).addScaledVector(v, b * s).toArray();
     const ring = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]].map(([a, b]) => at(a, b, a && b ? 0 : -depth * 0.8));
     const centre = at(0, 0, depth);
     ring.forEach((p, i) => tris.push([centre, p, ring[(i + 1) % 8]]));
   }
   return facets(tris);
+}
+
+/**
+ * The landmark of a core cluster: a cube of half side `s` whose top is folded down into four peaks, with a window left
+ * open beside each, so that the lamp inside shows.
+ */
+export function crownCube(s) {
+  const tris = [], p = (x, y, z) => [x * s, y * s, z * s];
+  const sides = [[1, 0], [0, -1], [-1, 0], [0, 1]]; // normals; walking these, each face's right is the next one's normal
+  sides.forEach(([nx, nz], i) => {
+    const [ux, uz] = sides[(i + 1) % 4];
+    const at = (a, y, out = 0) => p(nx * (1 + out) + ux * a, y, nz * (1 + out) + uz * a);
+    const tl = at(-1, 1), tr = at(1, 1), bl = at(-1, -1), br = at(1, -1), bm = at(0, -1, 0.04), lm = at(-1, 0), rm = at(1, 0), mid = at(0, -0.1, -0.24);
+    const tm = at(0, 0.34, -0.4); // the middle of the top edge, pressed deep in
+    // a pinwheel: flaps that stand proud alternate with flaps folded back
+    tris.push([mid, bl, bm], [mid, bm, br], [mid, br, rm], [mid, rm, tr], [mid, lm, bl], [mid, tl, lm]);
+    tris.push([mid, tm, tl]);
+    if (i % 2) tris.push([mid, tr, tm]); else tris.push([mid, tr, at(0.62, 0.3, -0.12)]);
+    const centre = p(0, 0.2, 0);
+    tris.push([tl, tm, centre], [tm, tr, centre]);
+  });
+  tris.push([p(-1, -1, -1), p(1, -1, -1), p(1, -1, 1)], [p(-1, -1, -1), p(1, -1, 1), p(-1, -1, 1)]);
+  return facets(tris);
+}
+
+/** A low roof creased into eight slopes, `w` by `d` from the middle and `h` high, on a thin rim. */
+export function foldedRoof(w, d, h) {
+  const top = [0, h, 0], rim = [[w, 0, 0], [w, 0.08, -d], [0, 0, -d], [-w, 0.08, -d], [-w, 0, 0], [-w, 0.08, d], [0, 0, d], [w, 0.08, d]];
+  return facets(rim.flatMap((p, i) => { const q = rim[(i + 1) % 8], low = (v) => [v[0], v[1] - 0.09, v[2]]; return [[top, p, q], [p, low(p), low(q)], [p, low(q), q]]; }));
 }
 
 /** A spiky star: an octahedron with a point raised on every face. */
@@ -135,29 +164,33 @@ export function beetle(bag, paper, at, turn = 0, size = 1) {
 
 /** A wax seal lying flat, with a folded sprig pressed in it. */
 export function seal(wax) {
-  const bag = new Bag(), lip = new THREE.CylinderGeometry(1, 1.06, 0.24, 26), p = lip.attributes.position;
+  const bag = new Bag(), lip = new THREE.CylinderGeometry(1, 1.08, 0.24, 64), p = lip.attributes.position;
   for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + Math.sin(a * 5) * 0.035 + Math.sin(a * 11) * 0.025; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
   bag.add(wax, lip, { at: [0, 0.12, 0] });
-  bag.add(wax, new THREE.TorusGeometry(0.68, 0.09, 10, 30), { at: [0, 0.25, 0], tilt: [Math.PI / 2, 0] });
+  bag.add(wax, new THREE.TorusGeometry(0.68, 0.09, 12, 64), { at: [0, 0.25, 0], tilt: [Math.PI / 2, 0] });
   bag.rod(wax, [-0.05, 0.28, 0.45], [0.05, 0.28, -0.35], 0.055);
   for (const [z, s] of [[0.1, 1], [0.1, -1], [-0.2, 1], [-0.2, -1]]) bag.add(wax, new THREE.OctahedronGeometry(0.2), { at: [s * 0.19, 0.27, z], turn: s * 0.9, size: [1.35, 0.35, 0.55] });
   return bag.build();
 }
 
-export function lantern(bag, m, at, lit, size = 1) {
-  const [x, y, z] = at, w = 1.25 * size, h = 1.6 * size;
-  for (const dx of [-1, 1]) for (const dz of [-1, 1]) bag.block(m.wood, 0.12 * size, h + 0.5 * size, 0.12 * size, [x + (dx * w) / 2, y, z + (dz * w) / 2], { bevel: 0.02 });
-  const box = new THREE.BoxGeometry(w - 0.06, h, w - 0.06);
-  bag.add(lit ? m.lantern : m.lanternOff, box, { at: [x, y + 0.26 * size + h / 2, z], keepUV: true });
-  bag.block(m.wood, w + 0.22 * size, 0.14 * size, w + 0.22 * size, [x, y + h + 0.3 * size, z], { bevel: 0.03 });
-  bag.block(m.wood, w + 0.12, 0.1 * size, w + 0.12, [x, y + 0.2 * size, z], { bevel: 0.02 });
+/** A shoji lantern: washi inside a frame of thin slats, on four short legs. */
+export function lantern(bag, m, at, size = 1) {
+  const [x, y, z] = at, w = 1.2 * size, h = 1.6 * size, foot = 0.26 * size, half = w / 2;
+  for (const dx of [-1, 1]) for (const dz of [-1, 1]) bag.block(m.wood, 0.11 * size, h + foot + 0.04, 0.11 * size, [x + dx * half, y, z + dz * half], { bevel: 0.02 });
+  bag.add(m.lantern, new THREE.BoxGeometry(w - 0.08, h - 0.04, w - 0.08), { at: [x, y + foot + h / 2, z], keepUV: true });
+  for (const k of [-1, 1]) for (const level of [foot, foot + h - 0.08]) { bag.block(m.wood, w, 0.09, 0.09, [x, y + level, z + k * half], { bevel: 0.015 }); bag.block(m.wood, 0.09, 0.09, w, [x + k * half, y + level, z], { bevel: 0.015 }); }
+  for (const k of [-1, 1]) {
+    for (const t of [-0.17, 0.17]) { bag.block(m.wood, 0.035, h - 0.1, 0.035, [x + t * w, y + foot, z + k * (half - 0.025)], { bevel: 0.005 }); bag.block(m.wood, 0.035, h - 0.1, 0.035, [x + k * (half - 0.025), y + foot, z + t * w], { bevel: 0.005 }); }
+    for (const t of [0.34, 0.66]) { bag.block(m.wood, w - 0.1, 0.035, 0.035, [x, y + foot + t * h, z + k * (half - 0.025)], { bevel: 0.005 }); bag.block(m.wood, 0.035, 0.035, w - 0.1, [x + k * (half - 0.025), y + foot + t * h, z], { bevel: 0.005 }); }
+  }
 }
 
 /** Brass posts with a red thread sagging from one to the next. */
 export function fence(bag, m, points, { height = 0.85, sag = 0.14 } = {}) {
   for (const [x, y, z] of points) {
     bag.rod(m.brass, [x, y, z], [x, y + height, z], 0.075, 10);
-    bag.add(m.brass, new THREE.SphereGeometry(0.12, 12, 8), { at: [x, y + height + 0.04, z] });
+    bag.add(m.brass, new THREE.CylinderGeometry(0.095, 0.095, 0.13, 12), { at: [x, y + height + 0.05, z] });
+    bag.add(m.thread, new THREE.CylinderGeometry(0.092, 0.092, 0.09, 12), { at: [x, y + height - 0.07, z] });
   }
   for (let i = 1; i < points.length; i++) thread(bag, m, [points[i - 1][0], points[i - 1][1] + height, points[i - 1][2]], [points[i][0], points[i][1] + height, points[i][2]], sag);
 }

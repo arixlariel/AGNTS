@@ -17,7 +17,7 @@ export const APPS = {
   ferrofluid: { name: 'Agent Ferrofluid', port: 4795, inlineStyle: true },
   origami: { name: 'Agent Origami', port: 4798 },
 };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.png': 'image/png', '.bin': 'application/octet-stream', '.txt': 'text/plain; charset=utf-8' };
 
 /** Cabeceras de una vista. Si su carpeta trae un importmap.json (usa three), se inyecta y la política lo admite a él y a nada más en línea. */
 function headersOf({ inlineStyle, frames }, importMap) {

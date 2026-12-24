@@ -1,17 +1,16 @@
 // The sheet everything floats over: light, shadows, contact shading, the threads between clusters and the render loop.
 import * as THREE from 'three/webgpu';
-import { pass, mrt, output, normalView, vec4, vec3, mix, float } from 'three/tsl';
+import { pass, mrt, output, normalView, vec4, vec3, mix, float, screenUV, smoothstep, hash, screenCoordinate } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { cellOf, SPACING } from '../data/world.js';
 import { buildCluster, HALF } from './cluster.js';
-import { AZIMUTH, createCamera } from './camera.js';
-import { Bag, fence, plane, seal, thread } from './kit.js';
+import { createCamera } from './camera.js';
+import { Bag, facets, fence, plane, seal, thread } from './kit.js';
 import { createMaterials } from './materials.js';
+import { FLOOR, PAPER, SKY, SUN } from '../data/look.js';
 
-const LIFT = 0.7; // how far the slabs float over the sheet
-const PAPER = '#efece6';
 
 export async function createStage(canvas, { still = false, forceWebGL = false } = {}) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL });
@@ -19,19 +18,17 @@ export async function createStage(canvas, { still = false, forceWebGL = false } 
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  const scene = new THREE.Scene(), cam = createCamera(), m = createMaterials();
+  const scene = new THREE.Scene(), cam = createCamera(), m = await createMaterials(renderer);
   scene.background = new THREE.Color(PAPER);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.34;
-  scene.add(new THREE.HemisphereLight('#ffffff', '#cfc8bb', 1.5));
-  const sun = new THREE.DirectionalLight('#fff1dc', 1.7);
+  const sun = new THREE.DirectionalLight(SUN.color, SUN.strength);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
-  sun.shadow.radius = 9; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.12; sun.shadow.intensity = 0.62;
+  sun.shadow.radius = 5; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
   scene.add(sun, sun.target);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshLambertMaterial({ color: '#f8f6f1', emissive: '#3b3934' }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = -1.35 - LIFT; floor.receiveShadow = true;
+  const sheet = new THREE.MeshStandardNodeMaterial({ color: PAPER, roughness: 1 });
+  sheet.lightMapNode = vec3(...SKY).mul(Math.PI);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), sheet);
+  floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR; floor.receiveShadow = true;
   scene.add(floor);
 
   const world = new THREE.Group(), links = new THREE.Group();
@@ -43,13 +40,17 @@ export async function createStage(canvas, { still = false, forceWebGL = false } 
   scenePass.setMRT(mrt({ output, normal: normalView }));
   const colour = scenePass.getTextureNode('output'), shade = ao(scenePass.getTextureNode('depth'), scenePass.getTextureNode('normal'), cam.camera);
   shade.resolutionScale = 1;
-  shade.radius.value = 0.9; shade.thickness.value = 0.6; shade.distanceExponent.value = 1.6; shade.scale.value = 1.15; shade.samples.value = 16;
-  // the shading is warm, as paper shades: never a grey film
-  const lit = vec4(colour.rgb.mul(mix(vec3(0.62, 0.55, 0.45), vec3(float(1)), shade.getTextureNode().r)), 1);
+  // only a touch of contact shading: the still pieces already carry theirs, baked
+  shade.radius.value = 0.35; shade.thickness.value = 0.4; shade.distanceExponent.value = 1.6; shade.scale.value = 0.8; shade.samples.value = 12;
+  const lit = colour.rgb.mul(mix(vec3(0.82, 0.78, 0.72), vec3(float(1)), shade.getTextureNode().r));
+  const glow = bloom(vec4(lit, 1), 0.22, 0.45, 1.25);
+  // the light falls off softly away from the top left, as on a photographed table
+  const falloff = mix(float(1), float(0.86), smoothstep(0.35, 1.15, screenUV.sub(vec3(0.3, 0.2, 0).xy).length()));
   post.outputColorTransform = false;
-  post.outputNode = smaa(lit.renderOutput());
+  const developed = vec4(lit.add(glow.rgb).mul(falloff), 1).renderOutput();
+  post.outputNode = vec4(smaa(developed).rgb.add(hash(screenCoordinate.x.add(screenCoordinate.y.mul(4099))).sub(0.5).mul(0.012)), 1);
 
-  const drop = (group) => { group.traverse((o) => o.geometry?.dispose()); group.clear(); };
+  const drop = (group) => { group.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); group.clear(); };
   /** `list` holds one entry per project: { project, place, seats, resting }. */
   function setWorld(list) {
     drop(world); drop(links);
@@ -86,10 +87,10 @@ export async function createStage(canvas, { still = false, forceWebGL = false } 
           fence(bag, m, [a]); fence(bag, m, [b]);
           thread(bag, m, [a[0], 0.85, a[2]], [b[0], 0.85, b[2]], 0.7, 0.035);
         }
-        if (waiting) { used.add(waiting); bridge(bag, edge(c, 1, -4.1), edge(next, -1, -4.1), waiting); }
+        if (waiting) { used.add(waiting); bridge(bag, edge(c, 1, -4), edge(next, -1, -4), waiting); }
         else if (c.project.working || next.project.working) {
           const mesh = new THREE.Mesh(plane(), m.paperShade);
-          mesh.castShadow = true; mesh.scale.setScalar(1.7); links.add(mesh);
+          mesh.castShadow = true; mesh.scale.setScalar(1.45); links.add(mesh);
           lively.push({ kind: 'courier', mesh, from: edge(c, 1, dx ? -0.4 : 0.4), to: edge(next, -1, dx ? -0.4 : 0.4), phase: (c.cell[0] * 3 + c.cell[1] * 5 + dz) * 1.3 });
         }
       }
@@ -98,20 +99,25 @@ export async function createStage(canvas, { still = false, forceWebGL = false } 
     for (const c of clusters) if (!used.has(c) && c.alerts.some((s) => s.status === 'waiting')) sealAt([c.origin[0] - 2, 4.6, c.origin[2] + 1], c, true);
     links.add(bag.build());
   }
+  /** A strip of paper folded like a fan, laid from slab to slab, the seal resting in its middle. */
   function bridge(bag, a, b, owner) {
-    const n = 9, side = new THREE.Vector3(b[2] - a[2], 0, a[0] - b[0]).normalize().multiplyScalar(1.35);
-    const at = (i, s) => [a[0] + ((b[0] - a[0]) * i) / n + side.x * s, 0.05 + Math.sin((i / n) * Math.PI) * 2.3 + (i % 2 ? 0.42 : 0), a[2] + ((b[2] - a[2]) * i) / n + side.z * s];
+    const n = 8, side = new THREE.Vector3(b[2] - a[2], 0, a[0] - b[0]).normalize();
+    const at = (i, s) => {
+      const u = i / n, peak = i % 2, wide = peak ? 1.3 : 0.9;
+      return [a[0] + (b[0] - a[0]) * u + side.x * s * wide, 0.45 + Math.sin(u * Math.PI) * 0.35 + (peak ? (s ? 0.75 : 0.45) : 0), a[2] + (b[2] - a[2]) * u + side.z * s * wide];
+    };
     const tris = [];
-    for (let i = 0; i < n; i++) tris.push([at(i, -1), at(i + 1, -1), at(i + 1, 1)], [at(i, -1), at(i + 1, 1), at(i, 1)]);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(2), 3)); g.computeVertexNormals();
-    bag.add(m.paper, g);
-    sealAt([(a[0] + b[0]) / 2, 2.8, (a[2] + b[2]) / 2], owner, false);
+    for (let i = 0; i < n; i++) {
+      const mid = [(at(i, 0)[0] + at(i + 1, 0)[0]) / 2, (at(i, 0)[1] + at(i + 1, 0)[1]) / 2 - 0.08, (at(i, 0)[2] + at(i + 1, 0)[2]) / 2];
+      tris.push([at(i, -1), at(i + 1, -1), mid], [at(i + 1, -1), at(i + 1, 1), mid], [at(i + 1, 1), at(i, 1), mid], [at(i, 1), at(i, -1), mid]);
+    }
+    bag.add(m.paperShade, facets(tris));
+    sealAt([(a[0] + b[0]) / 2, 1.85, (a[2] + b[2]) / 2], owner, false);
   }
   function sealAt(at, owner, floating) {
     const group = seal(m.wax), agent = owner.alerts.find((s) => s.status === 'waiting');
-    group.position.set(...at); group.scale.setScalar(1.7);
-    const box = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.8, 12), m.hidden);
+    group.position.set(...at); group.scale.setScalar(1.35);
+    const box = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 1, 12), m.hidden);
     box.userData = { id: agent.id, key: owner.project.key };
     group.add(box); picks.push(box); links.add(group);
     bridges.push({ at: [at[0], at[1] + 0.4, at[2]], agent, key: owner.project.key });
@@ -122,8 +128,7 @@ export async function createStage(canvas, { still = false, forceWebGL = false } 
   function lightUp() {
     const xs = outline.map((p) => p[0]), zs = outline.map((p) => p[2]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = (Math.min(...zs) + Math.max(...zs)) / 2, r = Math.max(14, Math.hypot(Math.max(...xs) - cx, Math.max(...zs) - cz) + 8);
-    // high, from the left of the screen, a little behind
-    const side = new THREE.Vector3(-Math.cos(AZIMUTH), 1.45, Math.sin(AZIMUTH) * 0.25).normalize();
+    const side = new THREE.Vector3(...SUN.from).normalize();
     sun.target.position.set(cx, 0, cz); sun.position.set(cx, 0, cz).addScaledVector(side, r * 2.5);
     Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r * 6 });
     sun.shadow.camera.updateProjectionMatrix();
@@ -149,6 +154,7 @@ export async function createStage(canvas, { still = false, forceWebGL = false } 
   const ray = new THREE.Raycaster();
   return {
     cam,
+    scene,
     setWorld,
     get clusters() { return clusters; },
     get seals() { return bridges; },

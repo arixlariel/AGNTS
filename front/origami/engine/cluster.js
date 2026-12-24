@@ -1,88 +1,166 @@
 // One cluster per project: a floating slab of concrete and paper, its architecture and a desk for every agent on it.
 import * as THREE from 'three/webgpu';
 import { GARDEN_COLOR, pigmentOf } from '../../../shared/palette.js';
+import { FLOOR, FLOOR_SPAN } from '../data/look.js';
 import { figureOf, isAlert } from '../data/world.js';
-import { Bag, beetle, crane, crumple, envelope, fence, foldedCube, lantern, plane, stairs, star } from './kit.js';
+import { Bag, beetle, crane, crumple, envelope, crownCube, foldedCube, foldedRoof, lantern, plane, stairs, star, fence } from './kit.js';
 
 export const HALF = 5.4;
-const TOP = 0; // the walking surface of the slab
 
-/** The slab, split in tiles of two materials as on the concept, floating a little over the sheet. */
-function slab(bag, m, variant) {
-  const tiles = [
-    [[-5.4, -2.2, 'concrete'], [-2.2, 2.8, 'slab'], [2.8, 5.4, 'concrete']],
-    [[-5.4, 0.4, 'concrete'], [0.4, 5.4, 'concreteDark']],
-    [[-5.4, 1.8, 'slab'], [1.8, 5.4, 'concrete']],
-  ][variant];
-  for (const [from, to, material] of tiles) bag.block(m[material], to - from - 0.06, 1.35, HALF * 2, [(from + to) / 2, TOP - 1.35, 0], { bevel: 0.1 });
-}
+const Y0 = -1.35; // the underside of a slab
+/** A piece of the slab itself: from x0..x1, z0..z1, from the underside up to `top`. */
+const plot = (bag, material, x0, x1, z0, z1, top = 0) => bag.block(material, x1 - x0 - 0.05, top - Y0, z1 - z0 - 0.05, [(x0 + x1) / 2, Y0, (z0 + z1) / 2], { bevel: 0.09 });
 
 const SEATS = [
-  // core: along the front floor and the wings
-  [[-1.6, 0, 2.6], [1.8, 0, 3.4], [-3.4, 0, 3.8], [3.7, 0, 1.5], [-3.8, 0, 1.2], [1.2, 0, 0.9], [3.8, 0, 4.1], [-0.4, 0, 4.4]],
-  // office: two under the pavilion, the rest on the floor in front
-  [[-0.2, 0, 3], [1.6, 0.9, -2.6], [3.7, 0.9, -2], [3.2, 0, 3.4], [-2.6, 0, 3.8], [1.6, 0, 1], [1.2, 0, 4.4], [4.1, 0, 1]],
+  // core: the paper floor in front of the folded cube
+  [[1.9, 0, 2.2], [3.9, 0, 1], [0, 0, 3.6], [3.5, 0, 3.5], [-2.2, 0, 0.7], [1.9, 0, 0], [1.8, 0, 3.9], [-4.2, 0, 0.2]],
+  // office: the floor in front, two under the pavilion
+  [[0.1, 0, 3.2], [2.4, 0, 3.4], [1.6, 0.6, -2.7], [3.6, 0.6, -2.7], [-4.1, 0, 3.9], [0.3, 0, 0.8], [2.4, 0, 1.3], [4.4, 0, 3.6]],
   // stacked blocks
-  [[-3.4, 0, 3], [-1, 0, 3.9], [1.3, 0, 3.6], [-3.9, 0, 0.4], [-4, 0, -2.6], [-1.3, 0, 1.6], [3.4, 1.4, 3], [1.4, 0, 1.7]],
+  [[-0.9, 0, 1.9], [1.5, 0, 2.3], [4.1, 0, 2.2], [-0.8, 0, 4], [1.7, 0, 4.2], [4.1, 0, 4.1], [-3.9, 0.8, 3.9], [4.2, 1.2, -3.8]],
 ];
 
-/** Each architecture builds its landmark and says where its lantern bulbs and sparks are. */
+/** An inverted U of concrete, a bench by the foot of the folded cube. */
+function bench(bag, m, x, z, along) {
+  const [w, d] = along === 'x' ? [2.3, 0.9] : [0.9, 2.3];
+  bag.block(m.concrete, w, 0.28, d, [x, 0.72, z], { bevel: 0.04 });
+  for (const k of [-1, 1]) bag.block(m.concrete, along === 'x' ? 0.3 : w, 0.74, along === 'x' ? d : 0.3, [x + (along === 'x' ? k * (w / 2 - 0.15) : 0), 0, z + (along === 'x' ? 0 : k * (d / 2 - 0.15))], { bevel: 0.03 });
+}
+/** Two copper pipes that leave a wall level and turn down into the floor. */
+function pipes(bag, m, from, to, floor, gap = [0, 0, 0.42], r = 0.13) {
+  for (const k of [0, 1]) {
+    const o = gap.map((v) => v * k), [x0, y0, z0] = from.map((v, i) => v + o[i]), [x1, , z1] = to.map((v, i) => v + o[i]);
+    bag.tube(m.copper, [[x0, y0, z0], [x1 - (x1 - x0) * 0.16, y0, z1 - (z1 - z0) * 0.16], [x1, y0 - 0.3, z1], [x1, floor, z1]], r);
+    bag.add(m.copper, new THREE.CylinderGeometry(r * 1.5, r * 1.5, 0.1, 12), { at: [x1, floor + 0.05, z1] });
+  }
+}
+/** A warm light left on inside something. */
+const window_ = (bag, m, w, h, at, turn = 0) => bag.add(m.glow, new THREE.PlaneGeometry(w, h), { at, turn, keepUV: true });
+
+/** Each architecture: its plot of slab, its landmark, its fence, and where its lamps and sparks are. */
 const BUILD = [
-  function core(bag, m, lit, size) {
-    for (const s of [-1, 1]) {
-      bag.block(m.concrete, 2.5, 1.25, 4.6, [s * 4.1, 0, -2.6]);
-      lantern(bag, m, [s * 4.1, 1.25, -1.5], lit, 1);
+  function core(bag, m) {
+    plot(bag, m.slab, -5.4, 1.4, -5.4, 1.4); plot(bag, m.slab, -1.4, 5.4, 1.4, 5.4); plot(bag, m.slab, 1.4, 5.4, -1.4, 1.4);
+    plot(bag, m.concrete, -5.4, -1.4, 1.4, 5.4, 0.55); plot(bag, m.concrete, 1.4, 5.4, -5.4, -1.4, 0.55);
+    const s = 1.65, at = [-2, s + 0.02, -2];
+    bag.add(m.paper, crownCube(s), { at });
+    bag.add(m.glow, new THREE.BoxGeometry(s * 1.05, s * 1.05, s * 1.05), { at: [at[0], at[1] - 0.05, at[2]], keepUV: true });
+    bag.add(m.paper, star(0.4, 2.6), { at: [at[0], at[1] + s * 0.2 + 0.75, at[2]], turn: 0.78 });
+    bench(bag, m, 0.35, -2.2, 'z'); bench(bag, m, -2.2, 0.35, 'x');
+    lantern(bag, m, [-3.5, 0.55, 3.3]); lantern(bag, m, [3.3, 0.55, -3.5]);
+    pipes(bag, m, [-0.45, 2.45, -2.7], [2.1, 0, -2.7], 0.55);
+    pipes(bag, m, [-2.55, 0.9, 2.2], [-2.55, 0, 3], 0.55, [0.45, 0, 0], 0.11);
+    stairs(bag, m.concrete, [3.5, 0, 0.1], [3.5, 0.55, -1.4], 1.8, 3);
+    bag.add(m.paper, crane(), { at: [0.2, 0, 1.9], turn: 2.5, size: 2 });
+    fence(bag, m, [[-0.9, 0, 4.95], [1.4, 0, 4.95], [3.4, 0, 4.95], [4.95, 0, 4.95], [4.95, 0, 2.6], [4.95, 0, 0.3]]);
+    fence(bag, m, [[-4.95, 0.55, 1.9], [-4.95, 0.55, 4.95]]);
+    return { bulbs: [[-3.5, 1.9, 3.3], [3.3, 1.9, -3.5]], sparks: [2.1, 1.2, -2.3] };
+  },
+  function office(bag, m) {
+    plot(bag, m.concrete, -5.4, 5.4, -1, 5.4); plot(bag, m.concreteDark, -5.4, -1, -5.4, -1);
+    plot(bag, m.concrete, -1, 5.4, -5.4, -1, 0.6);
+    bag.block(m.concrete, 3.7, 0.7, 3.6, [-3.45, 0, -0.1], { bevel: 0.06 });
+    bag.block(m.concreteDark, 1.8, 2.3, 1.9, [-4.35, 0, -4.2]);
+    // an open room of creased paper: two walls and a roof, its front open to the floor
+    const room = foldedCube(1.3, 0.13, [0, 2, 3, 5]);
+    bag.add(m.paper, room, { at: [-3.6, 2.02, -0.1] });
+    for (const z of [-0.5, 0.5]) { bag.block(m.wood, 0.8, 0.09, 0.55, [-3.6, 1.2, z - 0.1], { bevel: 0.02 }); bag.block(m.wood, 0.7, 0.5, 0.45, [-3.6, 0.7, z - 0.1], { bevel: 0.03 }); }
+    bag.add(m.bulb, new THREE.SphereGeometry(0.16, 14, 10), { at: [-4.2, 2.5, -0.5] });
+    // the pavilion: four posts under a creased roof
+    for (const x of [0.5, 4.7]) for (const z of [-4.5, -1.5]) bag.block(m.wood, 0.17, 1.75, 0.17, [x, 0.6, z], { bevel: 0.03 });
+    bag.add(m.paper, foldedRoof(2.45, 1.9, 0.75), { at: [2.6, 2.35, -3] });
+    for (const z of [-4.5, -1.5]) bag.block(m.wood, 4.35, 0.12, 0.12, [2.6, 2.23, z], { bevel: 0.02 });
+    stairs(bag, m.concrete, [-3.4, 0, 3.2], [-3.4, 0.7, 1.7], 2, 4);
+    stairs(bag, m.concrete, [4.3, 0, 0], [4.3, 0.6, -1], 1.7, 3);
+    for (const [x, y, z] of [[-1.25, 0.7, 1.1], [5.0, 0.6, -1.5]]) {
+      bag.add(m.wood, new THREE.CylinderGeometry(0.24, 0.28, 0.18, 14), { at: [x, y + 0.09, z] });
+      bag.add(m.bulb, new THREE.SphereGeometry(0.21, 16, 12), { at: [x, y + 0.45, z], size: [1, 1.3, 1] });
     }
-    bag.block(m.concreteDark, 4.6, 0.9, 4, [0, 0, -2.6]);
-    bag.block(m.concreteDark, 1.3, 1.5, 1.2, [-2.2, 0, -0.9]);
-    bag.block(m.concrete, 1.3, 1.1, 1.2, [2.2, 0, -0.9]);
-    const s = 1.55 * size;
-    bag.add(m.paper, foldedCube(s), { at: [0, 0.9 + s, -2.6] });
-    bag.add(m.paper, star(0.5 * size, 2.3), { at: [0, 0.9 + s * 2 + 0.55, -2.6], turn: 0.6 });
-    for (const dz of [0, 0.5]) bag.tube(m.copper, [[s, 2.9, -2.4 + dz], [3, 2.9, -2.4 + dz], [3, 2.9, -0.4 + dz], [3, 0.1, -0.4 + dz]], 0.13);
-    stairs(bag, m.concrete, [3.7, 0, 1], [3.7, 1.25, -0.3], 1.6, 5);
-    return { bulbs: [[-4.1, 2.4, -1.5], [4.1, 2.4, -1.5]], sparks: [3, 2.9, -0.4] };
+    pipes(bag, m, [-2.2, 1.15, -0.2], [-2.2, 0, 2.15], 0, [0.3, 0, 0], 0.11);
+    pipes(bag, m, [0.6, 1.2, -2], [0.6, 0, -0.65], 0, [0.3, 0, 0], 0.11);
+    bag.block(m.concrete, 1.5, 0.55, 1.4, [4.6, 0, 1.9]);
+    bag.add(m.paperShade, crumple(0.5, seeded(5)), { at: [4.6, 0.98, 1.9] });
+    fence(bag, m, [[-1.6, 0, 4.95], [1.2, 0, 4.95], [3.3, 0, 4.95], [4.95, 0, 4.95], [4.95, 0, 2.9]]);
+    return { bulbs: [[-1.25, 1.2, 1.1], [5, 1.1, -1.5]], sparks: [4.9, 1.3, -1] };
   },
-  function office(bag, m, lit, size) {
-    bag.block(m.concrete, 5.2, 0.9, 4.8, [2.6, 0, -2.6]);
-    bag.block(m.concreteDark, 2.6, 2.8, 2.2, [-0.9, 0, -4.1]);
-    const s = 1.45 * size;
-    bag.add(m.paper, foldedCube(s, 0.2), { at: [-3.3, s + 0.06, -0.6], turn: 0.12 });
-    bag.block(m.concreteDark, 2.4, 0.5, 2.4, [-3.3, 0, -3.3]);
-    bag.add(m.paper, foldedCube(0.8, 0.22), { at: [-3.3, 1.3, -3.3], turn: 0.5 });
-    // the pavilion: four posts under a folded roof
-    for (const x of [0.5, 4.8]) for (const z of [-4.3, -0.8]) bag.block(m.wood, 0.17, 2.55, 0.17, [x, 0.9, z], { bevel: 0.03 });
-    const roof = new THREE.ConeGeometry(3.5, 1.15, 4, 1).rotateY(Math.PI / 4);
-    bag.add(m.paper, roof, { at: [2.65, 4, -2.55], size: [1, 1, 0.85] });
-    bag.add(m.paper, star(0.22, 2), { at: [2.65, 4.75, -2.55] });
-    stairs(bag, m.concrete, [-1.4, 0, 1.9], [0.4, 0.9, -0.2], 1.7, 5);
-    for (const [x, z] of [[0.9, -0.7], [4.7, 0.2]]) { bag.rod(m.wood, [x, 0.9, z], [x, 1.5, z], 0.05); bag.add(lit ? m.bulb : m.lanternOff, new THREE.SphereGeometry(0.2, 12, 8), { at: [x, 1.66, z] }); }
-    bag.tube(m.copper, [[-0.9, 2.2, -2.9], [-0.9, 2.2, -1.9], [-0.9, 0.1, -1.9]], 0.12);
-    return { bulbs: [[0.9, 1.7, -0.7], [4.7, 1.7, 0.2]], sparks: [4.9, 1.2, -0.3] };
-  },
-  function stacked(bag, m, lit, size) {
-    bag.block(m.concrete, 3.6, 1.4, 6.2, [3.6, 0, 2.2]);
-    stairs(bag, m.concreteDark, [3.9, 1.4, 1.2], [3.9, 3, -1.6], 2.2, 7);
-    bag.block(m.concreteDark, 2, 3.4, 2.4, [-4.2, 0, -4.2].map((v, i) => (i === 0 ? -2.6 : v)));
-    bag.block(m.paper, 4.4 * size, 2.2, 4, [0.6, 0, -2.8]);
-    bag.block(m.paperShade, 2.6, 1.3, 2.6, [1.7, 2.2, -3]);
-    bag.block(m.paper, 3, 1.5, 2.2, [-0.6, 2.2, -3.4]);
-    bag.block(m.paper, 2.2, 1.1, 2, [-0.9, 3.7, -3.4]);
-    bag.block(m.paper, 1.4, 1.4, 2.4, [-1.5, 0, 0.1]);
-    bag.block(m.paperShade, 2.4, 0.5, 1.6, [1, 0, -0.1]);
-    for (let i = 0; i < 4; i++) bag.block(m.wood, 0.17, 1.6, 0.17, [0 + i * 0.45, 0.5, -0.72], { bevel: 0.03 });
-    beetle(bag, m.paperShade, [-1, 4.8, -3.3], 0.6, 1.3);
-    beetle(bag, m.paperShade, [-2.8, 0, 1.6], -0.4, 1.1);
-    for (const dx of [0, 0.4]) bag.tube(m.copper, [[2.8, 3.1, -3 + dx], [3.4 + dx, 3.1, -3 + dx], [3.4 + dx, 1.4, -1.5]], 0.11);
-    bag.tube(m.copper, [[-1.5, 0.9, 1.3], [0.4, 0.9, 1.3], [0.4, 0.1, 1.3]], 0.11);
-    if (lit) bag.add(m.bulb, new THREE.BoxGeometry(0.5, 0.7, 0.06), { at: [0.9, 1.1, -0.79] });
-    return { bulbs: [[0.9, 1.3, -0.3]], sparks: [4.6, 1.9, 0.6] };
+  function stacked(bag, m) {
+    plot(bag, m.slab, -2.2, 5.4, -1.2, 5.4); plot(bag, m.slab, -5.4, 1.8, -5.4, -1.2); plot(bag, m.slab, -2.8, -2.2, -1.2, 0.8);
+    plot(bag, m.concrete, -5.4, -2.2, 0.8, 5.4, 0.8); plot(bag, m.concreteDark, -5.4, -2.8, -2.2, 0.8, 2.2);
+    plot(bag, m.concreteDark, -5.4, -2.8, -5.4, -2.2, 0); plot(bag, m.concrete, 1.8, 5.4, -5.4, -1.2, 1.2);
+    bag.block(m.slab, 4.4, 1.6, 3.6, [-0.5, 0, -3.1], { bevel: 0.05 });
+    bag.block(m.paperShade, 2.9, 1.35, 2.5, [-0.8, 1.6, -3.4], { bevel: 0.04 });
+    // the top cube, with a lit alcove where a crane waits
+    bag.block(m.slab, 1.95, 0.3, 2, [-1.25, 2.95, -3.5], { bevel: 0.03 });
+    bag.block(m.slab, 0.55, 1.1, 2, [-1.95, 3.25, -3.5], { bevel: 0.03 });
+    bag.block(m.slab, 1.4, 1.1, 0.55, [-0.98, 3.25, -4.23], { bevel: 0.03 });
+    bag.block(m.slab, 1.95, 0.3, 2, [-1.25, 4.35, -3.5], { bevel: 0.03 });
+    window_(bag, m, 1.3, 1.05, [-0.97, 3.79, -3.93]);
+    bag.add(m.paper, crane(), { at: [-0.8, 3.22, -3.15], turn: 1.2, size: 0.9 });
+    // the portico, with its columns and a light behind them
+    bag.block(m.slab, 0.45, 1.05, 1.5, [-2.3, 0, -0.6], { bevel: 0.03 });
+    bag.block(m.slab, 0.45, 1.05, 1.5, [-0.1, 0, -0.6], { bevel: 0.03 });
+    bag.block(m.slab, 2.65, 0.36, 1.5, [-1.2, 1.05, -0.6], { bevel: 0.03 });
+    window_(bag, m, 1.75, 1.05, [-1.2, 0.53, -1.28]);
+    for (let i = 0; i < 4; i++) bag.rod(m.wood, [-1.84 + i * 0.43, 0, -0.35], [-1.84 + i * 0.43, 1.05, -0.35], 0.095, 12);
+    // an annex under a little creased roof
+    bag.block(m.paperShade, 1.6, 1.05, 1.9, [1, 0, -0.3], { bevel: 0.03 });
+    bag.add(m.paper, foldedRoof(1, 1.12, 0.42), { at: [1, 1.05, -0.3] });
+    stairs(bag, m.concrete, [3.7, 0, 0.9], [3.7, 1.2, -1.2], 2.1, 6);
+    beetle(bag, m.paperShade, [-1.2, 4.65, -3.5], 0.6, 1.35);
+    beetle(bag, m.paperShade, [-3.8, 0.8, 1.9], -0.4, 1.35);
+    pipes(bag, m, [0.65, 2.5, -3.1], [2.4, 0, -3.1], 1.2, [0, 0, 0.45], 0.12);
+    bag.tube(m.copper, [[0.2, 0.55, 0.75], [1.7, 0.55, 0.85], [2.15, 0.55, 0.45], [2.15, 0, 0.35]], 0.1);
+    fence(bag, m, [[-4.95, 0.8, 1.4], [-4.95, 0.8, 3.2], [-4.95, 0.8, 4.95], [-2.6, 0.8, 4.95]]);
+    fence(bag, m, [[-1.4, 0, 4.95], [1, 0, 4.95], [3, 0, 4.95], [4.95, 0, 4.95]]);
+    return { bulbs: [[-1.2, 0.8, -0.9], [-0.97, 3.8, -3.6]], sparks: [4.4, 1.3, -2] };
   },
 ];
 
+/** A fixed sequence of numbers, so every fold comes out the same wherever it is built. */
+function seeded(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646; }
+
+/** Stands in for the materials where only their names are wanted. */
+export const names = () => { const made = {}; return new Proxy({}, { get: (_, name) => (made[name] ??= { name }) }); };
+
+/** The still part of a cluster: what is folded once, lit in Blender and shared by every project of its kind. */
+export function architecture(m, variant) {
+  const bag = new Bag(), made = BUILD[variant](bag, m);
+  return { ...made, group: bag.build() };
+}
+
+const folded = new Map();
+/** The same still part, built once per kind and dressed for a project: with its lightmaps, lamps on or off. */
+function dressed(m, variant, lit) {
+  if (!folded.has(variant)) folded.set(variant, architecture(names(), variant));
+  const made = folded.get(variant), set = m.arch(variant, lit), group = new THREE.Group();
+  for (const { geometry, material } of made.group.children) {
+    const corners = set.uv[material.name];
+    if (corners && !geometry.attributes.uv1 && corners.length === geometry.attributes.position.count * 2) geometry.setAttribute('uv1', new THREE.BufferAttribute(corners, 2, true));
+    const mesh = new THREE.Mesh(geometry, set[material.name]);
+    geometry.userData.shared = true;
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  const shade = m.shade(variant);
+  if (shade) {
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(FLOOR_SPAN, FLOOR_SPAN).rotateX(-Math.PI / 2), shade);
+    sheet.position.y = FLOOR + 0.02;
+    group.add(sheet);
+  }
+  return { ...made, group };
+}
+
+const GROWN = 1.16;
 /** A desk, its stool, the sheet on the floor dyed with the agent's colour and the figure that stands for it. */
-function station(bag, m, s, at, rnd) {
-  const [x, y, z] = at, pigment = pigmentOf(s), color = GARDEN_COLOR[pigment], done = pigment === 'salvia';
+function station(into, m, s, at, rnd) {
+  // folded at the origin, then grown a little and set in its place
+  const bag = new Bag(), [x, y, z] = [0, 0, 0];
+  const place = (v) => v.map((n, i) => n * GROWN + at[i]);
+  const done_ = (live) => {
+    for (const [material, list] of bag.parts) for (const g of list) { g.scale(GROWN, GROWN, GROWN).translate(...at); if (!into.parts.has(material)) into.parts.set(material, []); into.parts.get(material).push(g); }
+    return live && { ...live, at: place(live.at) };
+  };
+  const pigment = pigmentOf(s), color = GARDEN_COLOR[pigment], done = pigment === 'salvia';
   const dyed = m.dye(color, done ? 0.55 : 0.92), turn = -0.12 + rnd() * 0.24;
   bag.block(m.dye(color, done ? 0.4 : 0.75), 1.7, 0.05, 1.5, [x, y, z], { turn: turn + 0.08, bevel: 0.01 });
   bag.block(m.wood, 1.25, 0.1, 0.85, [x, y + 0.62, z], { turn, bevel: 0.03 });
@@ -93,28 +171,27 @@ function station(bag, m, s, at, rnd) {
   const top = [x + 0.12, y + 0.72, z - 0.06];
   if (s.state === 'working') { bag.rod(m.brass, [x - 0.5, y + 0.72, z - 0.28], [x - 0.42, y + 1.18, z - 0.2], 0.028); bag.add(m.bulb, new THREE.SphereGeometry(0.11, 10, 8), { at: [x - 0.4, y + 1.22, z - 0.18] }); }
   const figure = figureOf(s);
-  if (figure === 'crane') return { live: 'crane', at: top, material: dyed };
+  if (figure === 'crane') return done_({ live: 'crane', at: top, material: dyed });
   if (figure === 'envelope') {
     bag.add(dyed, envelope(), { at: [top[0], top[1] + 0.05, top[2]], turn: turn + 0.2 });
     bag.add(m.wax, new THREE.CylinderGeometry(0.15, 0.16, 0.07, 14), { at: [top[0], top[1] + 0.12, top[2]] });
-    return { live: 'flag', at: [top[0], top[1] + 0.85, top[2]], material: dyed };
+    return done_({ live: 'flag', at: [top[0], top[1] + 0.85, top[2]], material: dyed });
   }
   if (figure === 'crumple') bag.add(dyed, crumple(0.36, rnd), { at: [top[0], top[1] + 0.3, top[2]] });
   else if (figure === 'star') bag.add(dyed, star(0.24, 2.4), { at: [top[0], top[1] + 0.5, top[2]], turn: 0.5 });
   else if (figure === 'beetle') beetle(bag, dyed, top, 0.7, 0.85);
-  else if (figure === 'plane') return { live: 'dart', at: [top[0], top[1] + 0.5, top[2]], material: dyed };
+  else if (figure === 'plane') return done_({ live: 'dart', at: [top[0], top[1] + 0.5, top[2]], material: dyed });
   else bag.add(dyed, foldedCube(0.24, 0.24), { at: [top[0], top[1] + 0.25, top[2]], turn: 0.6 });
-  return null;
+  return done_(null);
 }
 
 /**
  * Everything one project shows, around its own origin. `lively` are the pieces that move, `picks` invisible boxes to click and
  * `spots` where its labels are pinned.
  */
-export function buildCluster(m, { seats, minis }, { variant, resting, working, agents }) {
+export function buildCluster(m, { seats, minis }, { variant, resting, working }) {
   const group = new THREE.Group(), bag = new Bag(), lively = [], picks = [], spots = new Map();
-  let seed = 11 + variant * 97;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const rnd = seeded(11 + variant * 97);
   const pick = (w, h, d, at, data) => { const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m.hidden); box.position.set(at[0], at[1] + h / 2, at[2]); box.userData = data; group.add(box); picks.push(box); };
   const move = (kind, geometry, material, at, phase) => { const mesh = new THREE.Mesh(geometry, material); mesh.position.set(...at); mesh.castShadow = true; group.add(mesh); lively.push({ kind, mesh, at, phase }); return mesh; };
 
@@ -129,21 +206,16 @@ export function buildCluster(m, { seats, minis }, { variant, resting, working, a
     return { group, lively, picks, spots, half: 3.5 };
   }
 
-  slab(bag, m, variant);
-  const size = Math.min(1.25, 0.92 + agents * 0.025);
-  const { bulbs, sparks } = BUILD[variant](bag, m, working > 0, size);
-  const corner = HALF - 0.45;
-  fence(bag, m, [[-corner, 0, 2.6], [-corner, 0, corner], [-1.8, 0, corner], [1.8, 0, corner]].concat(variant === 2 ? [] : [[corner, 0, corner], [corner, 0, 2.6]]));
-  if (variant === 0) bag.add(m.paper, crane(), { at: [0.1, 0, 2.2], turn: 2.3, size: 2 });
-
+  const { group: built, bulbs, sparks } = dressed(m, variant, working > 0);
+  group.add(built);
   const places = SEATS[variant];
   seats.forEach((s, i) => {
     const at = places[i], live = station(bag, m, s, at, rnd);
-    if (live?.live === 'crane') move('crane', crane(), live.material, live.at, i * 1.7).scale.setScalar(0.68);
-    if (live?.live === 'dart') move('dart', plane(), live.material, live.at, i * 2.3).scale.setScalar(0.62);
+    if (live?.live === 'crane') move('crane', crane(), live.material, live.at, i * 1.7).scale.setScalar(0.79);
+    if (live?.live === 'dart') move('dart', plane(), live.material, live.at, i * 2.3).scale.setScalar(0.72);
     if (live?.live === 'flag') move('flag', new THREE.OctahedronGeometry(0.26).scale(1, 1.5, 1), m.wax, live.at, i);
-    pick(1.8, 1.9, 1.8, [at[0], at[1], at[2] + 0.15], { id: s.id });
-    spots.set(s.id, [at[0], at[1] + 1.3, at[2]]);
+    pick(1.7, 1.7, 1.7, [at[0], at[1], at[2] + 0.15], { id: s.id });
+    spots.set(s.id, [at[0], at[1] + 1.5, at[2]]);
   });
   const beside = new Map();
   for (const { agent, seat } of minis) {

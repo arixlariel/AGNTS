@@ -14,6 +14,9 @@ body.keys :focus-visible { outline: 1px dashed var(--ink); outline-offset: 2px; 
 #sheet:active { cursor: grabbing; }
 #sheet.over { cursor: pointer; }
 .ready #sheet { opacity: 1; }
+/* close up, the maquettes pass under the captions: a wash of paper keeps them readable */
+footer::before { content: ""; position: absolute; z-index: -1; inset: -34px -36px -20px; background: linear-gradient(rgba(236, 232, 224, 0), rgba(236, 232, 224, .92) 62%); }
+#title p { text-shadow: 0 0 6px #f1ede5, 0 0 14px #f1ede5; }
 /* the daylight of the concept, falling from the upper left */
 #light { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(118deg, rgba(255, 252, 244, .34), rgba(255, 252, 244, 0) 42%, rgba(92, 78, 56, .07)); }
 
@@ -21,7 +24,7 @@ body.keys :focus-visible { outline: 1px dashed var(--ink); outline-offset: 2px; 
 #title p { font-size: clamp(15px, 1.7vw, 24px); letter-spacing: .02em; text-transform: uppercase; }
 #title::after { content: ""; display: block; width: 148px; height: 9px; margin-top: 10px; background: linear-gradient(var(--soft), var(--soft)) 0 0 / 56px 2px, linear-gradient(var(--soft), var(--soft)) 0 7px / 92px 2px; background-repeat: no-repeat; opacity: .45; }
 
-footer { position: absolute; left: 36px; right: 36px; bottom: 20px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--soft); pointer-events: none; }
+footer { isolation: isolate; position: absolute; left: 36px; right: 36px; bottom: 20px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; text-transform: uppercase; letter-spacing: .03em; color: var(--soft); pointer-events: none; }
 footer nav { display: flex; flex-wrap: wrap; gap: 6px 22px; }
 footer button { pointer-events: auto; text-transform: inherit; letter-spacing: inherit; }
 footer button b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }

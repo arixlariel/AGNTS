@@ -1,62 +1,114 @@
-// Paper, concrete, wood, brass, copper, wax and lantern light, with their grain drawn by code.
+// Paper, concrete, wood, brass, copper, wax and lamp light. What stands still is lit by the lightmaps baked in
+// Blender (tools/origami); what moves or changes is lit by an even sky. The sun is live for both.
 import * as THREE from 'three/webgpu';
+import { float, mix, normalWorld, texture, uv, vec3 } from 'three/tsl';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { BAKED, COLORS, LAMP, RANGE, SKY } from '../data/look.js';
 
-let seed = 7;
-export const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-
-function canvasTexture(size, paint, color = false) {
-  const el = document.createElement('canvas'); el.width = el.height = size;
-  paint(el.getContext('2d'), size);
-  const t = new THREE.CanvasTexture(el);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
-  if (color) t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-/** A grain of soft blotches and specks around white, to multiply a colour with. */
-const grain = (blotch, speck, fibres = 0) => canvasTexture(256, (g, n) => {
-  g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, n, n);
-  const dot = (x, y, r, a, light, soft) => {
-    const tone = light ? '255,255,255' : '0,0,0';
-    for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) {
-      if (soft) { const fade = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r); fade.addColorStop(0, `rgba(${tone},${a})`); fade.addColorStop(1, `rgba(${tone},0)`); g.fillStyle = fade; } else g.fillStyle = `rgba(${tone},${a})`;
-      g.beginPath(); g.arc(x + dx, y + dy, r, 0, 7); g.fill();
-    }
-  };
-  for (let i = 0; i < 70; i++) dot(rand() * n, rand() * n, 8 + rand() * 30, blotch * 2 * rand(), rand() < 0.5, true);
-  for (let i = 0; i < 1400; i++) dot(rand() * n, rand() * n, 0.4 + rand() * 1.1, speck * rand(), rand() < 0.3);
-  g.lineWidth = 0.7;
-  for (let i = 0; i < fibres; i++) { const x = rand() * n, y = rand() * n, a = rand() * 6.3, l = 4 + rand() * 12; g.strokeStyle = `rgba(120,96,60,${0.12 * rand()})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
-}, true);
+const ASSETS = new URL('../assets/', import.meta.url);
+/** What an even sky above and the lit paper below send to a face, by how much it looks up. */
+const ambient = () => mix(vec3(0.49, 0.47, 0.43), vec3(...SKY), normalWorld.y.mul(0.5).add(0.5)).mul(Math.PI);
 
 /** Washi stretched on a frame of thin slats. */
-const washi = () => canvasTexture(128, (g, n) => {
-  const glow = g.createRadialGradient(n / 2, n * 0.55, 6, n / 2, n / 2, n * 0.75);
-  glow.addColorStop(0, '#fff6dc'); glow.addColorStop(0.6, '#ffd990'); glow.addColorStop(1, '#e3a654');
-  g.fillStyle = glow; g.fillRect(0, 0, n, n);
-  g.fillStyle = '#7a5630';
-  for (let i = 0; i <= 3; i++) g.fillRect((i * (n - 5)) / 3, 0, 5, n);
-  for (let i = 0; i <= 4; i++) g.fillRect(0, (i * (n - 4)) / 4, n, 4);
-}, true);
+function washi() {
+  const el = document.createElement('canvas'); el.width = el.height = 128;
+  const g = el.getContext('2d'), glow = g.createRadialGradient(64, 70, 4, 64, 64, 96);
+  glow.addColorStop(0, '#ffffff'); glow.addColorStop(0.55, '#f2e2c4'); glow.addColorStop(1, '#a98c62');
+  g.fillStyle = glow; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(el);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
-export function createMaterials() {
-  const paperMap = grain(0.035, 0.05, 420), stoneMap = grain(0.055, 0.2), woodMap = grain(0.09, 0.14, 160), lanternMap = washi();
-  const std = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.92, metalness: 0, ...extra });
-  const paper = (color) => std(color, { map: paperMap, flatShading: true, side: THREE.DoubleSide });
+/** Loads the grain, the lightmaps and where each corner lands on them. Without them the page still draws, unbaked. */
+export async function createMaterials(renderer) {
+  const loader = new THREE.TextureLoader(), at = (name) => new URL(name, ASSETS).href;
+  const load = async (name, { colour = false, repeat = false } = {}) => {
+    const t = await loader.loadAsync(at(name)).catch(() => null);
+    if (!t) return null;
+    if (colour) t.colorSpace = THREE.SRGBColorSpace;
+    if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    return t;
+  };
+  const [paperMap, paperN, stoneMap, stoneN, woodMap] = await Promise.all([
+    load('paper.jpg', { colour: true, repeat: true }), load('paper_n.jpg', { repeat: true }),
+    load('concrete.jpg', { colour: true, repeat: true }), load('concrete_n.jpg', { repeat: true }), load('wood.jpg', { colour: true, repeat: true }),
+  ]);
+  const baked = await fetch(at('bake.json')).then((r) => r.json()).catch(() => ({}));
+  const kinds = await Promise.all([0, 1, 2].map(async (v) => {
+    const [sky, lamps, floor, corners] = await Promise.all([load(`${v}-sky.png`), load(`${v}-lamps.png`), load(`${v}-floor.png`), fetch(at(`${v}-uv.bin`)).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]);
+    const lm = {};
+    if (corners && baked[v]) {
+      let offset = 0;
+      for (const [name, vertices] of baked[v].parts) { lm[name] = new Uint16Array(corners, offset, vertices * 2); offset += vertices * 4; }
+    }
+    return { sky, lamps, floor, uv: lm };
+  }));
+
+  const pmrem = new THREE.PMREMGenerator(renderer), room = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const lanternMap = washi();
+  const std = (color, extra) => {
+    const m = new THREE.MeshStandardNodeMaterial({ color, roughness: 0.92, metalness: 0, ...extra });
+    m.lightMapNode = ambient();
+    return m;
+  };
+  const grain = { paper: [paperMap, paperN, 0.5], paperShade: [paperMap, paperN, 0.5], slab: [paperMap, paperN, 0.4], concrete: [stoneMap, stoneN, 0.7], concreteDark: [stoneMap, stoneN, 0.7], wood: [woodMap, null, 0] };
+  const grained = (name, extra) => {
+    const [map, normalMap, depth] = grain[name], paper = name.startsWith('paper');
+    return std(COLORS[name], { map, normalMap, normalScale: new THREE.Vector2(depth, depth), flatShading: false, side: paper ? THREE.DoubleSide : THREE.FrontSide, roughness: name === 'wood' ? 0.7 : 0.92, ...extra });
+  };
+  const metal = (color) => std(color, { metalness: 1, roughness: 0.3, envMap: room, envMapIntensity: 0.75 });
+  const lamp = (color, name, extra) => {
+    const [r, g, b, strength] = LAMP[name];
+    return std(color, { emissive: new THREE.Color(r, g, b), emissiveIntensity: strength, ...extra });
+  };
   const all = {
-    paper: paper('#f3ead6'), paperShade: paper('#e6dac0'), slab: std('#f1e7d1', { map: paperMap }), concrete: std('#c3beb4', { map: stoneMap }), concreteDark: std('#ada89f', { map: stoneMap }),
-    wood: std('#c59c66', { map: woodMap, roughness: 0.7 }), brass: std('#b99350', { metalness: 0.85, roughness: 0.32 }), copper: std('#c47a4e', { metalness: 0.85, roughness: 0.3 }),
-    thread: std('#a8262c', { roughness: 0.6 }), wax: std('#a5181d', { roughness: 0.3 }), ink: std('#4a4741'),
-    lantern: new THREE.MeshStandardMaterial({ color: '#f1dcb4', map: lanternMap, emissive: '#ffffff', emissiveMap: lanternMap, emissiveIntensity: 0.62, roughness: 0.9 }),
+    paper: grained('paper'), paperShade: grained('paperShade'), slab: grained('slab'), concrete: grained('concrete'), concreteDark: grained('concreteDark'), wood: grained('wood'),
+    brass: metal(COLORS.brass), copper: metal(COLORS.copper), thread: std(COLORS.thread, { roughness: 0.6 }),
+    wax: std('#86141a', { roughness: 0.4, envMap: room, envMapIntensity: 0.25 }), ink: std('#4a4741'),
+    lantern: lamp('#8a7350', 'lantern', { map: lanternMap, emissiveMap: lanternMap }), bulb: lamp('#fff0d0', 'bulb'), glow: lamp('#c9a56c', 'glow'),
     lanternOff: std('#d8cbb0', { map: lanternMap }),
-    bulb: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd68a').multiplyScalar(1.5) }),
-    spark: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9a2e').multiplyScalar(2.2) }),
+    spark: new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9a2e').multiplyScalar(5) }),
     hidden: new THREE.MeshBasicMaterial({ visible: false }),
   };
+
+  for (const [name, m] of Object.entries(all)) if (m.isMaterial) m.name = name;
+  const sets = new Map();
+  /** The materials of the still part of one kind of cluster, with its lamps on or off. */
+  all.arch = (variant, lit) => {
+    const key = `${variant} ${lit}`;
+    if (sets.has(key)) return sets.get(key);
+    const { sky, lamps, uv: corners } = kinds[variant], set = { ...all, uv: corners };
+    if (sky && lamps) {
+      const square = (map) => texture(map, uv(1)).rgb.pow(2);
+      const light = square(sky).mul(RANGE.sky).add(square(lamps).mul(float(lit ? RANGE.lamps : 0))).mul(Math.PI);
+      for (const name of BAKED) { const m = grained(name); m.name = name; m.lightMapNode = light; set[name] = m; }
+    }
+    if (!lit) Object.assign(set, { lantern: all.lanternOff, bulb: all.lanternOff, glow: all.paperShade });
+    sets.set(key, set);
+    return set;
+  };
+
+  const shades = new Map();
+  /** How much of the sky the floor under a slab still sees, to multiply the sheet with. */
+  all.shade = (variant) => {
+    const map = kinds[variant].floor;
+    if (!map) return null;
+    if (!shades.has(variant)) {
+      const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true, toneMapped: false });
+      m.colorNode = mix(vec3(1), texture(map).rgb.pow(2), 0.62);
+      m.name = 'shade';
+      shades.set(variant, m);
+    }
+    return shades.get(variant);
+  };
+
   const tinted = new Map();
   /** Paper dyed with a status colour: `strength` of the colour over cream. */
   all.dye = (hex, strength = 0.85) => {
     const key = `${hex} ${strength}`;
-    if (!tinted.has(key)) tinted.set(key, paper(new THREE.Color('#f3ead6').lerp(new THREE.Color(hex), strength)));
+    if (!tinted.has(key)) { const m = grained('paper', { color: new THREE.Color(COLORS.paper).lerp(new THREE.Color(hex), strength), flatShading: true }); m.name = 'dye'; tinted.set(key, m); }
     return tinted.get(key);
   };
   return all;

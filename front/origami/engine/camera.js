@@ -20,7 +20,7 @@ export function createCamera() {
     probe.aspect = cam.vw / cam.vh; probe.updateProjectionMatrix();
     for (let i = 0; i < 30; i++) {
       const d = (lo + hi) / 2; aim(probe, x, z, d);
-      const fits = points.every((p) => { v.set(...p).project(probe); return Math.abs(v.x) < (cam.vw < 700 ? 0.96 : 0.84) && v.y < 0.84 && v.y > -0.84; });
+      const fits = points.every((p) => { v.set(...p).project(probe); return Math.abs(v.x) < (cam.vw < 700 ? 0.96 : 0.9) && v.y < 0.86 && v.y > -0.86; });
       if (fits) hi = d; else lo = d;
     }
     return hi;
