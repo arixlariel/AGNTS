@@ -10,6 +10,7 @@ uniform sampler2D envMap, shadowMap;
 uniform mat4 sunMatrix;
 uniform vec3 sunDir, sunColor, sh[9];
 uniform vec4 roomBox;      // x0, x1, z0, z1
+uniform vec4 winBox;       // y0, y1, z0, z1 of the window in the wall at x0
 uniform float roomHeight, envTop;
 uniform vec3 envAt;
 
@@ -36,6 +37,10 @@ vec3 irradiance(vec3 n) {
 
 // ---- the sun through the window: sharp near what casts the shadow, soft far from it
 float sunShadow(vec3 p, vec3 n, vec2 frag) {
+  if (p.x > roomBox.x && sunDir.x < 0.) {
+    vec3 out_ = p + sunDir * ((roomBox.x - p.x) / sunDir.x);
+    if (out_.y < winBox.x - .05 || out_.y > winBox.y + .05 || out_.z < winBox.z - .05 || out_.z > winBox.w + .05) return 0.;
+  }
   vec4 q = sunMatrix * vec4(p + n * .006, 1.);
   vec3 s = q.xyz / q.w * .5 + .5;
   if (any(lessThan(s, vec3(0.))) || any(greaterThan(s, vec3(1.)))) return 1.;
@@ -97,6 +102,12 @@ in vec2 vUv, vLm;
 uniform sampler2D map, nrMap, metalMap, lightMap, shadeMap, mirrorMap;
 uniform vec3 tint;
 uniform float roughness, metalness, lightTop, mirrored, shadeOn[6];
+#ifdef EMIT
+uniform vec3 glow;
+#endif
+#ifdef BENCH
+uniform vec3 lampAt;          // the bulb of the desk lamp of this bench
+#endif
 uniform vec2 tableAt[6], resolution;
 uniform vec4 trays[${max}];   // x, z, radius, 0
 uniform vec4 balls[64];       // what floats: x, y, z, radius
@@ -115,6 +126,9 @@ vec3 lightAt(vec2 at) {
 }
 
 void main() {
+#ifdef YARD
+  if (vP.x < roomBox.x - 3.6) discard;   // beyond the terrace there is the garden
+#endif
   vec3 V = normalize(cameraPosition - vP), G = normalize(vN);
   if (gl_FrontFacing == (mirrored > .5)) G = -G;
   vec3 N = G, albedo = tint;
@@ -183,10 +197,6 @@ void main() {
   float nl = max(dot(N, sunDir), 0.);
   if (dot(G, sunDir) > 0.) sun *= sunShadow(vP, G, gl_FragCoord.xy);
   else sun = 0.;
-#ifdef FLOOR
-  // the sun comes over the far wall, which shades the strip at its foot; the shadow map is too coarse for the seam
-  if (sunDir.z < 0. && vP.z < roomBox.z + .05) sun = 0.;
-#endif
 #ifdef CUTOUT
   // a leaf lets some of the sun through
   sun = sunShadow(vP, sunDir, gl_FragCoord.xy);
@@ -197,6 +207,19 @@ void main() {
   color += through;
 #endif
   color += sunSpecular(N, V, f0, rough) * sun;
+#ifdef BENCH
+  // the desk lamp is lit: a warm cone falling on the oak
+  {
+    vec3 to = lampAt - vP;
+    float d2 = max(dot(to, to), .02);
+    vec3 l = to / sqrt(d2);
+    float cone = smoothstep(.45, .85, l.y);
+    color += diffuse * vec3(1., .62, .32) * max(dot(N, l), 0.) * cone * .11 / d2 * ao;
+  }
+#endif
+#ifdef EMIT
+  color += glow;
+#endif
 
   // the reflection of the room, dimmed where little light arrives
   vec3 R = reflect(-V, N);

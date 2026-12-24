@@ -198,7 +198,8 @@ export async function createStage(canvas) {
     return (framed = { key, az, el, dist: far, target });
   }
   const farthest = () => Math.max(4, home().dist * 1.35);
-  const cam = { az: 0.05, el: 0.75, dist: 3.6, target: [0, TOP, 0] };
+  // it opens from across the room and closes in: the way in
+  const cam = { az: -0.55, el: 0.72, dist: 5.2, target: [0, TOP, 0] };
   const goal = { az: REST_AZ, el: REST_EL, dist: 2.6, target: [0, TOP + 0.08, 0], free: true };
   let idleFor = 0;
   const nearest = (angle, to) => to + Math.round((angle - to) / TAU) * TAU;
@@ -226,7 +227,7 @@ export async function createStage(canvas) {
   const view = { pos: [0, 2, 3], fwd: [0, 0, -1], right: [1, 0, 0], up: [0, 1, 0], map: [2, -1, -2, 1], still: false };
   // (w, h) is the visible stage, (cw, ch) what is rendered. In cinema mode the canvas is the whole window and
   // the stage is a window onto it, so the stage can change size every frame without reallocating anything.
-  let w = 1, h = 1, cw = 1, ch = 1, ox = 0, oy = 0, shift = 0, wide = false, lens = FOV, roll = 0;
+  let w = 1, h = 1, cw = 1, ch = 1, ox = 0, oy = 0, shift = 0, pushed = 0, push = 0, wide = false, lens = FOV, roll = 0;
 
   /** From a point of the room to pixels of the stage. */
   function toScreen(x, y, z) {
@@ -423,7 +424,10 @@ export async function createStage(canvas) {
       const rest = home();
       if (rest.key !== goal.key) Object.assign(goal, { key: rest.key, target: [...rest.target], dist: rest.dist, el: rest.el, az: nearest(cam.az, rest.az) });
     }
-    const k = 1 - Math.exp(-3.2 * dt);
+    // the way in is taken slowly enough to be seen; with reduced motion there is no way in
+    const k = calm ? 1 : 1 - Math.exp(-(t < 3.5 ? 1.25 : 3.2) * dt);
+    push += (pushed - push) * (calm ? 1 : 1 - Math.exp(-2.2 * dt));
+    const dist = cam.dist * (1 - 0.17 * push);
     const before = [...view.pos, ...view.right, ...view.up, ...view.map];
     cam.az += (goal.az - cam.az) * k;
     cam.el += (goal.el - cam.el) * k;
@@ -441,10 +445,10 @@ export async function createStage(canvas) {
     const right = r0.map((v, i) => v * cr + u0[i] * sr), up = u0.map((v, i) => v * cr - r0[i] * sr);
     // never through a wall or the ceiling: the camera comes closer instead
     const at = { x: cam.target[0], y: cam.target[1], z: cam.target[2] };
-    const near = Math.min(cam.dist, reachIn(at, { x: back[0], y: back[1], z: back[2] }));
+    const near = Math.min(dist, reachIn(at, { x: back[0], y: back[1], z: back[2] }));
     view.pos = cam.target.map((v, i) => v + back[i] * near);
     // where a wall holds the camera closer than asked, a wider lens keeps the same things in frame
-    const fov = Math.min(Math.max(lens, 80), (360 / Math.PI) * Math.atan(Math.tan((lens * Math.PI) / 360) * (cam.dist / near)));
+    const fov = Math.min(Math.max(lens, 80), (360 / Math.PI) * Math.atan(Math.tan((lens * Math.PI) / 360) * (dist / near)));
     const tan = Math.tan((fov * Math.PI) / 360);
     view.fwd = back.map((v) => -v);
     view.right = right.map((v) => v * tan * aspect);
@@ -473,6 +477,8 @@ export async function createStage(canvas) {
     benches: () => [...benches],
     /** Render the whole window (for cinema mode) or just the stage. */
     setWide: (on) => { wide = on; resize(); },
+    /** Cinema closes in on the benches; leaving it pulls back out. */
+    cinema: (on) => { pushed = on ? 1 : 0; idleFor = 0; },
     onFrame: (fn) => { frameFns.add(fn); return () => frameFns.delete(fn); },
     /** Callouts: what needs you or is busy, and what is looked at. The rest keep quiet until the pointer is on them. */
     anchors() {

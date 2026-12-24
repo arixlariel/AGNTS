@@ -171,8 +171,10 @@ try {
   const kept = await room.page.evaluate(() => [document.getElementById('app').classList.contains('cinema'), document.querySelector('.dial strong').textContent, document.getElementById('app').className]);
   check('cinema and the field dials survive a reload', kept[0] && kept[1] === '1.05', kept.join(' '));
   await room.page.waitForTimeout(1500);
-  await room.page.keyboard.press('f'); await room.page.waitForTimeout(600);
-  check('F is not a shortcut', (await size()).width === 1600);
+  await room.page.keyboard.press('f'); await room.page.waitForTimeout(1500);
+  check('F leaves cinema', (await size()).width < 1600);
+  await room.page.keyboard.press('f'); await room.page.waitForTimeout(1500);
+  check('and F enters it again', (await size()).width === 1600);
   await room.page.locator('.logo').click(); await room.page.waitForTimeout(1500);
   check('the logo leaves it and the canvas is the stage again', Math.abs((await size()).width - before.width) < 2);
   const azimuth = () => room.page.evaluate(() => window.__stage.azimuth);

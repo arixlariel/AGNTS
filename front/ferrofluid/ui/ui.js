@@ -60,6 +60,7 @@ export function createUI(stage) {
     if (on === app.classList.contains('cinema')) return;
     clearTimeout(narrowing);
     stage.setWide(true);
+    stage.cinema?.(on);
     app.classList.toggle('cinema', on);
     logo.setAttribute('aria-pressed', String(on));
     keep('cinema', on);
@@ -165,6 +166,7 @@ export function createUI(stage) {
     else if (key === ' ' && !onButton) { e.preventDefault(); pulse(state.selection?.type === 'project' ? state.selection.id : null); }
     else if (e.repeat) return;
     else if (key === '/') { e.preventDefault(); palette.open(); }
+    else if (key === 'f') cinema();
     else if (key === 'r') resetView();
     else if (key === 'n') nextAlert();
   });

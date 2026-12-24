@@ -3,7 +3,7 @@
 import * as THREE from '/vendor/three/build/three.module.js';
 import { COMMON, SURFACE_VS, SURFACE_FS, DEPTH_VS, DEPTH_FS, ENV_LODS } from './shaders.js';
 import { createLife } from './liquid.js';
-import { SEATS, TABLES, MAX_POOLS } from './layout.js';
+import { SEATS, TABLES, MAX_POOLS, TOP } from './layout.js';
 
 const ASSETS = new URL('../../assets/', import.meta.url);
 export const EXPOSURE = 3.0;
@@ -143,7 +143,7 @@ export async function createRenderer(canvas) {
     envMap: { value: env.texture }, shadowMap: { value: shadow.texture },
     sunMatrix: { value: new THREE.Matrix4().multiplyMatrices(sunCam.projectionMatrix, sunCam.matrixWorldInverse) },
     sunDir: { value: sunDir }, sunColor: { value: new THREE.Vector3(...room.sun.color) }, sh: { value: env.sh },
-    roomBox: { value: new THREE.Vector4(x0, x1, z0, z1) }, roomHeight: { value: H }, envTop: { value: room.env.x }, envAt: { value: new THREE.Vector3(...room.env.at) },
+    roomBox: { value: new THREE.Vector4(x0, x1, z0, z1) }, winBox: { value: new THREE.Vector4(room.window.y0, room.window.y1, room.window.z0, room.window.z1) }, roomHeight: { value: H }, envTop: { value: room.env.x }, envAt: { value: new THREE.Vector3(...room.env.at) },
   };
   const bench = {
     trays: { value: Array.from({ length: MAX_POOLS }, () => new THREE.Vector4()) }, trayCount: { value: 0 },
@@ -160,8 +160,18 @@ export async function createRenderer(canvas) {
   const lightmaps = {};
   await Promise.all(Object.entries(room.light).map(async ([name, l]) => { lightmaps[name] = { texture: await texture(l.f, { repeat: false }), top: l.x }; }));
   const empty = new THREE.Texture();
+  // where the bulb of each desk lamp is: the middle of the part of the model that is its light
+  const lamps = TABLES.map(([x, z]) => new THREE.Vector3(x, TOP + 0.45, z));
   for (const e of room.meshes) {
+    if (e.mat !== 'desk_lamp_arm_01_light') continue;
+    const n = Number(e.group.slice(1)), box = new THREE.Box3().setFromArray(new Float32Array(bytes, ...e.p));
+    box.getCenter(lamps[n]);
+  }
+  for (const e of room.meshes) {
+    // the wall of the old yard gave way to a garden
+    if (e.group === 'out' && e.mat === 'outside') continue;
     const m = room.materials[e.mat];
+    const glow = /_glass$/.test(e.mat) ? [2.6, 1.5, 0.62] : /_light$/.test(e.mat) ? [1.5, 0.95, 0.45] : null;
     const g = new THREE.BufferGeometry();
     const view = (Type, [at, n]) => new Type(bytes, at, n);
     g.setAttribute('position', new THREE.BufferAttribute(view(Float32Array, e.p), 3));
@@ -178,12 +188,12 @@ export async function createRenderer(canvas) {
 
     const lit = lightmaps[e.group];
     const isFloor = e.group === 'floor', isTop = e.group.startsWith('top');
-    const defines = { ...(e.lm && { LIGHTMAP: 1 }), ...(m.d && { USE_TEX: 1 }), ...(m.n && { USE_NR: 1 }), ...(m.m && { USE_METAL: 1 }), ...(m.alpha && { CUTOUT: 1 }), ...(isFloor && { FLOOR: 1 }), ...(isTop && { BENCH: 1 }) };
+    const defines = { ...(e.lm && { LIGHTMAP: 1 }), ...(m.d && { USE_TEX: 1 }), ...(m.n && { USE_NR: 1 }), ...(m.m && { USE_METAL: 1 }), ...(m.alpha && { CUTOUT: 1 }), ...(isFloor && { FLOOR: 1 }), ...(isTop && { BENCH: 1 }), ...(glow && { EMIT: 1 }), ...(e.group === 'out' && e.mat === 'ground' && { YARD: 1 }) };
     const [map, nrMap, metalMap] = await Promise.all([m.d ? texture(m.d, { srgb: true }) : empty, m.n ? texture(m.n) : empty, m.m ? texture(m.m) : empty]);
     const material = new THREE.ShaderMaterial({
       defines, side: THREE.DoubleSide, vertexShader: SURFACE_VS, fragmentShader: SURFACE_FS(MAX_POOLS),
       uniforms: {
-        ...shared, ...(isTop && bench), ...(isFloor && floor), mirrored: { value: 0 },
+        ...shared, ...(isTop && { ...bench, lampAt: { value: lamps[+e.group.slice(3)] } }), ...(glow && { glow: { value: new THREE.Vector3(...glow) } }), ...(isFloor && floor), mirrored: { value: 0 },
         map: { value: map }, nrMap: { value: nrMap }, metalMap: { value: metalMap }, tint: { value: new THREE.Vector3(...m.color) }, roughness: { value: m.rough }, metalness: { value: m.metal },
         lightMap: { value: lit?.texture || empty }, lightTop: { value: lit?.top || 1 },
       },
@@ -193,7 +203,7 @@ export async function createRenderer(canvas) {
     mesh.userData.group = e.group;
     scene.add(mesh);
     let depth = null;
-    if (e.group !== 'out') {
+    if (e.group !== 'out' && !glow) {
       depth = new THREE.Mesh(g, new THREE.ShaderMaterial({ defines: m.alpha ? { CUTOUT: 1 } : {}, side: THREE.DoubleSide, vertexShader: DEPTH_VS, fragmentShader: DEPTH_FS, uniforms: { map: { value: map } } }));
       shadowScene.add(depth);
     }
@@ -245,6 +255,24 @@ export async function createRenderer(canvas) {
   }));
   dishDepth.frustumCulled = false;
   shadowScene.add(dishDepth);
+
+  // ---- what is outside: a photograph of a garden (Poly Haven, studio_garden, CC0), infinitely far away
+  const photo = await texture('garden.jpg', { repeat: false });
+  const garden = new THREE.Mesh(new THREE.SphereGeometry(30, 48, 24), new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, side: THREE.BackSide, depthWrite: false, uniforms: { map: { value: photo } },
+    vertexShader: 'out vec3 d; void main() { d = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.); }',
+    fragmentShader: `precision highp float; uniform sampler2D map; in vec3 d; out vec4 outColor;
+      void main() {
+        vec3 n = normalize(d);
+        // the cut of the photograph holds 216 degrees round and from 58 above to 50 below
+        float u = .30 + atan(-n.z, -n.x) / 6.2831853, v = .5 - asin(clamp(n.y, -1., 1.)) / 3.1415927;
+        vec3 c = texture(map, vec2(u / .6, 1. - (v - .18) / .6)).rgb;
+        outColor = vec4(pow(c, vec3(2.2)) * .42, 1.);
+      }`,
+  }));
+  garden.frustumCulled = false;
+  garden.renderOrder = 1;
+  scene.add(garden);
 
   // ---- the window glass: it only reflects
   const win = room.window;
