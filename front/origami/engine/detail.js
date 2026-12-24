@@ -288,12 +288,25 @@ function mover(build) {
  */
 export function traffic(m, slabs, spacing, seed) {
   const rnd = seeded(seed), y = FLOOR, half = spacing / 2, out = [];
-  const xs = slabs.map((s) => Math.round(s[0] / spacing)), zs = slabs.map((s) => Math.round(s[1] / spacing));
-  const x0 = Math.min(...xs) * spacing - half, x1 = Math.max(...xs) * spacing + half, z0 = Math.min(...zs) * spacing - half, z1 = Math.max(...zs) * spacing + half;
-  // a way along every line between cells, across the whole model
+  // a way along every unbroken run of street: cars do not cross the bare table
+  const lines = new Map();
+  for (const [sx, sz] of slabs) {
+    const cx = Math.round(sx / spacing), cz = Math.round(sz / spacing);
+    for (const [axis, at, from] of [['x', cx - 0.5, cz], ['x', cx + 0.5, cz], ['z', cz - 0.5, cx], ['z', cz + 0.5, cx]]) {
+      if (!lines.has(`${axis} ${at}`)) lines.set(`${axis} ${at}`, new Set());
+      lines.get(`${axis} ${at}`).add(from);
+    }
+  }
   const ways = [];
-  for (let x = x0; x <= x1 + 0.1; x += spacing) ways.push([[x, z0], [x, z1]]);
-  for (let z = z0; z <= z1 + 0.1; z += spacing) ways.push([[x0, z], [x1, z]]);
+  for (const [key, cellsAlong] of lines) {
+    const [axis, at] = key.split(' '), across = Number(at) * spacing, sorted = [...cellsAlong].sort((a, b) => a - b);
+    for (let i = 0, start = 0; i < sorted.length; i++) {
+      if (sorted[i + 1] === sorted[i] + 1) continue;
+      const a = sorted[start] * spacing - half, b = sorted[i] * spacing + half;
+      ways.push(axis === 'x' ? [[across, a], [across, b]] : [[a, across], [b, across]]);
+      start = i + 1;
+    }
+  }
   const dark = m.toy('#35322e', 0.6);
   for (const [a, b] of ways) {
     const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz), side = [-dz / length, dx / length];
@@ -322,4 +335,20 @@ export function traffic(m, slabs, spacing, seed) {
     }
   }
   return out;
+}
+
+/** A project at rest: a quiet square of trees and benches around its folded parcel. */
+export function garden(m, seed) {
+  const bag = new Bag(), things = kit(bag, m), rnd = seeded(seed);
+  for (let i = 0; i < 28; i++) {
+    // round the edge, where the parcel leaves room
+    const side = i % 4, along = (rnd() - 0.5) * 6, out = 2.45 + rnd() * 0.65;
+    const at = [side < 2 ? along : (side === 2 ? out : -out), 0, side < 2 ? (side ? out : -out) : along], roll = rnd();
+    if (roll < 0.3) things.pine(at, rnd, 0.9 + rnd() * 0.5);
+    else if (roll < 0.55) things.tree(at, rnd, 0.9 + rnd() * 0.4);
+    else if (roll < 0.66) things.seat(at, rnd);
+    else if (roll < 0.74) things.lampPost(at, false);
+    else things.tuft(at, rnd);
+  }
+  return bag.build();
 }

@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { GARDEN_COLOR, pigmentOf } from '../../../shared/palette.js';
 import { FLOOR, FLOOR_SPAN } from '../data/look.js';
 import { figureOf, isAlert } from '../data/world.js';
-import { decorate, heights } from './detail.js';
+import { decorate, garden, heights } from './detail.js';
 import { Bag, beetle, crane, crumple, envelope, crownCube, foldedCube, foldedRoof, lantern, plane, stairs, star, fence } from './kit.js';
 
 export const HALF = 5.4;
@@ -203,6 +203,7 @@ export function buildCluster(m, { seats, minis }, { variant, resting, working, d
     bag.add(m.paperShade, foldedCube(1.35, 0.08), { at: [0, 1.36, 0], turn: 0.4 });
     bag.add(m.thread, new THREE.TorusGeometry(1.92, 0.045, 6, 4), { at: [0, 1.36, 0], tilt: [Math.PI / 2, 0], turn: 0.4 + Math.PI / 4 });
     group.add(bag.build());
+    if (detail) group.add(garden(m, 41 + variant));
     pick(7, 3, 7, [0, -0.5, 0], { resting: true });
     spots.set('name', [2.6, -0.4, 2.6]);
     return { group, lively, picks, spots, half: 3.5 };

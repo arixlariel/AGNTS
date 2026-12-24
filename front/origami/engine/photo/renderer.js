@@ -62,6 +62,9 @@ export async function createPhoto(canvas, images) {
   let row = 0, pass = 0, band = 64, inFlight = false, width = 0, height = 0, view = '', shown = false, lost = false;
   const restart = () => { row = 0; pass = 0; shown = false; };
   device.lost.then(() => { lost = true; canvas.style.opacity = 0; });
+  // without the worker or with a card that complains there is no photograph, only the drawn picture
+  const fail = (e) => { console.warn('Sin foto trazada:', e.message || e.error?.message); lost = true; canvas.style.opacity = 0; };
+  worker.onerror = fail; device.onuncapturederror = fail;
 
   let latest = null, building = false;
   /** Takes the still part of the scene. Nothing is rebuilt when it shows the same as before. */
@@ -77,6 +80,7 @@ export async function createPhoto(canvas, images) {
     building = true;
     while (latest) {
       const next = latest;
+      if (lost) break;
       latest = null;
       // a world too big to trace stays drawn
       if (next.pos.length / 9 > 1_600_000) { canvas.style.opacity = 0; continue; }
@@ -159,9 +163,9 @@ export async function createPhoto(canvas, images) {
     resize,
     forget,
     /** True once the traced picture covers the drawn one. */
-    get covering() { return shown; },
+    get covering() { return shown && !lost; },
     get triangles() { return triangles; },
-    get refining() { return Boolean(world) && pass < ENOUGH; },
+    get refining() { return !lost && Boolean(world) && pass < ENOUGH; },
     get samples() { return pass; },
     hide() { canvas.style.opacity = 0; restart(); view = ''; },
     /** One turn: some more rows of samples, and the picture so far with the moving pieces over it. */

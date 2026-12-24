@@ -74,7 +74,7 @@ Cada proyecto es un clúster de papel y hormigón con su arquitectura (núcleo p
 
 Arrastrar, WASD o flechas mueven; la rueda, `+` y `-` acercan; `⌘K`/`Ctrl+K` o `/` busca; `N` va al siguiente que te espera; `F` lo ve todo y `Esc` cierra. `?demo=1` enseña datos de ejemplo y `?gl=1` fuerza WebGL2.
 
-Las maquetas se pliegan por código y su luz indirecta (cielo, rebotes y lámparas) va horneada en Blender dentro de `front/origami/assets`; el navegador añade el sol y las sombras de lo que se mueve. No hay imágenes ni modelos de fuera: las texturas de papel, hormigón y madera las genera `tools/origami/textures.py`. Si cambias una maqueta o la luz, vuelve a hornear con `tools/origami/bake.sh` (necesita Blender 5; unos cinco minutos en un M1 Pro).
+Se ve como una ciudad de juguete sobre una mesa: cada proyecto es una manzana de papel y hormigón, con sus calles, casas, árboles, gente y coches. Con la cámara quieta y un navegador con WebGPU, la escena se traza con rayos (sol, cielo, lámparas y una lente pequeña) y se va afinando sola en unos segundos; mientras mueves la cámara, o sin WebGPU, se dibuja con la luz indirecta horneada en Blender (`front/origami/assets`). No se usan modelos de fuera. El hormigón y el roble son texturas escaneadas CC0 (ver `tools/origami/source`); el papel lo genera `tools/origami/textures.py`. Si cambias una maqueta o la luz, vuelve a hornear con `tools/origami/bake.sh` (necesita Blender 5; unos seis minutos en un M1 Pro). Con más de 16 proyectos se quitan los detalles pequeños para que siga yendo fluido.
 
 ## Dentro del chat
 

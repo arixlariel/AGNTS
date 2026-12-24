@@ -1,7 +1,7 @@
 {
   "name": "Agent Origami",
   "short_name": "Origami",
-  "description": "Tus agentes de código como maquetas de papel: un clúster por proyecto.",
+  "description": "Tus agentes de código en una ciudad de papel en miniatura: un clúster por proyecto.",
   "lang": "es",
   "start_url": "/",
   "display": "standalone",
