@@ -1,4 +1,4 @@
-// La línea de Tinta: la tinta del padre corre hasta su agente, ancha al salir y como un pelo al llegar.
+// La línea de Tinta: la tinta del padre corre hasta su agente, ancha al salir y en punta por los dos cabos.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ink } from '../../front/canvas/ink.js';
@@ -18,9 +18,12 @@ test('línea de Tinta: va del padre al hijo y se afina por el camino', () => {
   const [{ path }] = draw(agent('hijo', 300, 120), agent('padre', 100, 50)), end = path.pts.length / 2 - 1, tip = middle(path, end);
   assert.ok(Math.hypot(...middle(path, 0)) < 1e-6, 'sale del centro del padre');
   assert.ok(Math.hypot(tip[0] - 200, tip[1] - 70) < 1e-6, 'llega al centro del hijo');
-  assert.ok(across(path, 0) > across(path, end) * 3);
+  assert.ok(across(path, 0) < 1e-6 && across(path, end) < 1e-6, 'los dos cabos acaban en punta, sin corte');
+  const early = Math.round(end * 0.2), late = Math.round(end * 0.8);
+  assert.ok(across(path, early) > across(path, late) * 2);
   const [far] = draw(agent('hijo', 300, 120), agent('padre', 100, 50), 0.02);
-  assert.ok(across(far.path, end) * 0.02 > 1.2, 'de lejos no desaparece');
+  assert.ok(across(far.path, Math.round(end / 2)) * 0.02 > 1.2, 'de lejos no desaparece');
+  assert.ok(across(far.path, end) < 1e-6, 'de lejos tampoco se corta');
 });
 
 test('línea de Tinta: lleva el color del padre y cambia con él', () => {

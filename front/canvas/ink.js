@@ -164,9 +164,11 @@ function drawDrop({ ctx, t, sprite }, e, u, a) {
   return true;
 }
 
-// Reguero: la tinta de un agente corre por el papel mojado hasta los que ha lanzado, ancha al salir y fina como un pelo al llegar.
+// Reguero: la tinta de un agente corre por el papel mojado hasta los que ha lanzado, ancha al salir y afilada en punta por los dos cabos.
 // Son tres cintas, de la aguada al nervio, y unas gotas. El trazado se guarda mientras nada se mueva
 const RUN = 72, COATS = [[2.1, 0.17], [1.35, 0.2], [0.5, 0.42]]; // tramos del trazado; anchura y opacidad de cada cinta
+// cuánto queda del ancho en el punto f del trazado: a cero en los cabos, un pico corto al salir y uno largo al llegar
+export const tipOf = (f) => Math.min(1, f / 0.14) ** 0.8 * Math.min(1, (1 - f) / 0.45) ** 1.15;
 function runOf(e, p, px) {
   const dx = Math.round((e.x - p.x) * 32) / 32, dy = Math.round((e.y - p.y) * 32) / 32, grown = sstep(e.vis), was = e.run;
   const thin = 1.3 / 2 ** (Math.round(Math.log2(px) * 3) / 3); // de lejos no baja de un píxel; a saltos, para no rehacerlo en cada paso del zoom
@@ -177,7 +179,7 @@ function runOf(e, p, px) {
   const pts = Array.from({ length: RUN + 1 }, (_, i) => at(i / RUN * grown));
   const half = pts.map((_, i) => { // medio ancho en cada punto, con su dirección
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(RUN, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = i / RUN, g = f * grown;
-    const w = p.u * 0.36 * (0.95 * (1 - f) ** 1.5 + 0.13) * (1 + 0.22 * Math.sin(g * 19 + ph) + 0.12 * Math.sin(g * 43 + ph * 2)), k = Math.max(thin / 2, w) / l;
+    const w = p.u * 0.36 * (0.95 * (1 - f) ** 1.5 + 0.13) * (1 + 0.22 * Math.sin(g * 19 + ph) + 0.12 * Math.sin(g * 43 + ph * 2)), k = Math.max(thin / 2, w) * tipOf(f) / l; // el pico va después del mínimo, para que de lejos tampoco se corte
     return [(a[1] - b[1]) * k, (b[0] - a[0]) * k];
   });
   const coats = COATS.map(([k]) => {
