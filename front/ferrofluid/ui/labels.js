@@ -39,7 +39,8 @@ export function createLabels(stage, host) {
     const inside = (v, max) => Math.max(10, Math.min(max, v));
     const placed = [];
     const clear = (x, y, w, ht) => { // step down past whatever already sits there
-      for (const r of placed) if (x < r.x + r.w + 8 && x + w + 8 > r.x && y < r.y + r.h + 6 && y + ht + 6 > r.y) y = r.y + r.h + 8;
+      // looked at from the top down, so that stepping past one cannot land on another already looked at
+      for (const r of [...placed].sort((p, q) => p.y - q.y)) if (x < r.x + r.w + 8 && x + w + 8 > r.x && y < r.y + r.h + 6 && y + ht + 6 > r.y) y = r.y + r.h + 8;
       placed.push({ x, y, w, h: ht });
       return y;
     };

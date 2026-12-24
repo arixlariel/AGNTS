@@ -5,7 +5,7 @@ import { serve } from '../serve.mjs';
 
 const shots = process.argv[2];
 const canvas = fakeBackend(), office = await serve('ferrofluid', canvas);
-const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--ignore-gpu-blocklist'] });
 let failed = 0;
 const check = (name, ok, extra = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name} ${extra}`); };
 
@@ -74,8 +74,8 @@ try {
   check('dragging the constellation selects nothing', !(await store('s.state.selection')));
   check('the Canvas map is read and never written', canvas.calls.some((c) => c.url === '/api/layout') && !canvas.calls.some((c) => c.method !== 'GET'));
   check('agent list says how many are left out', /\+\d+ MÁS/.test(text));
-  const onTable = await page.evaluate(`import('/core/store.js').then((s) => ({ projects: s.state.projects.length, traced: !!window.__stage.tracer, pools: window.__stats.pools, names: window.__stage.anchors().length }))`);
-  check('the table holds a pool per project', onTable.traced ? onTable.pools === Math.min(36, onTable.projects) : onTable.names <= 4, JSON.stringify(onTable));
+  const onTable = await page.evaluate(`import('/core/store.js').then((s) => ({ projects: s.state.projects.length, baked: !!window.__stage.baked, pools: window.__stats.pools, names: window.__stage.anchors().length }))`);
+  check('the benches hold a dish per project', onTable.baked && onTable.pools === Math.min(36, onTable.projects), JSON.stringify(onTable));
   check('only a few pools are named at once', onTable.names <= 6, JSON.stringify(onTable));
   check('a waiting agent wears the reticle', (await page.locator('.labels .sight').count()) >= 1);
   await shot(page, 'live');
@@ -183,12 +183,11 @@ try {
   await shot(room.page, 'over-the-top');
   // wherever it is taken, at the farthest zoom, the camera stays in the room and never under the table top
   const outside = await room.page.evaluate(async () => {
-    const { ROOM } = await import('/engine/studio.js');
-    // the traced room grows with its table; the WebGL fallback has the fixed one
-    const room = window.__stage.room?.() || ROOM;
+    const room = window.__stage.room();
     const stage = window.__stage, canvas = document.querySelector('#gl-canvas'), bad = [];
     const upright = () => stage.up()[1] > -0.05;
-    const inside = ([x, y, z]) => y > 0.2 && y < room.ceiling - 0.4 && room.walls.every((w) => (x - w.ax) * w.nx + (z - w.az) * w.nz > 0.4);
+    // above the benches (0.9 m), under the beams and inside the four walls
+    const inside = ([x, y, z]) => y > 0.9 && y < room.height && x > room.x0 && x < room.x1 && z > room.z0 && z < room.z1;
     for (let i = 0; i < 40; i++) canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 500, cancelable: true }));
     for (const el of [-9, 0.5, 0.7, 0.7, 0.9, -9]) {
       stage.turn(0, el);
@@ -209,11 +208,11 @@ try {
   check('?lang=en brings the English interface back', /CONSTELLATION/.test(words) && !/CONSTELACIÓN|PROYECTOS/.test(words));
   await english.page.close();
 
-  const phone = await open('/?demo=1&gl=1', { width: 390, height: 844 });
+  const phone = await open('/?demo=1', { width: 390, height: 844 });
   await phone.page.getByText('PANELES').click();
   await phone.page.waitForTimeout(800);
   check('phone can reach the panels', await phone.page.locator('.stream').isVisible() && (await phone.page.locator('.rail.right').boundingBox()).x >= 0);
-  check('phone, WebGL2 fallback: renders without page overflow', await phone.page.evaluate(() => window.__stats && !window.__stats.webgpu && document.documentElement.scrollWidth <= 390));
+  check('phone: renders without page overflow', await phone.page.evaluate(() => window.__stats?.baked && !window.__stats.errors.length && document.documentElement.scrollWidth <= 390));
   check('no console errors (phone)', !phone.errors.length, phone.errors.join(' | '));
 } finally {
   await browser.close();

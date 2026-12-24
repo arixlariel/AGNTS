@@ -1,14 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { POOL_R, MAX_POOLS, SEATS_OF_TABLE, assignSeats, tableFor, roomFor, lightsFor, reachIn } from '../../front/ferrofluid/engine/rt/layout.js';
+import { readFileSync } from 'node:fs';
+import { ROOM, TOP, TABLES, TRAYS, TRAY_R, POOL_R, MAX_POOLS, SEATS, assignSeats, tablesFor, reachIn } from '../../front/ferrofluid/engine/room/layout.js';
 
-const upTo = (n) => Array.from({ length: n }, (_, i) => i);
+const upTo = (n) => Array.from({ length: n }, (_, i) => String(i));
+const baked = JSON.parse(readFileSync(new URL('../../front/ferrofluid/assets/room.json', import.meta.url)));
 
-test('no two pools of the table touch, and the first four are the diamond of the concept', () => {
-  assert.equal(SEATS_OF_TABLE.length, MAX_POOLS);
-  for (const [i, a] of SEATS_OF_TABLE.entries()) for (const b of SEATS_OF_TABLE.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > POOL_R * 2.3);
-  const four = SEATS_OF_TABLE.slice(0, 4);
-  assert.equal(four.filter((p) => Math.abs(p.x) < 0.01).length, 2);
+test('the page and the bake agree on where the benches and dishes are', () => {
+  assert.deepEqual(baked.tables, TABLES);
+  assert.deepEqual(baked.trays, TRAYS);
+  assert.equal(baked.trayR, TRAY_R);
+  assert.equal(baked.top, TOP);
+});
+
+test('every dish has its own place on a bench, and none touch', () => {
+  assert.equal(SEATS.length, MAX_POOLS);
+  assert.ok(TRAY_R > POOL_R);
+  for (const [i, a] of SEATS.entries()) {
+    for (const b of SEATS.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > TRAY_R * 2, `seats ${i}`);
+    const [x, z] = TABLES[a.table];
+    assert.ok(Math.abs(a.x - x) + TRAY_R < baked.table[0] / 2 && Math.abs(a.z - z) + TRAY_R < baked.table[1] / 2, `on its bench ${i}`);
+  }
 });
 
 test('a project keeps its place while others come and go', () => {
@@ -17,44 +29,37 @@ test('a project keeps its place while others come and go', () => {
   assert.equal(next.a, first.a);
   assert.equal(next.c, first.c);
   assert.equal(next.d, first.b);
-  assert.equal(Object.keys(assignSeats(upTo(50).map(String))).length, MAX_POOLS);
+  assert.equal(Object.keys(assignSeats(upTo(50))).length, MAX_POOLS);
 });
 
-test('the table grows to hold every pool and the room grows with it', () => {
-  let last = tableFor([]);
+test('a remembered place that does not exist is not used', () => {
+  const seats = assignSeats(['a', 'b'], { a: 999, b: -1 });
+  for (const s of Object.values(seats)) assert.ok(s >= 0 && s < MAX_POOLS);
+  assert.notEqual(seats.a, seats.b);
+});
+
+test('benches come in as projects are added', () => {
+  assert.deepEqual(tablesFor([]), [0]);
+  let last = 1;
   for (let n = 1; n <= MAX_POOLS; n++) {
-    const table = tableFor(upTo(n));
-    for (const p of SEATS_OF_TABLE.slice(0, n)) {
-      assert.ok(p.x - POOL_R > table.minX && p.x + POOL_R < table.maxX, `pool across, ${n}`);
-      assert.ok(p.z - POOL_R > table.minZ && p.z + POOL_R < table.maxZ, `pool in depth, ${n}`);
-    }
-    assert.ok(table.maxX >= last.maxX && table.maxZ >= last.maxZ && table.minZ <= last.minZ);
-    const room = roomFor(table);
-    for (const x of [table.minX, table.maxX]) for (const z of [table.minZ, table.maxZ])
-      for (const w of room.walls) assert.ok((x - w.ax) * w.nx + (z - w.az) * w.nz > 0.5, `corner inside the walls, ${n}`);
-    last = table;
+    const benches = tablesFor(Object.values(assignSeats(upTo(n))));
+    assert.ok(benches.length >= last && benches.length === Math.ceil(n / TRAYS.length), `${n}: ${benches}`);
+    last = benches.length;
   }
+  assert.equal(last, TABLES.length);
 });
 
-test('every light faces into the room', () => {
-  for (const n of [1, 6, 36]) {
-    const table = tableFor(upTo(n)), room = roomFor(table);
-    for (const { c, e1, e2 } of lightsFor(table, room)) {
-      const face = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-      const to = [-c[0], 1 - c[1], (table.minZ + table.maxZ) / 2 - c[2]];
-      assert.ok(face[0] * to[0] + face[1] * to[1] + face[2] * to[2] > 0);
+test('the camera stops short of the walls, floor and ceiling', () => {
+  for (const [x, z] of TABLES) {
+    const from = { x, y: TOP + 0.1, z };
+    for (let az = 0; az < Math.PI * 2; az += 0.2) {
+      for (let el = -1.5; el <= 1.55; el += 0.15) {
+        const dir = { x: Math.sin(az) * Math.cos(el), y: Math.sin(el), z: Math.cos(az) * Math.cos(el) };
+        const far = reachIn(from, dir);
+        assert.ok(Number.isFinite(far) && far > 0);
+        const at = { x: from.x + dir.x * far, y: from.y + dir.y * far, z: from.z + dir.z * far };
+        assert.ok(at.x >= ROOM.x0 && at.x <= ROOM.x1 && at.z >= ROOM.z0 && at.z <= ROOM.z1 && at.y >= 0 && at.y <= ROOM.height, `${x},${z} ${az} ${el}`);
+      }
     }
-  }
-});
-
-test('the camera of the grown room stops short of its walls, floor and ceiling', () => {
-  const room = roomFor(tableFor(upTo(20)));
-  const from = { x: 0, y: 0.5, z: 0.3 };
-  for (let az = 0; az < Math.PI * 2; az += 0.2) for (let el = -1.5; el <= 1.55; el += 0.15) {
-    const dir = { x: Math.sin(az) * Math.cos(el), y: Math.sin(el), z: Math.cos(az) * Math.cos(el) };
-    const far = reachIn(room, from, dir), at = { x: from.x + dir.x * far, y: from.y + dir.y * far, z: from.z + dir.z * far };
-    assert.ok(Number.isFinite(far) && far > 0.5);
-    assert.ok(at.y >= room.floor + 0.49 && at.y <= room.ceiling - 0.49);
-    for (const w of room.walls) assert.ok((at.x - w.ax) * w.nx + (at.z - w.az) * w.nz >= 0.49);
   }
 });

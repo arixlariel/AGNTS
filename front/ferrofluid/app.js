@@ -17,13 +17,9 @@ const newer = async () => {
 newer();
 setInterval(newer, 4000);
 try {
-  // path traced with WebGPU; where there is none (or with ?gl=1) the raster room takes its place
-  let stage = null;
-  if (!new URLSearchParams(location.search).has('gl')) {
-    try { stage = await (await import('./engine/rt/stage.js')).createStage(canvas); }
-    catch (e) { console.warn('Sin trazado de rayos:', e.message); }
-  }
-  stage ||= await (await import('./engine/stage.js')).createStage(canvas);
+  // the workshop: light baked in Blender, drawn with WebGL2
+  const stage = await (await import('./engine/room/stage.js')).createStage(canvas);
+  if (!stage) throw new Error(t('this browser cannot draw in WebGL2 with float targets', 'este navegador no puede dibujar en WebGL2 con texturas flotantes'));
   window.__stage = stage;
   try {
     const { createUI } = await import('./ui/ui.js');
