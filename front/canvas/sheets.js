@@ -153,7 +153,7 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
         node(g, x1, Y + p.y, p.h, INK);
         const y = Math.min(H - 10, Math.max(Y + p.y + Math.min(p.h / 2, 18), last + 20));
         last = y;
-        text(g, `${p.name}, ${fmtTok(p.v)}`, x1 - 18, y, { size: 14, bold: true, align: 'right' });
+        text(g, `${p.name}, ${fmtTok(p.v)}`, x1 + 20, y, { size: 14, bold: true });
       }
       // los rótulos no se pisan: hacia abajo y, si no caben, de vuelta hacia arriba
       const ys = [];
