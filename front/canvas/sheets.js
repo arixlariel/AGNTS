@@ -63,18 +63,22 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     scene.contours(g, 0, innerHeight - h, w, h, dpr(), 0.8);
   }
 
-  const text = (g, str, x, y, { size: px = 13, bold = false, italic = false, color = INK, align = 'left', max = 0 } = {}) => {
+  const text = (g, str, x, y, { size: px = 13, bold = false, italic = false, color = INK, align = 'left', max = 0, tail = '' } = {}) => {
     g.font = `${italic ? 'italic ' : ''}${bold ? 700 : 500} ${px}px ${SERIF}`; g.textAlign = align; g.textBaseline = 'middle';
     let s = String(str);
-    if (max && g.measureText(s).width > max) { while (s.length > 1 && g.measureText(s + '…').width > max) s = s.slice(0, -1); s += '…'; }
+    if (max && g.measureText(s).width > max) { // `tail` es un final que no se recorta
+      s = s.slice(0, s.length - tail.length);
+      while (s.length > 1 && g.measureText(`${s}…${tail}`).width > max) s = s.slice(0, -1);
+      s = `${s.trimEnd()}…${tail}`;
+    }
     g.fillStyle = color; g.fillText(s, x, y);
   };
   /* ── Caudal ── */
   // Una cinta de aguada húmeda, con grano y curvas de nivel por dentro: cuanto más ancha, más curvas
   const outline = (x0, y0, h0, x1, y1, h1, q = () => 0, p = new Path2D()) => {
     const mid = (x0 + x1) / 2;
-    p.moveTo(x0, y0 + q()); p.bezierCurveTo(mid + q() * 4, y0 + q(), mid + q() * 4, y1 + q(), x1, y1 + q());
-    p.lineTo(x1, y1 + h1 + q()); p.bezierCurveTo(mid + q() * 4, y1 + h1 + q(), mid + q() * 4, y0 + h0 + q(), x0, y0 + h0 + q());
+    p.moveTo(x0, y0); p.bezierCurveTo(mid + q() * 4, y0 + q(), mid + q() * 4, y1 + q(), x1, y1);
+    p.lineTo(x1, y1 + h1); p.bezierCurveTo(mid + q() * 4, y1 + h1 + q(), mid + q() * 4, y0 + h0 + q(), x0, y0 + h0);
     p.closePath();
     return p;
   };
@@ -96,7 +100,7 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     // la aguada entra y sale de cada nodo poco a poco, sin canto
     const lip = Math.min(0.2, 16 / Math.max(1, x1 - x0));
     g.fillStyle = along([[0, 0.012], [lip, 0.055], [1 - lip, 0.055], [1, 0.012]]);
-    const jitter = Math.min(6, 1 + (h0 + h1) * 0.04);
+    const jitter = Math.min(3, 1 + (h0 + h1) * 0.02);
     for (let l = 0; l < 14; l++) g.fill(outline(x0, y0, h0, x1, y1, h1, () => r.G() * jitter));
     const shade = (c) => mix(c, '#1c1410', 0.3), dark = shade(cols[0]), soft = Math.min(0.4, 46 / Math.max(1, x1 - x0));
     const fade = (a) => along([[0, 0], [soft, a], [1 - soft, a], [1, 0]], shade);
@@ -178,13 +182,13 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
   }
 
   function build(W, H) {
-    const rows = data.rows || [], left = 140, label = Math.min(330, Math.max(210, W * 0.28)), Y = 14;
+    const rows = data.rows || [], left = Math.min(140, Math.max(112, W * 0.14)), label = Math.min(330, Math.max(150, W * 0.28)), Y = 14;
     const L = layoutFlow(rows, H - 30, { window: win });
     if (!L) return null;
     const x0 = left, x2 = W - label - 16, x1 = x0 + (x2 - x0) * 0.46;
     const base = document.createElement('canvas'), g = size(base, W, H);
     for (const rb of L.ribbons) drawRibbon(g, L, rb, x0, x1, x2, Y);
-    return { L, W, H, x0, x1, x2, Y, label, base, hits: [] };
+    return { L, W, H, x0, x1, x2, Y, base, hits: [] };
   }
   function drawRibbon(g, L, rb, x0, x1, x2, Y) {
     const seed = hashStr(rb.tool + rb.project + (rb.talk || ''));
@@ -199,7 +203,7 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
 
   function draw() {
     if (!flow) return;
-    const { L, W, H, x0, x1, x2, Y, label, base } = flow, g = size(canvas, W, H), hits = flow.hits = [];
+    const { L, W, H, x0, x1, x2, Y, base } = flow, g = size(canvas, W, H), hits = flow.hits = [];
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = lit ? 0.1 : 1; g.drawImage(base, 0, 0); g.restore();
     // encima, solo lo señalado y en sus mismos colores; de una conversación, a la izquierda solo su tramo
     const figures = [];
@@ -226,9 +230,11 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     for (const p of L.projects) {
       pin('project', p, x1, toolSegs(p, L.order));
       const y = Y + p.y + Math.min(p.h / 2, 18), str = `${p.name}, ${fmtTok(p.v)}`;
-      text(g, str, x1 + 20, y, { size: 14, bold: true });
+      // entero si cabe; si no, se recorta el nombre y la cifra se queda
+      const room = x2 - x1 - 34;
+      text(g, str, x1 + 20, y, { size: 14, bold: true, max: room, tail: `, ${fmtTok(p.v)}` });
       const sel = { kind: 'project', id: p.name };
-      hits.push({ x: x1 - 12, y: y - 10, w: 32 + g.measureText(str).width, h: 20, sel }, { x: x1 - 12, y: Y + p.y - 3, w: 24, h: p.h + 6, sel });
+      hits.push({ x: x1 - 12, y: y - 10, w: 32 + Math.min(room, g.measureText(str).width), h: 20, sel }, { x: x1 - 12, y: Y + p.y - 3, w: 24, h: p.h + 6, sel });
     }
     for (const c of L.talks) {
       const rest = c.id.startsWith('rest:'), y = Y + c.y + c.h / 2, sel = { kind: 'talk', id: c.id }, open = rest ? null : c.id;
@@ -242,11 +248,12 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
         g.strokeStyle = rgba(DIM, 0.7); g.lineWidth = 1; g.stroke();
       }
       g.font = `italic 500 12px ${SERIF}`;
-      const room = label - indent - g.measureText(amount).width - 12;
+      // hasta el borde de la pantalla: el nombre se recorta para que la cifra entre entera
+      const room = W - 10 - tx - (amount ? g.measureText(amount).width + 8 : 0);
       text(g, title, tx, y, { max: room });
       g.font = `500 13px ${SERIF}`;
       text(g, amount, tx + Math.min(room, g.measureText(title).width) + 8, y, { size: 12, italic: true, color: DIM });
-      hits.push({ x: x2 - 10, y: y - 8.5, w: label + 26, h: 17, sel, open });
+      hits.push({ x: x2 - 10, y: y - 8.5, w: W - x2 + 10, h: 17, sel, open });
     }
     g.globalAlpha = 1;
     // de un proyecto, lo que ha puesto cada herramienta; si es una sola, ya lo dice su rótulo
@@ -276,12 +283,11 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     lit = null;
     // el alto lo dicta el periodo que más pide, hasta tres cuartos de la pantalla; lo que no quepa se desplaza
     const rows = data?.rows || [], need = Math.max(440, naturalHeight(rows, 'h5'), naturalHeight(rows, 'd7'));
-    const tall = `${Math.min(Math.floor(innerHeight * 0.75), stage.offsetTop + need + 14)}px`;
+    const tall = `${Math.min(Math.floor(innerHeight * 0.75), stage.offsetTop + need)}px`;
     if (box.style.height !== tall) box.style.height = tall;
     paper();
-    // no cabe en menos: en un móvil se desliza de lado
     // la lámina mide lo mismo en los dos periodos; lo de dentro, lo suyo
-    const W = Math.max(760, stage.clientWidth), H = Math.max(stage.clientHeight, naturalHeight(rows, win));
+    const W = stage.clientWidth, H = Math.max(stage.clientHeight, naturalHeight(rows, win));
     flow = data && build(W, H);
     if (flow) draw();
     else text(size(canvas, W, H), data ? 'Ningún consumo en este periodo' : 'Cargando…', stage.clientWidth / 2, H / 2, { size: 17, italic: true, color: DIM, align: 'center' });
@@ -346,6 +352,12 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
   });
   canvas.addEventListener('pointerleave', () => light(null));
   canvas.addEventListener('click', (e) => { const id = hitAt(e)?.open; if (id) { show(false); onPick(id); } });
+  // la rueda desplaza desde cualquier punto de la lámina, también sobre el título y los botones
+  box.addEventListener('wheel', (e) => {
+    if (stage.contains(e.target) || e.ctrlKey) return;
+    stage.scrollTop += e.deltaY * [1, 33, 400][e.deltaMode];
+    e.preventDefault();
+  }, { passive: false });
   box.addEventListener('click', (e) => {
     e.stopPropagation(); // que no cierre el menú que hay debajo
     const period = e.target.closest('[data-win]');

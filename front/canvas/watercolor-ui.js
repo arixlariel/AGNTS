@@ -526,7 +526,7 @@ export function createWatercolorUI() {
       const indent = Math.round(ICON_ROOM * span(dy, 104, 66)) + (el.classList.contains('kid') ? KID_INDENT : 0);
       const radAvail = dy < R - 18 ? Math.sqrt(Math.max(0, (R - 18) ** 2 - dy * dy)) : 160;
       const leftEdge = oRect.left + 12 + indent;
-      const maxW = Math.max(el.classList.contains('osearch') ? 356 : 168, Math.min(390, Math.round(ox + radAvail - leftEdge - 14)));
+      const maxW = Math.max(el.classList.contains('osearch') ? 356 : el.matches('.hcard, .oh') ? 300 : 168, Math.min(390, Math.round(ox + radAvail - leftEdge - 14)));
       el.style.marginLeft = indent ? `${indent}px` : '';
       el.style.maxWidth = `${maxW}px`;
     });

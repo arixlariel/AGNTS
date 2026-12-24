@@ -151,25 +151,12 @@ try {
   throw e;
 }
 
-// Con Caudal delante, el menú radial sube hasta la altura de la ficha de la derecha: los dos asoman por encima.
-// Su pintura sigue al texto, así que mientras sube se repinta en cada cuadro
-function liftMenu(up) {
-  const lift = up && menuOpen() && innerWidth > 700 ? Math.max(0, officePanel.offsetTop - 48) : 0;
-  document.body.style.setProperty('--lift', `${lift}px`);
-  const until = performance.now() + 500;
-  const frame = () => { wcUi.schedule(); if (performance.now() < until) requestAnimationFrame(frame); };
-  frame();
-}
-
 // La lámina Caudal, encima del lienzo
 const sheet = createSheet({
   scene,
   colorOf: (id) => sessColor(data.sessions.find((s) => s.id === id) || { id }),
   onPick: (id) => select(id, { focus: true }),
-  onToggle: (open) => {
-    scene.quiet(open || menuOpen()); // el menú sigue debajo tal como estaba
-    liftMenu(open);
-  },
+  onToggle: (open) => scene.quiet(open || menuOpen()), // el menú sigue debajo, quieto y tal como estaba
 });
 
 function fetchSessionDetail(id) {
