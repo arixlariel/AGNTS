@@ -202,6 +202,11 @@ export function createSheet({ scene, onPick, onToggle }) {
       hits.push({ x: x2 - 10, y: y - 8.5, w: label + 26, h: 17, sel, open });
     }
     g.globalAlpha = 1;
+    // de un proyecto, lo que ha puesto cada herramienta; si es una sola, ya lo dice su rótulo
+    if (lit?.kind === 'project') {
+      const into = L.ribbons.filter((rb) => !rb.side && rb.project === lit.id);
+      if (into.length > 1) figures.push(...into);
+    }
     // las cifras de lo señalado, escalonadas a lo ancho y cada una sobre su tramo
     figures.forEach((q, i) => {
       const t = figures.length > 1 ? 0.3 + 0.4 * (i / (figures.length - 1)) : 0.5, u = 1 - t;
