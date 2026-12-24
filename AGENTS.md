@@ -15,7 +15,7 @@
 ## Feature Map
 **Shared by backend and fronts, no DOM** (`shared/`): `status.js` (status phrases), `palette.js` (colors, priority, alerts), `format.js`, `tools.js` (what each harness tool means), `away.js`. Never copy them into a front.
 
-**Canvas page** (`front/canvas/`): `app.js` (data, menu), `panel.js` (agent panel HTML), `watercolor-ui.js` (painted menu, panel and buttons).
+**Canvas page** (`front/canvas/`): `app.js` (data, menu), `panel.js` (agent panel HTML), `watercolor-ui.js` (painted menu, panel and buttons), `sheets.js` (the Caudal and Huellas sheets over the canvas, painted only when something changes) with its pure geometry in `sheets-layout.js`; their data is `backend/lib/sheets.mjs`.
 
 **Canvas drawing** (`front/canvas/`): `canvas.js` (what exists, where, how it moves and in which order it is painted), `camera.js` (framing, limits and every gesture: mouse, trackpad, keyboard, touch), `cluster-layout.js` and `item-layout.js` (pure solvers for clusters, camera bounds, labels, items, meadow and orbits), `layout-store.js` (persistence), `sprites.js` (paints each drawing once, between frames), `stains.js` (silhouette and background of each project), `terrain.js` (the topographic map behind everything), `ripples.js` (water drops), `edges.js` (screen-edge notices that point to projects out of view), `math-art.js` (math and watercolor primitives), and one renderer per style: `ink.js`, `reef.js`, `garden.js` with `flora.js` (9 species) and `solar.js`. Each style exports one object with the same shape (`colors`, `drawItem`, `drawScene`, `paintStain`, `paintNotice`…), so `canvas.js` never asks which style it is.
 

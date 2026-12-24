@@ -5,6 +5,8 @@ import { openInEditor, openPlan } from './editor.mjs';
 import { createFolders } from './folders.mjs';
 import { patchLayout, readLayout } from './layout.mjs';
 import { sessionDetail } from './sessions.mjs';
+import { flowOf, footprintsOf } from './sheets.mjs';
+import { usageBook } from './snapshot.mjs';
 import { HOUR, isVirtualCwd, pathKey } from './util.mjs';
 
 export class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
@@ -30,6 +32,8 @@ export function createApi({ dir, config, getState, getFocus = () => null, onChan
     } },
     '/api/activity': { GET: ({ q = '' }) => ({ q: q.slice(0, 200), hits: searchActivity(getState().sessions, q.slice(0, 200)) }) },
     '/api/history': { GET: () => ({ events: recentHistory(getState().sessions) }) },
+    '/api/flow': { GET: () => ({ rows: flowOf(getState().sessions, usageBook) }) },
+    '/api/footprints': { GET: () => ({ projects: footprintsOf(getState().sessions) }) },
     '/api/config': { GET: () => settings(config.get()), POST: (_, body) => { const c = config.set(body); onChange(); return settings(c); } },
     '/api/layout': { GET: () => readLayout(dir), PATCH: (_, body) => {
       const n = patchLayout(dir, body);

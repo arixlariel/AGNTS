@@ -13,6 +13,8 @@ import { createSignals, latestLimits } from './signals.mjs';
 import { pathKey } from './util.mjs';
 
 const PUBLIC = ['id', 'tool', 'kind', 'parentId', 'title', 'project', 'cwd', 'origin', 'branch', 'model', 'effort', 'state', 'status', 'waitingFor', 'steps', 'ctx', 'compact', 'cache', 'loop', 'collision', 'git', 'firstActive', 'lastActive', 'archived'];
+/** id -> consumo de la última foto. No va en el estado: solo lo pide la lámina Caudal. */
+export const usageBook = new Map();
 const publicSession = (s) => ({ ...Object.fromEntries(PUBLIC.filter((k) => s[k]).map((k) => [k, s[k]])), events: publicEvents(s.events, 14, 110) });
 
 function harnessOf(id, sessions, found, limits, now) {
@@ -39,6 +41,8 @@ export function createSnapshot({ dir, config, forceDemo = false }) {
       list = [...list, ...calledApis(list, now)].map((s) => (git[s.cwd] ? { ...s, git: git[s.cwd], branch: git[s.cwd].branch || s.branch } : s));
     }
     const limits = latestLimits(list);
+    usageBook.clear();
+    for (const s of list) if (s.usage) usageBook.set(s.id, s.usage);
     return {
       now, demo: isDemo, harnesses: Object.keys(TOOL_NAME).map((id) => harnessOf(id, list, found, limits, now)),
       claims: listClaims(dir, now), sessions: list.sort((a, b) => b.lastActive - a.lastActive).map(publicSession),
