@@ -7,6 +7,7 @@ export function h(tag, props = {}, ...children) {
     else if (k === 'style') for (const [p, val] of Object.entries(v)) el.style.setProperty(p, val);
     else el.setAttribute(k, v === true ? '' : v);
   }
-  el.append(...children.flat().filter((c) => c != null && c !== false));
+  // characters that flip the direction of what follows would let a title rearrange the text around it
+  el.append(...children.flat().filter((c) => c != null && c !== false).map((c) => (typeof c === 'string' ? c.replace(/[\u202A-\u202E\u2066-\u2069]/g, '') : c)));
   return el;
 }

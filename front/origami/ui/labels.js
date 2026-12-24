@@ -17,16 +17,22 @@ function callout(at, dx, dy, lines, { onclick, color, cls = '' } = {}) {
 
 const RANK = ['alert', 'project', 'active', 'resting'];
 const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-/** The first place around the point that stays on screen and covers no other caption; the wanted one if there is none. */
+/** The first place around the point that stays on screen and covers no other caption. With none, an alert takes the wanted one and the rest wait until you come closer. */
 function settle(item, x, y, taken, vw, vh) {
   const w = item.text.offsetWidth, height = item.text.offsetHeight;
   if (!w) return;
-  let chosen = null;
+  let chosen = null, inside = null;
   for (const [sx, shift] of [[1, 0], [1, -34], [1, 34], [-1, 0], [-1, -34], [-1, 34], [1, -68], [1, 68], [-1, -68], [-1, 68]]) {
     const dx = item.dx * sx, dy = item.dy + shift, left = dx > 0 ? x + dx : x + dx - w, box = [left - 3, y + dy - height / 2 - 2, left + w + 3, y + dy + height / 2 + 2];
     chosen ||= { dx, dy, box };
-    if (box[0] >= 4 && box[2] <= vw - 4 && box[1] >= 70 && box[3] <= vh - 56 && !taken.some((other) => overlaps(box, other))) { chosen = { dx, dy, box }; break; }
+    if (box[0] < 4 || box[2] > vw - 4 || box[1] < 70 || box[3] > vh - 56) continue;
+    inside ||= { dx, dy, box };
+    if (!taken.some((other) => overlaps(box, other))) { chosen = { dx, dy, box, free: true }; break; }
   }
+  // an alert with nowhere free still has to be readable: on screen, even over something
+  if (!chosen.free && inside) chosen = inside;
+  item.el.style.setProperty('visibility', chosen.free || item.cls === 'alert' ? 'visible' : 'hidden');
+  if (!chosen.free && item.cls !== 'alert') return;
   const { dx, dy, box } = chosen;
   taken.push(box);
   const drawn = `${dx} ${dy}`;

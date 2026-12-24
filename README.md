@@ -70,9 +70,11 @@ Donde hay WebGPU, la escena se calcula en vivo trazando rayos (`front/ferrofluid
 
 ## Agent Origami
 
-Cada proyecto es un clúster de papel y hormigón con su arquitectura (núcleo plegado, taller con pabellón o bloques escalonados), que conserva para siempre igual que su sitio. Cada agente tiene una mesa del color de su estado: grulla si trabaja, sobre lacrado si te espera o llegó a su límite, papel arrugado y chispas si se paró, avión si publica, escarabajo si pasa tests, estrella si el contexto es grande y cubo si ha terminado. Los subagentes son grullas pequeñas junto a su mesa. Un puente con un sello de lacre señala la aprobación pendiente. Los proyectos en reposo quedan plegados en un paquete. Los hilos rojos y los aviones entre clústeres son solo ambiente.
+Cada proyecto es un clúster de papel y hormigón con su arquitectura (núcleo plegado, taller con pabellón o bloques escalonados), que conserva para siempre igual que su sitio. Cada agente tiene una mesa del color de su estado: grulla si trabaja, sobre lacrado si te espera o llegó a su límite, papel arrugado y chispas si se paró, avión si publica, escarabajo si pasa tests, estrella si el contexto es grande y cubo si ha terminado. Los subagentes son grullas pequeñas junto a su mesa. Un puente con un sello de lacre señala la aprobación pendiente. Los proyectos en reposo quedan plegados en un paquete. Desde un agente abierto se vuelve a la lista de la que salió. Los hilos rojos y los aviones entre clústeres son solo ambiente.
 
-Arrastrar, WASD o flechas mueven; la rueda, `+` y `-` acercan; `⌘K`/`Ctrl+K` o `/` busca; `N` va al siguiente que te espera; `F` lo ve todo y `Esc` cierra. `?demo=1` enseña datos de ejemplo y `?gl=1` fuerza WebGL2. Todo se dibuja por código, sin imágenes.
+Arrastrar, WASD o flechas mueven; la rueda, `+` y `-` acercan; `⌘K`/`Ctrl+K` o `/` busca; `N` va al siguiente que te espera; `F` lo ve todo y `Esc` cierra. `?demo=1` enseña datos de ejemplo y `?gl=1` fuerza WebGL2.
+
+Las maquetas se pliegan por código y su luz indirecta (cielo, rebotes y lámparas) va horneada en Blender dentro de `front/origami/assets`; el navegador añade el sol y las sombras de lo que se mueve. No hay imágenes ni modelos de fuera: las texturas de papel, hormigón y madera las genera `tools/origami/textures.py`. Si cambias una maqueta o la luz, vuelve a hornear con `tools/origami/bake.sh` (necesita Blender 5; unos cinco minutos en un M1 Pro).
 
 ## Dentro del chat
 

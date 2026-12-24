@@ -37,7 +37,7 @@ footer .hot, footer .hot b { color: #b3171b; }
 .leader { position: absolute; overflow: visible; fill: none; stroke: rgba(47, 44, 39, .7); stroke-width: 1px; }
 .leader circle { fill: var(--ink); stroke: none; }
 .tag { position: absolute; translate: 0 -50%; display: flex; flex-direction: column; white-space: nowrap; max-width: 300px; pointer-events: auto; text-transform: uppercase; letter-spacing: .02em; font-size: 12.5px; text-shadow: 0 0 4px #f1ede5, 0 0 9px #f1ede5; }
-.tag span { overflow: hidden; text-overflow: ellipsis; }
+.tag span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .tag span + span { text-transform: none; font-size: 11.5px; color: var(--soft); }
 .tag.right { translate: -100% -50%; align-items: flex-end; text-align: right; }
 .tag.left { align-items: flex-start; text-align: left; }
