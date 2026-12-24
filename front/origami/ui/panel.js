@@ -1,6 +1,6 @@
 // The side panel: one agent in detail, or the list behind a reef or a counter. All data goes in as text.
 import { agoText, clock, dayText, fmtReset, fmtTok, shortPath } from '../../../shared/format.js';
-import { isAlertStatus, TOOL_NAME } from '../../../shared/palette.js';
+import { bySalience, isAlertStatus, TOOL_NAME } from '../../../shared/palette.js';
 import { statusPhrase } from '../../../shared/status.js';
 import { describe } from '../../../shared/tools.js';
 import { config, openEditor, releaseClaim, sessionDetail } from './source.js';
@@ -12,16 +12,19 @@ const claimRow = (c, release) => h('div', { class: 'claim' }, h('div', {}, h('b'
 
 export function createPanel(root, { onPick, onClose, claims: currentClaims, colorOf }) {
   const isAlert = (s) => isAlertStatus(s.status);
-  let shown = null, asked = 0;
-  const close = () => { if (!shown) return false; shown = null; root.hidden = true; root.replaceChildren(); onClose(); return true; };
-  const header = (title, sub) => h('header', {}, h('div', {}, h('h2', {}, title), h('p', {}, sub)), h('button', { type: 'button', class: 'x', 'aria-label': 'Cerrar', onclick: close }, '×'));
+  let shown = null, asked = 0, back = null;
+  const close = () => { if (!shown) return false; shown = back = null; root.hidden = true; root.replaceChildren(); onClose(); return true; };
+  const header = (title, sub, before) => h('header', {}, h('div', {}, before, h('h2', {}, title), h('p', {}, sub)), h('button', { type: 'button', class: 'x', 'aria-label': 'Cerrar', onclick: close }, '×'));
   const row = (s, extra) => h('button', { type: 'button', class: 'row', style: { '--tone': colorOf(s) }, onclick: () => onPick(s.id) },
     h('i'), h('span', {}, h('b', {}, s.title || 'Sin título'), h('small', {}, extra || statusPhrase(s, config).text)));
 
   let painted = '';
+  /** The way back to the list this agent was picked from. */
+  const backLink = () => back && h('button', { type: 'button', class: 'back', onclick: () => again(back) }, `← ${back.label}`);
+  let again = () => {};
   function agent(s, events) {
     // unchanged: leave the text where it is, so a selection or the scroll survive the next snapshot
-    const sign = JSON.stringify([s.id, s.title, s.status, s.state, s.ctx, s.model, s.effort, s.branch, events.length, events.at(-1)?.t, statusPhrase(s, config).text, claimsFor(currentClaims(), s).map((c) => [c.id, c.expiresInMin])]);
+    const sign = JSON.stringify([s.id, s.title, s.status, s.state, s.ctx, s.model, s.effort, s.branch, events.length, events.at(-1)?.t, back?.label, statusPhrase(s, config).text, claimsFor(currentClaims(), s).map((c) => [c.id, c.expiresInMin])]);
     if (sign === painted && root.querySelector('dl')) return;
     painted = sign;
     const at = s.compact?.at || s.ctx?.max, ratio = at && s.ctx ? Math.min(1, s.ctx.used / at) : null;
@@ -42,7 +45,7 @@ export function createPanel(root, { onPick, onClose, claims: currentClaims, colo
       s.cwd && h('button', { type: 'button', class: 'act', onclick: () => openEditor(s.cwd).then((r) => { note.textContent = `Abierto en ${r.editor || 'tu editor'}`; }, (e) => { note.textContent = e.message; }) }, 'Abrir'),
       note, claimsFor(currentClaims(), s).length ? [h('h3', {}, 'Reservas'), claimsFor(currentClaims(), s).map((c) => claimRow(c))] : null, h('h3', {}, 'Actividad'), events.length ? log : h('p', { class: 'note' }, 'Sin actividad en las últimas 24 horas'));
     const at0 = root.querySelector('.body')?.scrollTop || 0;
-    root.replaceChildren(header(s.title || 'Sin título', s.project || ''), body, top);
+    root.replaceChildren(header(s.title || 'Sin título', s.project || '', backLink()), body, top);
     body.scrollTop = at0;
   }
 
@@ -70,6 +73,9 @@ export function createPanel(root, { onPick, onClose, claims: currentClaims, colo
     /** `what` is {agent: id}, {list: title, filter}, {quotas} or {claims}; `sessions` the whole snapshot. */
     async show(what, sessions, demo, harnesses = []) {
       const same = shown?.agent && shown.agent === what.agent;
+      again = (to) => this.show(to.what, sessions, demo, harnesses);
+      if (!what.agent) back = null;
+      else if (shown && !shown.agent) back = shown.list ? { what: shown, label: shown.list } : shown.claims ? { what: shown, label: 'Reservas' } : null;
       shown = what; root.hidden = false;
       if (!same) root.querySelector('.body')?.scrollTo(0, 0);
       if (what.quotas) return quotas(harnesses);
@@ -82,7 +88,7 @@ export function createPanel(root, { onPick, onClose, claims: currentClaims, colo
         if (turn === asked && shown === what) agent(s, detail?.events || s.events || []);
         return;
       }
-      const list = sessions.filter(what.filter), at = root.querySelector('.body')?.scrollTop || 0;
+      const list = sessions.filter(what.filter).sort(bySalience), at = root.querySelector('.body')?.scrollTop || 0;
       const body = h('div', { class: 'body', tabindex: 0 }, list.length ? list.map((s) => row(s, what.project ? null : `${s.project}, ${statusPhrase(s, config).text}`)) : h('p', { class: 'note' }, 'Ningún agente'));
       root.replaceChildren(header(what.list, `${list.length} ${list.length === 1 ? 'agente' : 'agentes'}${list.some(isAlert) ? `, ${list.filter(isAlert).length} te esperan` : ''}`), body);
       body.scrollTop = at;

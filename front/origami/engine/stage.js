@@ -155,6 +155,7 @@ export async function createStage(canvas, { still = false, forceWebGL = false } 
   return {
     cam,
     scene,
+    onLost(then) { renderer.onDeviceLost = then; canvas.addEventListener('webglcontextlost', then); },
     setWorld,
     get clusters() { return clusters; },
     get seals() { return bridges; },

@@ -23,24 +23,29 @@ const away = createAway($('away'), { sessions: () => sessions, onPick: (id) => p
 const search = createSearch($('search'), { sessions: () => sessions, demo, onPick: (id) => pickAgent(id), colorOf });
 
 const clusterOf = (key) => stage.clusters.find((c) => c.project.key === key);
-function focusCluster(c, distance) {
-  stage.cam.to(c.origin[0], c.origin[2], distance ?? Math.min(stage.cam.fitD, innerWidth < innerHeight ? 100 : 62));
+/** Puts a point of the floor in the middle of what the side panel leaves free. */
+function reveal(x, z, distance) {
+  const { cam } = stage;
+  cam.to(x, z, distance);
+  const box = $('panel').getBoundingClientRect(), middle = [cam.vw / 2, cam.vh / 2];
+  if (box.width) cam.pan(middle, cam.vw < 700 ? [middle[0], box.top / 2] : [box.left / 2, middle[1]]);
   wake();
 }
+const closeUp = () => Math.min(stage.cam.fitD, innerWidth < innerHeight ? 100 : 62);
 const listOf = (list, filter, project) => panel.show({ list, filter, project }, sessions, demo);
 function openProject(key) {
   const c = clusterOf(key);
   if (!c) return;
-  focusCluster(c);
   listOf(c.project.name, (s) => keyOf(s) === key, key);
+  reveal(c.origin[0], c.origin[2], closeUp());
 }
 function pickAgent(id) {
   const s = sessions.find((x) => x.id === id);
   if (!s) return;
   const c = clusterOf(keyOf(s)), spot = c?.spot(id);
-  // an agent without a desk of its own is still in its cluster
-  if (spot) { stage.cam.to(spot[0], spot[2], Math.min(stage.cam.td, 54)); wake(); } else if (c) focusCluster(c);
   panel.show({ agent: id }, sessions, demo);
+  // an agent without a desk of its own is still in its cluster
+  if (spot) reveal(spot[0], spot[2], Math.min(stage.cam.td, 54)); else if (c) reveal(c.origin[0], c.origin[2], closeUp());
 }
 
 const quotas = () => panel.show({ quotas: true }, sessions, demo, harnesses);
@@ -54,7 +59,10 @@ function counters() {
     : [h('span', { class: 'offline' }, 'Sin conexión')]));
   $('tools').replaceChildren(button('Buscar', () => search.open()), ...(resting.size ? [button('En reposo', () => listOf('En reposo', (s) => resting.has(keyOf(s))))] : []), button('Reservas', () => panel.show({ claims: true }, sessions, demo)), button('Cuota', quotas), button('Ver todo', () => { stage.cam.goHome(); wake(); }));
   document.title = `${alerts.length ? `(${alerts.length}) ` : ''}Agent Origami`;
-  $('a11y').replaceChildren(...alerts.map((s) => h('li', {}, `${s.title}, ${s.project}: te espera`)));
+  // a screen reader is told only when who waits changes
+  const waiting = alerts.map((s) => `${s.title || 'Sin título'}, ${s.project}: te espera`);
+  if (waiting.join('\n') !== [...$('a11y').children].map((li) => li.textContent).join('\n')) $('a11y').replaceChildren(...waiting.map((text) => h('li', {}, text)));
+  $('empty').hidden = !online || sessions.length > 0;
 }
 
 function layout() {
@@ -138,6 +146,8 @@ async function start() {
   try { stage = await createStage(canvas, { still, forceWebGL: params.has('gl') }); }
   catch (e) { console.error(e); $('nogl').hidden = false; return; }
   resize();
+  // a graphics card that is reset takes the picture with it: reload, but not in a loop
+  stage.onLost(() => { const last = Number(sessionStorage.getItem('origami:lost') || 0); if (Date.now() - last > 60_000) { sessionStorage.setItem('origami:lost', String(Date.now())); location.reload(); } else $('nogl').hidden = false; });
   if (!demo) places = await fetch('/api/layout', { cache: 'no-store' }).then((r) => r.json()).then((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith('origami1:'))), () => ({}));
   attach(canvas, stage.cam, {
     onMove: wake,
