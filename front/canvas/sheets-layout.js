@@ -1,81 +1,97 @@
 // Geometría de la lámina Caudal. Sin DOM.
 
-/** Las `keep` mayores y el resto junto, por `key`. */
-function group(rows, key, keep, rest) {
-  const sum = new Map();
-  for (const r of rows) sum.set(key(r), (sum.get(key(r)) || 0) + r.v);
-  const top = new Set([...sum.keys()].sort((a, b) => sum.get(b) - sum.get(a)).slice(0, keep));
-  return { sum, top, of: (r) => (top.has(key(r)) ? key(r) : rest) };
-}
-export const OTHERS = 'Otros proyectos';
+const TOOLS = ['claude', 'codex', 'antigravity', 'local'];
+const sum = (list) => list.reduce((n, r) => n + r.v, 0);
+const by = (list, key) => {
+  const out = new Map();
+  for (const r of list) { if (!out.has(key(r))) out.set(key(r), []); out.get(key(r)).push(r); }
+  return out;
+};
+const read = (rows, window) => rows
+  // una herramienta que no se conozca cuenta como modelo local, en vez de quedarse sin columna
+  .map((r) => ({ ...r, tool: TOOLS.includes(r.tool) ? r.tool : 'local', v: r[window] })).filter((r) => r.v > 0);
 
 /**
- * Las conversaciones que salen con su nombre: la que más gasta de cada herramienta en cada proyecto (así ninguna queda
- * muda por grande que sea otra) y después las que se llevan un buen trozo de ese gasto, mientras quepan.
+ * Las conversaciones que salen con su nombre: todas las que se llevan al menos un 2 % de lo de su proyecto, la que más
+ * gasta de cada herramienta en él (si ese gasto pesa algo en el total) y los padres de las anteriores, sin tope.
  */
-function relevant(live, projectOf, total, room) {
-  const pairs = new Map();
-  for (const r of live) {
-    if (projectOf(r) === OTHERS) continue;
-    const key = `${projectOf(r)}\n${r.tool}`;
-    if (!pairs.has(key)) pairs.set(key, []);
-    pairs.get(key).push(r);
+function relevant(live) {
+  const total = sum(live), named = new Set(), byId = new Map(live.map((r) => [r.id, r]));
+  for (const list of by(live, (r) => r.project).values()) {
+    const all = sum(list);
+    for (const r of list) if (r.v >= all * 0.02) named.add(r.id);
+    for (const own of by(list, (r) => r.tool).values()) if (sum(own) >= total * 0.02) named.add(own.reduce((a, b) => (b.v > a.v ? b : a)).id);
   }
-  const firsts = [], others = [];
-  for (const list of pairs.values()) {
-    const sum = list.reduce((n, r) => n + r.v, 0), [top, ...rest] = list.sort((a, b) => b.v - a.v);
-    if (sum >= total * 0.02) firsts.push(top);
-    // destaca por sí sola (2 % de todo) o dentro de su herramienta y proyecto
-    others.push(...rest.filter((r) => r.v >= total * 0.02 || (r.v >= sum * 0.08 && r.v >= total * 0.01)));
+  for (const id of [...named]) {
+    for (let p = byId.get(byId.get(id).parent), n = 0; p && n < 8; p = byId.get(p.parent), n++) if (p.project === byId.get(id).project) named.add(p.id);
   }
-  const byUse = (a, b) => b.v - a.v;
-  return new Set([...firsts.sort(byUse), ...others.sort(byUse)].slice(0, Math.max(1, room)).map((r) => r.id));
+  return named;
 }
-
-const TOOLS = ['claude', 'codex', 'antigravity', 'local'];
 
 /** Huecos mínimos de una columna a escala `k`: los centros no se acercan más de `pitch`, para que quepan los rótulos. */
 const needs = (list, k, gap, pitch) => list.slice(1).map((n, i) => Math.max(gap, pitch - (n.v + list[i].v) * k / 2));
+
+/** Las conversaciones (o grupos) de la columna derecha: por proyecto, por herramienta y cada subagente bajo su padre. */
+function talksOf(live) {
+  const named = relevant(live), right = new Map();
+  for (const r of live) {
+    const id = named.has(r.id) ? r.id : `rest:${r.project}`;
+    const node = right.get(id) || { id, project: r.project, title: r.title, parent: r.parent, v: 0, n: 0, only: r.id, by: {}, members: [] };
+    node.v += r.v; node.n++; node.members.push({ id: r.id, tool: r.tool, v: r.v }); node.by[r.tool] = (node.by[r.tool] || 0) + r.v; right.set(id, node);
+  }
+  // un grupo de uno no es un grupo: sale con su nombre
+  for (const node of right.values()) if (node.n === 1) node.id = node.only;
+  return [...right.values()];
+}
+
+/** El alto que pide un periodo para que cada rótulo tenga su línea. */
+export function naturalHeight(rows, window = 'd7') {
+  const live = read(rows, window);
+  if (!live.length) return 0;
+  return talksOf(live).length * 19 + new Set(live.map((r) => r.project)).size * 14 + 140;
+}
 
 /**
  * Tres columnas (herramienta, proyecto, conversación) que ocupan las tres todo el alto `h`, a una misma escala.
  * Una columna de un solo nodo se estira hasta llenarlo. Las cintas van por herramienta de punta a punta: a la izquierda
  * una por herramienta y proyecto (con el tramo de cada conversación), a la derecha una por conversación y herramienta.
+ * En el nodo de un proyecto lo que entra y lo que sale de cada herramienta ocupan el mismo sitio.
  */
-export function layoutFlow(rows, h, { window = 'd7', rows: room = 24, projects = 6, gap = 9 } = {}) {
-  // una herramienta que no se conozca cuenta como modelo local, en vez de quedarse sin columna
-  const live = rows.map((r) => ({ ...r, tool: TOOLS.includes(r.tool) ? r.tool : 'local', v: r[window] })).filter((r) => r.v > 0);
+export function layoutFlow(rows, h, { window = 'd7', gap = 9 } = {}) {
+  const live = read(rows, window);
   if (!live.length) return null;
-  const proj = group(live, (r) => r.project, projects, OTHERS);
-  const total = live.reduce((n, r) => n + r.v, 0);
-  const named = relevant(live, proj.of, total, room - new Set(live.map(proj.of)).size);
-  const right = new Map();
-  for (const r of live) {
-    const p = proj.of(r), id = named.has(r.id) ? r.id : `rest:${p}`;
-    const node = right.get(id) || { id, project: p, title: r.title, v: 0, n: 0, only: r.id, by: {}, members: [] };
-    node.v += r.v; node.n++; node.members.push({ id: r.id, tool: r.tool, v: r.v }); node.by[r.tool] = (node.by[r.tool] || 0) + r.v; right.set(id, node);
-  }
-  // un grupo de uno no es un grupo: sale con su nombre
-  for (const node of right.values()) if (node.n === 1) node.id = node.only;
+  const total = sum(live), all = talksOf(live);
   // «más» solo si en ese proyecto ya se ha nombrado a alguno; `alone`: es todo lo de su proyecto
-  const all = [...right.values()];
   const spoken = new Set(all.filter((n) => !n.id.startsWith('rest:')).map((n) => n.project));
   for (const node of all) {
     node.more = spoken.has(node.project);
     node.alone = all.filter((n) => n.project === node.project).length === 1;
   }
 
-  const sum = (list) => list.reduce((n, r) => n + r.v, 0);
-  const column = (names, pick) => names.map((name) => {
-    const own = live.filter((r) => pick(r) === name), by = {};
-    for (const r of own) by[r.tool] = (by[r.tool] || 0) + r.v;
-    return { name, v: sum(own), by };
-  }).filter((n) => n.v > 0);
-  const pNames = [...proj.top].sort((a, b) => proj.sum.get(b) - proj.sum.get(a)).concat(OTHERS);
-  const P = column(pNames, proj.of);
-  const T = column(TOOLS, (r) => r.tool).sort((a, b) => b.v - a.v);
+  const column = (groups) => [...groups].map(([name, own]) => {
+    const tools = {};
+    for (const r of own) tools[r.tool] = (tools[r.tool] || 0) + r.v;
+    return { name, v: sum(own), by: tools };
+  }).sort((a, b) => b.v - a.v);
+  const P = column(by(live, (r) => r.project)), T = column(by(live, (r) => r.tool));
   const order = T.map((t) => t.name);
-  const C = all.sort((a, b) => pNames.indexOf(a.project) - pNames.indexOf(b.project) || Number(a.id.startsWith('rest:')) - Number(b.id.startsWith('rest:')) || b.v - a.v);
+
+  // cada subagente va detrás de su padre, con sangría; las familias, juntas por herramienta y de más a menos
+  const byId = new Map(all.map((n) => [n.id, n]));
+  const dad = (n) => { const p = byId.get(n.parent); return p && p !== n && p.project === n.project ? p : null; };
+  const lead = (n) => Object.keys(n.by).sort((a, b) => n.by[b] - n.by[a])[0];
+  const kids = by(all.filter(dad), (n) => dad(n).id), C = [];
+  const family = (n) => n.v + (kids.get(n.id) || []).reduce((s, k) => s + family(k), 0);
+  const put = (n, depth) => {
+    n.depth = depth || (n.parent && !n.id.startsWith('rest:') ? 1 : 0); C.push(n);
+    for (const k of (kids.get(n.id) || []).sort((a, b) => b.v - a.v)) put(k, depth + 1);
+  };
+  const isRest = (n) => Number(n.id.startsWith('rest:'));
+  for (const p of P) {
+    all.filter((n) => n.project === p.name && !dad(n))
+      .sort((a, b) => isRest(a) - isRest(b) || order.indexOf(lead(a)) - order.indexOf(lead(b)) || family(b) - family(a))
+      .forEach((n) => put(n, 0));
+  }
 
   const columns = [[T, 34], [P, 24], [C, 17]].map(([list, pitch]) => ({ list, pitch: Math.min(pitch, h / list.length) }));
   // la mayor escala a la que las tres columnas caben
@@ -94,7 +110,7 @@ export function layoutFlow(rows, h, { window = 'd7', rows: room = 24, projects =
 
   const ribbons = [];
   for (const p of P) for (const t of T) {
-    const v = sum(live.filter((r) => proj.of(r) === p.name && r.tool === t.name));
+    const v = sum(live.filter((r) => r.project === p.name && r.tool === t.name));
     if (!v) continue;
     const y0 = t.y + t.out, y1 = p.y + p.in, parts = [];
     // dentro de la cinta, el tramo de cada conversación, en el mismo orden en que salen por la derecha
@@ -108,14 +124,12 @@ export function layoutFlow(rows, h, { window = 'd7', rows: room = 24, projects =
     ribbons.push({ side: 0, tool: t.name, project: p.name, v, y0, h0: v * t.k, y1, h1: v * p.k, parts });
     t.out += v * t.k; p.in += v * p.k;
   }
-  for (const c of C) {
-    const p = P.find((x) => x.name === c.project), cs = c.h / c.v;
-    for (const tool of order) {
-      const v = c.by[tool];
-      if (!v) continue;
-      ribbons.push({ side: 1, tool, project: p.name, talk: c.id, v, y0: p.y + p.out, h0: v * p.k, y1: c.y + c.in, h1: v * cs });
-      p.out += v * p.k; c.in += v * cs;
-    }
+  for (const p of P) for (const tool of order) for (const c of C) {
+    const v = c.project === p.name && c.by[tool];
+    if (!v) continue;
+    const cs = c.h / c.v;
+    ribbons.push({ side: 1, tool, project: p.name, talk: c.id, v, y0: p.y + p.out, h0: v * p.k, y1: c.y + c.in, h1: v * cs });
+    p.out += v * p.k; c.in += v * cs;
   }
   return { total, order, tools: T, projects: P, talks: C, ribbons };
 }

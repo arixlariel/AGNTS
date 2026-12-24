@@ -156,7 +156,7 @@ const sheet = createSheet({
   scene,
   colorOf: (id) => sessColor(data.sessions.find((s) => s.id === id) || { id }),
   onPick: (id) => select(id, { focus: true }),
-  onToggle: (open) => { if (open && menuOpen()) setOfficeOpen(false); scene.quiet(open); },
+  onToggle: (open) => scene.quiet(open || menuOpen()), // el menú sigue debajo tal como estaba
 });
 
 function fetchSessionDetail(id) {
@@ -600,7 +600,16 @@ async function openEditor(cwd, file = '') {
 // Con el menú abierto, escribir ya es buscar. C y M quedan para los menús mientras no se esté escribiendo.
 // En captura, para que la letra no mueva además la cámara
 addEventListener('keydown', (e) => {
-  if (sheet.open || !menuOpen() || e.metaKey || e.ctrlKey || e.key.length !== 1 || ' /'.includes(e.key) || 'cm'.includes(e.key.toLowerCase())) return;
+  // con la lámina delante el teclado es suyo: nada llega al menú ni al mapa que hay debajo
+  if (sheet.open) {
+    const k = e.key.toLowerCase(), plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat;
+    if (plain && k === 'escape') sheet.show(false);
+    else if (plain && k === 'm') { sheet.show(false); setOfficeOpen(true); }
+    else if (plain && k === 'c') sheet.toggle();
+    e.stopImmediatePropagation();
+    return;
+  }
+  if (!menuOpen() || e.metaKey || e.ctrlKey || e.key.length !== 1 || ' /'.includes(e.key) || 'cm'.includes(e.key.toLowerCase())) return;
   if (/input|textarea|select/i.test(e.target.tagName)) return;
   document.getElementById('officeSearch')?.focus({ preventScroll: true }); // la letra cae ya en el buscador
   e.stopImmediatePropagation();
@@ -608,13 +617,6 @@ addEventListener('keydown', (e) => {
 
 addEventListener('keydown', (e) => {
   const typing = /input|textarea|select/i.test(e.target.tagName);
-  if (sheet.open) { // con la lámina delante, el teclado es suyo
-    const k = e.key.toLowerCase(), plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat;
-    if (plain && k === 'escape') sheet.show(false);
-    else if (plain && k === 'm') { sheet.show(false); setOfficeOpen(true); }
-    else if (plain && k === 'c') sheet.toggle();
-    return;
-  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     setOfficeOpen(!menuOpen(), { search: true });

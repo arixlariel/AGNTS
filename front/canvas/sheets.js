@@ -2,7 +2,7 @@
 // Se pinta a la acuarela y solo cuando cambia algo. A la izquierda del proyecto el color es el de la herramienta;
 // a la derecha, el que tiene ahora cada conversación en el lienzo.
 import { TAU, hashStr, mix, rgba, rngf } from './math-art.js';
-import { layoutFlow } from './sheets-layout.js';
+import { layoutFlow, naturalHeight } from './sheets-layout.js';
 import { HARNESS_PIGMENT } from './watercolor-ui.js';
 import { TOOL_NAME } from '../../shared/palette.js';
 import { fmtTok } from '../../shared/format.js';
@@ -114,22 +114,31 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     }
   }
   // Un nodo es un huso de pigmento, sin canto; si junta varias herramientas, cada una ocupa su parte
-  // `segs` son sus partes de arriba abajo: { tool, color, v }
-  function node(g, x, y, h, segs, on = () => true) {
-    const ry = Math.max(4, h / 2), sum = segs.reduce((n, q) => n + q.v, 0);
+  // `segs` son sus colores de arriba abajo: { color, v }. `lit`, los tramos encendidos (de 0 a 1); sin él, entero
+  function node(g, x, y, h, segs, lit = null) {
+    const ry = Math.max(4, h / 2), all = segs.reduce((n, q) => n + q.v, 0), stops = [];
+    // de un color a otro se pasa poco a poco, también en las partes pequeñas
+    let start = 0;
+    segs.forEach((q, i) => {
+      const share = q.v / all, end = start + share;
+      const blend = (other) => Math.min(share, other.v / all, 44 / Math.max(1, h)) / 2;
+      const from = i ? start + blend(segs[i - 1]) : 0, to = i < segs.length - 1 ? end - blend(segs[i + 1]) : 1;
+      stops.push([Math.min(1, from), q.color], [Math.min(1, Math.max(from, to)), q.color]);
+      start = end;
+    });
+    const tone = (p) => {
+      const i = stops.findIndex(([q]) => q >= p);
+      if (i <= 0) return stops.at(i)[1];
+      const [p0, c0] = stops[i - 1], [p1, c1] = stops[i];
+      return c0 === c1 ? c0 : mix(c0, c1, (p - p0) / (p1 - p0 || 1));
+    };
+    const ramp = Math.min(0.2, 10 / Math.max(1, h));
+    const power = (p) => (!lit ? 1 : 0.2 + 0.8 * Math.max(0, ...lit.map(([a, b]) => Math.min(1, 1 + Math.min(p - a, b - p) / ramp))));
+    const where = [...stops.map(([p]) => p), ...(lit || []).flatMap(([a, b]) => [a - ramp, a, b, b + ramp])];
+    const places = [...new Set(where.map((p) => Math.min(1, Math.max(0, p))))].sort((a, b) => a - b);
     const paint = (a) => {
-      const tone = (q) => rgba(q.color, a * (on(q.tool) ? 1 : 0.2));
-      if (segs.length === 1) return tone(segs[0]);
       const f = g.createLinearGradient(0, y, 0, y + Math.max(1, h));
-      // de una parte a otra se pasa poco a poco, también en las pequeñas
-      let start = 0;
-      segs.forEach((q, i) => {
-        const share = q.v / sum, end = start + share;
-        const blend = (other) => Math.min(share, other.v / sum, 44 / Math.max(1, h)) / 2;
-        const from = i ? start + blend(segs[i - 1]) : 0, to = i < segs.length - 1 ? end - blend(segs[i + 1]) : 1;
-        f.addColorStop(Math.min(1, from), tone(q)); f.addColorStop(Math.min(1, Math.max(from, to)), tone(q));
-        start = end;
-      });
+      for (const p of places) f.addColorStop(p, rgba(tone(p), a * power(p)));
       return f;
     };
     for (let k = 9; k >= 0; k--) {
@@ -138,25 +147,39 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     }
   }
 
-  const toolSegs = (by, order) => order.filter((t) => by[t]).map((tool) => ({ tool, color: official(tool)[0], v: by[tool] }));
+  const toolSegs = (n, order) => order.filter((t) => n.by[t]).map((t) => ({ color: official(t)[0], v: n.by[t] }));
   // en su propio nodo la herramienta luce todos sus colores, de arriba abajo
-  const ownSegs = (tool, v) => official(tool).map((color) => ({ tool, color, v: v / official(tool).length }));
+  const ownSegs = (tool) => official(tool).map((color) => ({ color, v: 1 }));
   // lo que una conversación (o un grupo) gasta de una herramienta, repartido por el color que tiene cada una ahora
   const states = (members, tool) => {
     const sum = new Map();
     for (const m of members) if (m.tool === tool) { const c = colorOf(m.id); sum.set(c, (sum.get(c) || 0) + m.v); }
-    return [...sum].sort((a, b) => b[1] - a[1]).map(([color, v]) => ({ tool, color, v }));
+    return [...sum].sort((a, b) => b[1] - a[1]).map(([color, v]) => ({ color, v }));
   };
 
   // Lo señalado: una herramienta, un proyecto o una conversación. Las tres se miran igual
   const same = (a, b) => a?.kind === b?.kind && a?.id === b?.id;
   const inRibbon = (rb, s) => (s.kind === 'tool' ? rb.tool === s.id : s.kind === 'project' ? rb.project === s.id : rb.side ? rb.talk === s.id : rb.parts.some((q) => q.talk === s.id));
-  const through = (kind, n, tool) => flow.L.ribbons.some((rb) => (!tool || rb.tool === tool) && inRibbon(rb, lit)
-    && (kind === 'tool' ? rb.tool === n.name : kind === 'project' ? rb.project === n.name : rb.side ? rb.talk === n.id : false));
+  // Los tramos encendidos de un nodo, en la parte de su alto por la que pasa lo señalado
+  function spans(kind, n) {
+    const out = [], add = (y, h) => out.push([(y - n.y) / n.h, (y - n.y + h) / n.h]);
+    for (const rb of flow.L.ribbons) {
+      if (kind === 'talk') { if (rb.side && rb.talk === n.id && inRibbon(rb, lit)) add(rb.y1, rb.h1); continue; }
+      if (rb.side || (kind === 'tool' ? rb.tool : rb.project) !== n.name || !inRibbon(rb, lit)) continue;
+      const parts = lit.kind === 'talk' ? rb.parts.filter((q) => q.talk === lit.id) : [rb];
+      for (const q of parts) add(kind === 'tool' ? q.y0 : q.y1, kind === 'tool' ? q.h0 : q.h1);
+    }
+    // los que se tocan son uno solo
+    return out.sort((a, b) => a[0] - b[0]).reduce((list, [a, b]) => {
+      const last = list.at(-1);
+      if (last && a <= last[1] + 0.001) last[1] = Math.max(last[1], b); else list.push([a, b]);
+      return list;
+    }, []);
+  }
 
   function build(W, H) {
     const rows = data.rows || [], left = 140, label = Math.min(330, Math.max(210, W * 0.28)), Y = 14;
-    const L = layoutFlow(rows, H - 30, { window: win, rows: Math.floor((H - 30) / 18), projects: H > 460 ? 6 : 4 });
+    const L = layoutFlow(rows, H - 30, { window: win });
     if (!L) return null;
     const x0 = left, x2 = W - label - 16, x1 = x0 + (x2 - x0) * 0.46;
     const base = document.createElement('canvas'), g = size(base, W, H);
@@ -188,17 +211,20 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
         figures.push(q);
       }
     }
-    const fade = (kind, n) => { g.globalAlpha = !lit || through(kind, n) ? 1 : 0.2; };
-    const pin = (kind, n, x, segs) => { g.globalAlpha = 1; node(g, x, Y + n.y, n.h, segs, (tool) => !lit || through(kind, n, tool)); fade(kind, n); };
-
+    // pinta el nodo (solo encendido el tramo señalado) y deja el rótulo encendido o apagado
+    const pin = (kind, n, x, segs) => {
+      const on = lit && spans(kind, n);
+      g.globalAlpha = 1; node(g, x, Y + n.y, n.h, segs, on);
+      g.globalAlpha = !lit || on.length ? 1 : 0.2;
+    };
     for (const t of L.tools) {
-      pin('tool', t, x0, ownSegs(t.name, t.v));
+      pin('tool', t, x0, ownSegs(t.name));
       const y = Math.min(H - 20, Math.max(20, Y + t.y + t.h / 2));
       text(g, TOOL_NAME[t.name], x0 - 16, y - 8, { size: 16, bold: true, align: 'right' });
       text(g, fmtTok(t.v), x0 - 16, y + 11, { italic: true, color: DIM, align: 'right' });
     }
     for (const p of L.projects) {
-      pin('project', p, x1, toolSegs(p.by, L.order));
+      pin('project', p, x1, toolSegs(p, L.order));
       const y = Y + p.y + Math.min(p.h / 2, 18), str = `${p.name}, ${fmtTok(p.v)}`;
       text(g, str, x1 + 20, y, { size: 14, bold: true });
       const sel = { kind: 'project', id: p.name };
@@ -210,11 +236,16 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       const title = rest ? `${c.n} ${c.n === 1 ? 'agente' : 'agentes'}${c.more ? ' más' : ''}` : c.title;
       // si es todo lo de su proyecto, la cifra ya está junto al nombre del proyecto
       const amount = c.alone ? '' : fmtTok(c.v);
+      const indent = Math.min(3, c.depth) * 16, tx = x2 + 22 + indent;
+      if (indent) { // el codo que lo cuelga de su padre
+        g.beginPath(); g.moveTo(tx - 12, y - 7); g.lineTo(tx - 12, y); g.lineTo(tx - 4, y);
+        g.strokeStyle = rgba(DIM, 0.7); g.lineWidth = 1; g.stroke();
+      }
       g.font = `italic 500 12px ${SERIF}`;
-      const room = label - g.measureText(amount).width - 12;
-      text(g, title, x2 + 22, y, { max: room });
+      const room = label - indent - g.measureText(amount).width - 12;
+      text(g, title, tx, y, { max: room });
       g.font = `500 13px ${SERIF}`;
-      text(g, amount, x2 + 22 + Math.min(room, g.measureText(title).width) + 8, y, { size: 12, italic: true, color: DIM });
+      text(g, amount, tx + Math.min(room, g.measureText(title).width) + 8, y, { size: 12, italic: true, color: DIM });
       hits.push({ x: x2 - 10, y: y - 8.5, w: label + 26, h: 17, sel, open });
     }
     g.globalAlpha = 1;
@@ -243,12 +274,27 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     if (!open) return;
     box.querySelectorAll('[data-win]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.win === win)));
     lit = null;
+    // el alto lo dicta el periodo que más pide, hasta tres cuartos de la pantalla; lo que no quepa se desplaza
+    const rows = data?.rows || [], need = Math.max(440, naturalHeight(rows, 'h5'), naturalHeight(rows, 'd7'));
+    const tall = `${Math.min(Math.floor(innerHeight * 0.75), stage.offsetTop + need + 14)}px`;
+    if (box.style.height !== tall) box.style.height = tall;
+    paper();
     // no cabe en menos: en un móvil se desliza de lado
-    const W = Math.max(760, stage.clientWidth), H = Math.max(360, stage.clientHeight);
+    // la lámina mide lo mismo en los dos periodos; lo de dentro, lo suyo
+    const W = Math.max(760, stage.clientWidth), H = Math.max(stage.clientHeight, naturalHeight(rows, win));
     flow = data && build(W, H);
     if (flow) draw();
     else text(size(canvas, W, H), data ? 'Ningún consumo en este periodo' : 'Cargando…', stage.clientWidth / 2, H / 2, { size: 17, italic: true, color: DIM, align: 'center' });
+    edges();
   }
+
+  // sin barra de desplazamiento, lo que sigue se adivina porque el borde se desvanece
+  const edges = () => {
+    const more = stage.scrollHeight - stage.clientHeight - stage.scrollTop;
+    stage.style.setProperty('--above', stage.scrollTop > 1 ? '26px' : '0px');
+    stage.style.setProperty('--below', more > 1 ? '26px' : '0px');
+  };
+  stage.addEventListener('scroll', edges, { passive: true });
 
   async function load() {
     const mine = ++ticket;
@@ -273,11 +319,10 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       leaving = setTimeout(() => { box.hidden = true; cancelAnimationFrame(watch); }, 420);
       return;
     }
-    data = null;
+    document.activeElement?.blur?.(); // lo que se teclee ya es para la lámina
     box.hidden = false;
-    paper();
-    drawn = ''; follow();
-    paint(); load();
+    stage.scrollTop = 0;
+    paint(); drawn = ''; follow(); load();
     box.offsetHeight; // para que la subida arranque desde abajo
     box.classList.add('up');
     timer = setInterval(() => { if (!document.hidden) load(); }, 10_000);
@@ -307,7 +352,9 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     if (period) { win = period.dataset.win; paint(); }
   });
   let resizing = 0;
-  addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (open) { paper(); paint(); } }, 150); });
+  addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (open) paint(); }, 150); });
+  // pulsar fuera de la lámina solo la baja: nada de lo que hay debajo, menú incluido, se entera
+  document.addEventListener('click', (e) => { if (open && !e.composedPath().includes(box)) { e.stopPropagation(); e.preventDefault(); show(false); } }, true);
 
   return { show, toggle: () => show(!open), get open() { return open; } };
 }

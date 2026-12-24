@@ -45,7 +45,7 @@ Los tres primeros te necesitan y son los únicos que avisan.
 - **Mientras no estabas.** Al volver después de 15 minutos o más, un resumen de lo que ha terminado o se ha parado.
 - **Mapa.** El fondo es un mapa topográfico: cada proyecto es un alto rodeado de curvas de nivel, y el agua queda en lo más bajo. Es solo dibujo, no indica nada.
 - **Menú (M).** El menú radial se abre y se cierra con la M.
-- **Caudal (C).** Por dónde se van los tokens en 5 horas o 7 días: herramienta, proyecto y conversación.
+- **Caudal (C).** Por dónde se van los tokens en 5 horas o 7 días: herramienta, proyecto y conversación. Sale con su nombre cada conversación que gasta al menos un 2 % de lo de su proyecto, con los subagentes bajo su padre; si no cabe, se desplaza. Se abre encima del menú sin cerrarlo.
 - **Sitio fijo.** La disposición se guarda y es la misma en cualquier navegador.
 
 | Tecla o gesto | Qué hace |
