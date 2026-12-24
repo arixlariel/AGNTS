@@ -29,6 +29,12 @@ test('Caudal: cada herramienta de un proyecto enseña a quien más gasta, el res
   assert.deepEqual(L.talks.find((c) => c.id === 'c0').parts.map((q) => q.tool), ['claude']);
 });
 
+test('Caudal: una conversación grande no se queda en el grupo aunque su herramienta gaste muchísimo más', () => {
+  const rows = [row('top', 'antigravity', 'p', 2100), row('big', 'antigravity', 'p', 1800), ...Array.from({ length: 60 }, (_, i) => row(`m${i}`, 'antigravity', 'p', 400))];
+  assert.ok(1800 < 0.08 * rows.reduce((n, r) => n + r.d7, 0));
+  assert.deepEqual(layoutFlow(rows, 800).talks.map((c) => c.id), ['top', 'big', 'rest:p']);
+});
+
 test('Caudal: sin consumo, una conversación no sale', () => {
   const sessions = [{ id: 'uno', tool: 'claude', project: 'a', title: 'uno' }, { id: 'dos', tool: 'codex', project: 'b', title: 'dos' }];
   assert.deepEqual(flowOf(sessions, new Map([['uno', { h5: 0, d7: 0 }], ['dos', { h5: 1, d7: 5 }]])).map((r) => [r.id, r.d7]), [['dos', 5]]);

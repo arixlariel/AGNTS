@@ -1,6 +1,6 @@
 // La lámina Caudal, que sube desde abajo sobre el lienzo: por dónde se van los tokens.
 // Se pinta a la acuarela y solo cuando cambia algo; el color de un agente es el mismo que en el lienzo.
-import { TAU, hashStr, mix, rgba, rngf, wcBlob } from './math-art.js';
+import { TAU, hashStr, mix, rgba, rngf } from './math-art.js';
 import { layoutFlow } from './sheets-layout.js';
 import { TOOL_NAME } from '../../shared/palette.js';
 import { fmtTok } from '../../shared/format.js';
@@ -53,11 +53,10 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     scene.contours(g, 0, innerHeight - h, w, h, dpr(), 0.8);
   }
 
-  const text = (g, str, x, y, { size: px = 13, bold = false, italic = false, color = INK, align = 'left', max = 0, halo = true } = {}) => {
+  const text = (g, str, x, y, { size: px = 13, bold = false, italic = false, color = INK, align = 'left', max = 0 } = {}) => {
     g.font = `${italic ? 'italic ' : ''}${bold ? 700 : 500} ${px}px ${SERIF}`; g.textAlign = align; g.textBaseline = 'middle';
     let s = String(str);
     if (max && g.measureText(s).width > max) { while (s.length > 1 && g.measureText(s + '…').width > max) s = s.slice(0, -1); s += '…'; }
-    if (halo) { g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = rgba(PAPER, 0.8); g.strokeText(s, x, y); }
     g.fillStyle = color; g.fillText(s, x, y);
   };
   // cada forma se pinta una vez en su propia capa; al señalar algo solo se vuelven a componer
@@ -86,10 +85,18 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       g.closePath();
     };
     const wet = g.createLinearGradient(x0, 0, x1, 0);
-    wet.addColorStop(0, rgba(from, 0.055)); wet.addColorStop(1, rgba(color, 0.06));
+    // la aguada entra y sale de cada nodo poco a poco, sin canto
+    const lip = Math.min(0.2, 16 / Math.max(1, x1 - x0));
+    wet.addColorStop(0, rgba(from, 0.012)); wet.addColorStop(lip, rgba(from, 0.055)); wet.addColorStop(1 - lip, rgba(color, 0.06)); wet.addColorStop(1, rgba(color, 0.012));
     g.fillStyle = wet;
     for (let l = 0; l < 14; l++) { path(Math.min(9, 1.5 + hh * 0.09)); g.fill(); }
     const dark = mix(color, '#1c1410', 0.3);
+    const soft = Math.min(0.4, 46 / Math.max(1, x1 - x0));
+    const fade = (a) => {
+      const f = g.createLinearGradient(x0, 0, x1, 0);
+      for (const [at, k] of [[0, 0], [soft, 1], [1 - soft, 1], [1, 0]]) f.addColorStop(at, rgba(dark, a * k));
+      return f;
+    };
     g.fillStyle = rgba(dark, 0.16);
     for (let i = 0; i < Math.min(90, hh * 1.2); i++) {
       const t = r.R(), u = 1 - t, a = u * u * u + 3 * u * u * t, b = 1 - a;
@@ -100,13 +107,19 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       const f = hh * (k / n), w = Math.sin(k * 1.7) * 3, rim = k === 0 || k === n;
       g.beginPath(); g.moveTo(x0, y0 + f);
       g.bezierCurveTo(mid - 30 + w * 6, y0 + f + w, mid + 30 - w * 6, y1 + f - w, x1, y1 + f);
-      g.strokeStyle = rgba(dark, rim ? 0.5 : k % 4 ? 0.22 : 0.42); g.lineWidth = rim ? 1.2 : 0.8; g.stroke();
+      g.strokeStyle = fade(rim ? 0.5 : k % 4 ? 0.22 : 0.42); g.lineWidth = rim ? 1.2 : 0.8; g.stroke();
     }
   }
-  // Un alto del mapa: halos de aguada alrededor y el pigmento en el centro
-  function node(g, x, y, h, color, seed) {
-    const r = rngf(seed);
-    for (let k = 3; k >= 0; k--) wcBlob(g, r, x, y + h / 2, 5 + k * 4, Math.max(4, h / 2) + k * 3, color, 3, k ? 0.05 : 0.32);
+  // Un nodo es pigmento encharcado donde se juntan las cintas: a lo largo de todas, y fundido hacia fuera sin borde
+  function node(g, x, y, h, color) {
+    g.save();
+    g.lineCap = 'round';
+    for (let k = 0; k < 9; k++) {
+      g.strokeStyle = rgba(color, 0.035 + k * k * 0.0032);
+      g.lineWidth = 24 - k * 2.3;
+      g.beginPath(); g.moveTo(x, y + 1); g.lineTo(x, y + Math.max(1.5, h - 1)); g.stroke();
+    }
+    g.restore();
   }
   function paintFlow(W, H) {
     const rows = data.rows || [], left = 140, label = Math.min(330, Math.max(210, W * 0.28));
@@ -126,23 +139,24 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       layer(W, H, null, (g) => {
         for (const q of c.parts) {
           for (let i = 0; i < 2; i++) ribbon(g, x0, Y + q.y0, x1, Y + q.y1, q.h, tint(c.id), hashStr(c.id + q.tool) + i);
-          text(g, fmtTok(q.v), (x0 + x1) / 2, Y + (q.y0 + q.y1 + q.h) / 2, { size: 13, bold: true, align: 'center' });
+          const thin = q.h < 18, mid = Y + (q.y0 + q.y1) / 2;
+          text(g, fmtTok(q.v), (x0 + x1) / 2, thin ? mid - 9 : mid + q.h / 2, { size: 13, bold: true, align: 'center', color: thin ? INK : '#f8f5ec' });
         }
       }, c.id);
     }
     layer(W, H, null, (g) => {
       for (const t of L.tools) {
-        node(g, x0, Y + t.y, t.h, INK, 5);
+        node(g, x0, Y + t.y, t.h, INK);
         const y = Y + t.y + t.h / 2;
         text(g, TOOL_NAME[t.name], x0 - 16, y - 8, { size: 16, bold: true, align: 'right' });
         text(g, fmtTok(t.v), x0 - 16, y + 11, { italic: true, color: DIM, align: 'right' });
       }
       let last = -99;
       for (const p of L.projects) {
-        node(g, x1, Y + p.y, p.h, INK, 7);
+        node(g, x1, Y + p.y, p.h, INK);
         const y = Math.min(H - 10, Math.max(Y + p.y + Math.min(p.h / 2, 18), last + 20));
         last = y;
-        text(g, `${p.name}, ${fmtTok(p.v)}`, x1 + 14, y, { size: 14, bold: true });
+        text(g, `${p.name}, ${fmtTok(p.v)}`, x1 - 18, y, { size: 14, bold: true, align: 'right' });
       }
       // los rótulos no se pisan: hacia abajo y, si no caben, de vuelta hacia arriba
       const ys = [];
@@ -150,15 +164,15 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       for (let i = ys.length - 1, max = H - 10; i >= 0; i--, max -= 17) ys[i] = Math.min(ys[i], max);
       for (const [i, c] of L.talks.entries()) {
         const y = ys[i];
-        node(g, x2, Y + c.y, c.h, tint(c.id), hashStr(c.id));
+        node(g, x2, Y + c.y, c.h, tint(c.id));
         const title = c.id.startsWith('rest:') ? `${c.n} ${c.n === 1 ? 'agente' : 'agentes'} más` : c.title;
         const amount = fmtTok(c.v);
         g.font = `italic 500 12px ${SERIF}`;
         const room = label - g.measureText(amount).width - 12;
-        text(g, title, x2 + 14, y, { max: room });
+        text(g, title, x2 + 22, y, { max: room });
         g.font = `500 13px ${SERIF}`;
         const used = Math.min(room, g.measureText(title).width);
-        text(g, amount, x2 + 14 + used + 8, y, { size: 12, italic: true, color: DIM });
+        text(g, amount, x2 + 22 + used + 8, y, { size: 12, italic: true, color: DIM });
         hits.push({ x: x2 - 8, y: y - 9, w: label + 24, h: 18, key: c.id, id: c.id.startsWith('rest:') ? null : c.id });
       }
     });

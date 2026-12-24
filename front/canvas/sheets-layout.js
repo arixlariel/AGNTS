@@ -25,7 +25,8 @@ function relevant(live, projectOf, total, room) {
   for (const list of pairs.values()) {
     const sum = list.reduce((n, r) => n + r.v, 0), [top, ...rest] = list.sort((a, b) => b.v - a.v);
     if (sum >= total * 0.02) firsts.push(top);
-    others.push(...rest.filter((r) => r.v >= sum * 0.08 && r.v >= total * 0.01));
+    // destaca por sí sola (2 % de todo) o dentro de su herramienta y proyecto
+    others.push(...rest.filter((r) => r.v >= total * 0.02 || (r.v >= sum * 0.08 && r.v >= total * 0.01)));
   }
   const byUse = (a, b) => b.v - a.v;
   return new Set([...firsts.sort(byUse), ...others.sort(byUse)].slice(0, Math.max(1, room)).map((r) => r.id));
