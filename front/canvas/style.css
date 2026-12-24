@@ -269,13 +269,12 @@ body.office-closing .office{pointer-events:none}
 .sheet-ground canvas{display:block;transform:translateY(-103%);transition:transform .42s cubic-bezier(.22,.8,.3,1)}
 .sheet.up .sheet-ground canvas{transform:none}
 .sheet button{border:0;background:none;color:var(--ink);cursor:pointer}
-.sheet header{display:flex;align-items:baseline;padding-right:200px}
+.sheet header{display:flex;align-items:baseline;padding-right:160px}
 .sheet h2{margin:0;font:700 30px/1.1 var(--serif)}
-.sheet-close{position:absolute;right:20px;top:36px;font:400 30px/1 var(--serif)}
-.sheet-win{position:absolute;right:64px;top:45px;display:flex;gap:4px}
+.sheet-win{position:absolute;right:30px;top:45px;display:flex;gap:4px}
 .sheet-win button{padding:3px 6px;font:italic 500 13px/1 var(--serif);color:var(--dim)}
 .sheet-win button[aria-pressed=true]{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 .sheet-body{flex:1;min-height:0;display:flex;margin-top:10px}
 .sheet-stage{flex:1;min-width:0;min-height:0;overflow:auto hidden}
 .sheet-stage canvas{display:block}
-@media (max-width:760px){.sheet{height:90vh;padding:40px 14px 10px}.sheet header{padding-right:40px}.sheet-win{position:static;margin-top:6px}}
+@media (max-width:760px){.sheet{height:90vh;padding:40px 14px 10px}.sheet header{padding-right:0}.sheet-win{position:static;margin-top:6px}}

@@ -14,7 +14,6 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
   box.innerHTML = `<div class="sheet-mist"></div><canvas class="sheet-art" aria-hidden="true"></canvas><div class="sheet-ground" aria-hidden="true"><canvas></canvas></div>
     <header><h2>Caudal</h2></header>
     <div class="sheet-win" role="group" aria-label="Periodo"><button data-win="h5">5 horas</button><button data-win="d7">7 días</button></div>
-    <button class="sheet-close" title="Cerrar (Esc)" aria-label="Cerrar">×</button>
     <div class="sheet-body"><div class="sheet-stage"><canvas></canvas></div></div>`;
   document.body.append(box);
   const [mist, art, ground] = box.children;
@@ -127,7 +126,7 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       layer(W, H, null, (g) => {
         for (const q of c.parts) {
           for (let i = 0; i < 2; i++) ribbon(g, x0, Y + q.y0, x1, Y + q.y1, q.h, tint(c.id), hashStr(c.id + q.tool) + i);
-          text(g, `${fmtTok(q.v)} de ${TOOL_NAME[q.tool]}`, (x0 + x1) / 2, Y + (q.y0 + q.y1 + q.h) / 2, { size: 13, bold: true, align: 'center' });
+          text(g, fmtTok(q.v), (x0 + x1) / 2, Y + (q.y0 + q.y1 + q.h) / 2, { size: 13, bold: true, align: 'center' });
         }
       }, c.id);
     }
@@ -230,7 +229,6 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     e.stopPropagation(); // que no cierre el menú que hay debajo
     const period = e.target.closest('[data-win]');
     if (period) { win = period.dataset.win; paint(); }
-    else if (e.target.closest('.sheet-close')) show(false);
   });
   let resizing = 0;
   addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (open) { paper(); paint(); } }, 150); });
