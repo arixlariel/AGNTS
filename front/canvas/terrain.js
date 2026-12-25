@@ -8,7 +8,8 @@ const GAP = 0.62, MAIN = 5;
 const SEA = 7.6;
 const DEEP = 13;
 const CHUNK = 48;
-const FADE = 0.9, CALM = 0.35, FEATHER = 0.08;
+export const PACE = 2.2;
+const SETTLE = 2.4, CALM = 0.35, HOLD = 0.8, FEATHER = 0.08;
 
 const LAND = [[0, '#f5f0e4'], [1.4, '#efe8d8'], [3.2, '#e8e3d0'], [5.2, '#e2e2d2'], [SEA, '#dae0d3']].map(([d, c]) => [d, hexv(c)]);
 const WATER = [[SEA, '#d2dedd'], [9.4, '#c6d5d9'], [DEEP, '#b9cbd3']].map(([d, c]) => [d, hexv(c)]);
@@ -158,11 +159,13 @@ function stretch(n, pts) {
 }
 
 export function createTerrain() {
-  let shown = null, old = null, job = null, sig = '', seen = 0, want = '', since = 0, born = 0, spent = 0;
+  let shown = null, old = null, job = null, sig = '', seen = 0, want = '', places = '', since = 0, shifted = -Infinity, born = 0, spent = 0;
   function ask(spots, bounds, t) {
-    const now = [...spots.flatMap((s) => [s.x, s.y, s.R]), ...bounds].map(Math.round).join();
+    const at = spots.flatMap((s) => [s.x, s.y, s.R]).map(Math.round).join(), now = `${at};${bounds.map(Math.round).join()}`;
     if (now !== want) { want = now; since = t; }
-    if (want === sig || (shown && t - since < CALM)) return;
+    const moved = at !== places;
+    if (moved) { places = at; shifted = t; }
+    if (want === sig || (shown && !moved && t - shifted > HOLD && t - since < CALM)) return;
     sig = want; job = survey(spots, bounds); spent = 0;
   }
   function run(ms, t) {
@@ -197,11 +200,12 @@ export function createTerrain() {
     get version() { return seen; },
     draw(x, cam, t, box) {
       if (!shown) return;
-      const k = clamp((t - born) / FADE, 0, 1);
+      const k = t - born < SETTLE ? 1 - Math.exp(-PACE * (t - born)) : 1;
       if (k < 1 && old) paint(x, old, 1, cam, box); else old = null;
       paint(x, shown, k, cam, box);
     },
-    still: (t) => (shown && t - born >= FADE ? sig : ''),
+    still: (t) => (shown && t - born >= SETTLE ? sig : ''),
+    holding: (t) => Boolean(shown && job && t - shifted < HOLD),
     get stats() { return { ms: spent, ready: Boolean(shown), lines: shown?.lines.length || 0, busy: Boolean(job) }; },
   };
 }

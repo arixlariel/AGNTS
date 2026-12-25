@@ -4,7 +4,7 @@ import { createSprites } from './sprites.js';
 import { HAZE, NOTICE_SIZE, createEdges, paintHaze } from './edges.js';
 import { CLIP, STAIN_SIZE, mask, paintStain, shape } from './stains.js';
 import { DROP_DUR, WAVE_DUR, drawRipple, drawWave } from './ripples.js';
-import { createTerrain } from './terrain.js';
+import { createTerrain, PACE } from './terrain.js';
 import { ink } from './ink.js';
 import { reef } from './reef.js';
 import { garden } from './garden.js';
@@ -30,6 +30,8 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   const S = new Map(), C = new Map();
   const store = createStore(), sprites = createSprites(), terrain = createTerrain();
   let W = 0, H = 0, DPR = 1, T = 0, sessions = [], selected = null, hover = null, hoverLabel = null, hoverNotice = null;
+  const SETTLING = 2.4;
+  let released = -Infinity;
   const kindOf = (c) => (c.resting ? RESTING : c.style), styleOf = (c) => KINDS[kindOf(c)];
 
   function setSessions(list) {
@@ -151,21 +153,29 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   const hit = (e) => { const [dx, dy, rx, ry] = e.hit || [0, 0, e.u, e.u]; return [e.x + dx, e.y + dy, rx, ry]; };
 
   function step(dt) {
-    const ease = (rate) => 1 - Math.exp(-dt * rate), slow = ease(1.2), slide = ease(2.2), glide = ease(3), follow = ease(14);
+    const holding = terrain.holding(T), ease = (rate) => 1 - Math.exp(-dt * rate), slow = ease(1.2), slide = holding ? 0 : ease(PACE), follow = ease(14);
+    if (holding) released = T + dt;
     for (const c of C.values()) {
       c.R = lerp(c.R, c.Rt, slide); c.x = lerp(c.x, c.tx, slide); c.y = lerp(c.y, c.ty, slide);
       c.waves = c.waves.filter((w) => T - w.t0 < WAVE_DUR);
-      if (c.stainReady) c.stainA = Math.min(1, c.stainA + dt / 0.4);
+      if (c.stainReady && !holding) c.stainA = Math.min(1, c.stainA + dt / 0.4);
     }
     for (const e of S.values()) {
       e.act = lerp(e.act, e.working ? 1 : 0.25, slow);
       e.swim += dt * (0.9 + e.act * 1.4) * e.tempo[0]; e.beat += dt * (1.2 + e.act * 1.6) * e.tempo[1];
       e.burst += dt; e.drop += dt;
       if (e.ready) { e.vis = Math.min(1, e.vis + dt / 0.35); e.mix = Math.min(1, e.mix + dt / 2.2); }
-      const c = e.cluster, [lx, ly] = localPos(e, T), x = c.x + lx * c.R, y = c.y + ly * c.R, k = T - c.moved < 1.6 ? glide : follow;
-      if (e.x === undefined) { e.x = x; e.y = y; } else { e.x = lerp(e.x, x, k); e.y = lerp(e.y, y, k); }
+      const c = e.cluster, [lx, ly] = localPos(e, T), k = holding ? 0 : T - Math.max(c.moved, released) < SETTLING ? slide : follow;
+      if (e.x === undefined) e.at = [lx, ly];
+      else if (e.home !== c) e.at = [(e.x - c.x) / c.R, (e.y - c.y) / c.R];
+      e.home = c;
+      e.at = [lerp(e.at[0], lx, k), lerp(e.at[1], ly, k)];
+      e.x = c.x + e.at[0] * c.R; e.y = c.y + e.at[1] * c.R;
     }
   }
+  const survey = () => terrain.ask([...C.values()].map((c) => ({ x: c.tx, y: c.ty, R: c.Rt, alpha: c.alpha })), computeCanvasBounds(everything().rect, W, H).panBounds, T);
+  const shifting = () => [...C.values()].some((c) => Math.hypot(c.x - c.tx, c.y - c.ty) > c.R * 0.005 || Math.abs(c.R - c.Rt) > c.Rt * 0.005);
+  const pace = () => (terrain.holding(T) ? 0 : shifting() ? PACE : undefined);
   function addWave(c, cn, e) {
     const far = e?.x === undefined ? 0 : Math.hypot(e.x - c.x, e.y - c.y) / c.R;
     c.waves.push({ cn, e: e?.x === undefined ? null : e, t0: T, scale: lerp(0.95, 0.66, clamp(far, 0, 1)) });
@@ -446,7 +456,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     };
   }
   const camera = createCamera(canvas, {
-    bounds: () => everything().rect, reach: (aim) => computeReach(C.values(), aim), wake,
+    bounds: () => everything().rect, reach: (aim) => computeReach(C.values(), aim), wake, pace,
     held() {
       const e = S.get(selected);
       if (e?.x === undefined) return null;
@@ -500,7 +510,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   function wake() {
     if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); }
   }
-  const busy = () => camera.busy() || painting || edges.busy()
+  const busy = () => camera.busy() || painting || edges.busy() || terrain.holding(T)
     || [...C.values()].some((c) => c.waves.length || c.past || Math.abs(c.x - c.tx) > 0.5 || Math.abs(c.y - c.ty) > 0.5 || (c.stainReady && c.stainA < 1))
     || [...S.values()].some((e) => e.burst < DROP_DUR || e.drop < BOB_DUR || (e.ready && (e.vis < 1 || e.mix < 1)));
   function frame(ms) {
@@ -511,15 +521,14 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     const dt = last ? clamp((ms - last) / 1000, 0.004, 0.06) : 1 / 60, start = performance.now();
     last = ms;
     T += dt;
-    if (C.size) { step(dt); camera.step(dt); stepNotices(dt); }
+    if (C.size) { survey(); step(dt); camera.step(dt); stepNotices(dt); }
     draw(); painted++;
     emitLabels();
     store.flush(ms);
     foresee();
-    const missing = sprites.missing, moving = camera.busy(), hurry = !moving && (missing || !terrain.stats.ready);
+    const holding = terrain.holding(T), missing = sprites.missing, moving = camera.busy(), hurry = holding || (!moving && (missing || !terrain.stats.ready));
     const left = Math.max(hurry ? 12 : 3, (moving ? 10 : missing ? 28 : 14) - (performance.now() - start));
-    if (C.size) terrain.ask([...C.values()].map((c) => ({ x: c.tx, y: c.ty, R: c.Rt, alpha: c.alpha })), computeCanvasBounds(everything().rect, W, H).panBounds, T);
-    const share = missing ? 0 : left * 0.6, mapping = share ? terrain.run(share, T) : !terrain.stats.ready;
+    const share = missing && !holding ? 0 : left * 0.6, mapping = share ? terrain.run(share, T) : !terrain.stats.ready;
     painting = sprites.run(mapping ? left - share : left) || mapping;
     raf = requestAnimationFrame(frame);
   }

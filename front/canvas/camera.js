@@ -6,7 +6,7 @@ const DOUBLE = 320;
 const KEY_SPEED = 760;
 const PAN = { w: [0, 1], a: [1, 0], s: [0, -1], d: [-1, 0], arrowup: [0, 1], arrowleft: [1, 0], arrowdown: [0, -1], arrowright: [-1, 0] };
 
-export function createCamera(canvas, { bounds, reach, wake, onHover, onTap, held }) {
+export function createCamera(canvas, { bounds, reach, wake, onHover, onTap, held, pace }) {
   const cam = { x: 0, y: 0, z: 0.8, tx: 0, ty: 0, tz: 0.8 };
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let W = 1, H = 1;
@@ -100,7 +100,7 @@ export function createCamera(canvas, { bounds, reach, wake, onHover, onTap, held
       if (p >= 1) flight = null;
       return;
     }
-    const k = 1 - Math.exp(-dt * (quick ? 13 : 7)), gap = cam.tz - cam.z;
+    const k = 1 - Math.exp(-dt * (quick ? 13 : pace?.() ?? 7)), gap = cam.tz - cam.z;
     const f = Math.abs(gap) > cam.tz * 1e-4 ? (cam.z * (cam.tz / cam.z) ** k - cam.z) / gap : k;
     cam.x = lerp(cam.x, cam.tx, f); cam.y = lerp(cam.y, cam.ty, f); cam.z = lerp(cam.z, cam.tz, f);
   }
