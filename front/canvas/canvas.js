@@ -127,6 +127,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     c.Rt = base.Rt;
     const own = style.arrange?.(c, style.spot && saved(style.spot));
     if (own?.Rt) c.Rt = Math.max(c.Rt, own.Rt);
+    c.Rt = Math.round(c.Rt * 10) / 10;
     if (style.spot) keep(style.spot, own.positions);
     c.R ||= c.Rt;
     c.moved = T;
@@ -146,7 +147,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
       placed.push(c);
     }
     resolveOverlaps(order); compactClusters(order);
-    for (const c of order) { store.set('pos', c.key, [c.tx, c.ty]); store.set('style', c.key, [c.style, c.styleSeq]); }
+    for (const c of order) { c.anchored = true; store.set('pos', c.key, [c.tx, c.ty]); store.set('style', c.key, [c.style, c.styleSeq]); }
   }
   const localPos = (e, t) => styleOf(e.cluster).place?.(e, t) || e.lt;
   const hit = (e) => { const [dx, dy, rx, ry] = e.hit || [0, 0, e.u, e.u]; return [e.x + dx, e.y + dy, rx, ry]; };
