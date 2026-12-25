@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { FLOOR, SKY, SUN, COLORS } from '../../data/look.js';
 import { arrange, collect } from './collect.js';
-import { DENOISE, LIVELY, PRESENT, TRACE } from './shaders.js';
+import { DENOISE, LIVELY, PRESENT, SHADOWS, TRACE, VEIL } from './shaders.js';
 
-const TEXTURE = 1024, ENOUGH = 420, BUDGET = 26;
+// the slice of tracing per frame stays above one screen refresh, or it shrinks to nothing waiting for it
+const TEXTURE = 1024, ENOUGH = 420, BUDGET = 24;
 const LENS = 0.0036;
 
 export async function createPhoto(canvas, images) {
@@ -23,13 +24,18 @@ export async function createPhoto(canvas, images) {
     if (bad.length) throw new Error(bad.map((m) => `${m.lineNum}: ${m.message}`).join(' | '));
     return module;
   };
-  const [traceM, denoiseM, presentM, livelyM] = await Promise.all([TRACE, DENOISE, PRESENT, LIVELY].map(shader));
-  const [tracer, filter, present, lively] = await Promise.all([
+  const [traceM, denoiseM, presentM, livelyM, shadowM, veilM] = await Promise.all([TRACE, DENOISE, PRESENT, LIVELY, SHADOWS, VEIL].map(shader));
+  const over = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
+  const darken = { color: { srcFactor: 'dst', dstFactor: 'zero' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } };
+  const [tracer, filter, present, lively, shadow, veil] = await Promise.all([
     device.createComputePipelineAsync({ layout: 'auto', compute: { module: traceM } }),
     device.createComputePipelineAsync({ layout: 'auto', compute: { module: denoiseM } }),
     device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: presentM }, fragment: { module: presentM, targets: [{ format }] } }),
-    device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: livelyM, buffers: [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] }, fragment: { module: livelyM, targets: [{ format }] }, primitive: { cullMode: 'none' } }),
+    device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: livelyM, buffers: [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] }, fragment: { module: livelyM, targets: [{ format: 'rgba8unorm' }] }, primitive: { cullMode: 'none' }, depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less' } }),
+    device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: shadowM }, fragment: { module: shadowM, targets: [{ format, blend: darken }] } }),
+    device.createRenderPipelineAsync({ layout: 'auto', vertex: { module: veilM }, fragment: { module: veilM, targets: [{ format, blend: over }] } }),
   ]);
+  const CASTS = 320, casts = device.createBuffer({ size: CASTS * 32, usage: B.STORAGE | B.COPY_DST });
 
   const layers = (list, srgb) => {
     const texture = device.createTexture({ size: [TEXTURE, TEXTURE, list.length], format: srgb ? 'rgba8unorm-srgb' : 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
@@ -94,9 +100,12 @@ export async function createPhoto(canvas, images) {
     width = w; height = h; canvas.width = w; canvas.height = h;
     canvas.style.opacity = 0;
     for (const b of screen?.buffers || []) b.destroy();
+    screen?.layer.destroy(); screen?.depth.destroy();
     const make = () => device.createBuffer({ size: w * h * 16, usage: B.STORAGE });
     const [sum, paint, facing, a, b] = [make(), make(), make(), make(), make()];
-    screen = { buffers: [sum, paint, facing, a, b], sum, paint, facing, a, b };
+    const sheet = (format, usage) => device.createTexture({ size: [w, h], format, usage });
+    const layer = sheet('rgba8unorm', GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING), depth = sheet('depth24plus', GPUTextureUsage.RENDER_ATTACHMENT);
+    screen = { buffers: [sum, paint, facing, a, b], sum, paint, facing, a, b, layer, depth };
     if (worldBinds) bind();
     restart();
   }
@@ -108,24 +117,34 @@ export async function createPhoto(canvas, images) {
     screen.filter = [group(filter, [steps[0], sum, paint, facing, a]), group(filter, [steps[1], a, paint, facing, b]), group(filter, [steps[2], b, paint, facing, a])];
     screen.present = group(present, [frameU, sum, a]);
     screen.lively = group(lively, [frameU, paint]);
+    screen.shadow = group(shadow, [frameU, paint, casts]);
+    screen.veil = group(veil, [frameU, screen.layer.createView()]);
   }
 
+  // what moves: its triangles kept on the card, one or many at a time, placed again for every frame
   const bodies = new Map();
   function body(mesh) {
+    const many = mesh.isInstancedMesh, room = many ? mesh.instanceMatrix.count : 1;
     let kept = bodies.get(mesh);
     if (!kept) {
       const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry, p = new Float32Array(g.attributes.position.array);
-      const vertices = device.createBuffer({ size: p.byteLength, usage: B.VERTEX | B.COPY_DST }), u = device.createBuffer({ size: 96, usage: B.UNIFORM | B.COPY_DST });
+      const vertices = device.createBuffer({ size: p.byteLength, usage: B.VERTEX | B.COPY_DST }), places = device.createBuffer({ size: room * 96, usage: B.STORAGE | B.COPY_DST });
       device.queue.writeBuffer(vertices, 0, p);
-      kept = { vertices, u, count: p.length / 3, group: device.createBindGroup({ layout: lively.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: u } }] }) };
+      kept = { vertices, places, data: new Float32Array(room * 24), count: p.length / 3, group: device.createBindGroup({ layout: lively.getBindGroupLayout(1), entries: [{ binding: 0, resource: { buffer: places } }] }) };
       bodies.set(mesh, kept);
     }
-    const m = mesh.material, e = m.emissive || { r: 0, g: 0, b: 0 }, glows = m.isMeshBasicMaterial;
-    mesh.updateMatrixWorld();
-    device.queue.writeBuffer(kept.u, 0, new Float32Array([...mesh.matrixWorld.elements, ...(glows ? [0, 0, 0] : [m.color.r, m.color.g, m.color.b]), 1, ...(glows ? [m.color.r, m.color.g, m.color.b] : [e.r, e.g, e.b]), 0]));
+    const m = mesh.material, e = m.emissive || { r: 0, g: 0, b: 0 }, glows = m.isMeshBasicMaterial, n = many ? mesh.count : 1, tint = mesh.instanceColor?.array, data = kept.data;
+    if (!many) mesh.updateMatrixWorld();
+    for (let i = 0; i < n; i++) {
+      const at = i * 24, r = tint ? tint[i * 3] : 1, g = tint ? tint[i * 3 + 1] : 1, b = tint ? tint[i * 3 + 2] : 1;
+      data.set(many ? mesh.instanceMatrix.array.subarray(i * 16, i * 16 + 16) : mesh.matrixWorld.elements, at);
+      data.set(glows ? [0, 0, 0, 1, m.color.r * r, m.color.g * g, m.color.b * b, 0] : [m.color.r * r, m.color.g * g, m.color.b * b, 1, e.r, e.g, e.b, 0], at + 16);
+    }
+    if (n) device.queue.writeBuffer(kept.places, 0, data, 0, n * 24);
+    kept.n = n;
     return kept;
   }
-  const forget = () => { for (const k of bodies.values()) { k.vertices.destroy(); k.u.destroy(); } bodies.clear(); };
+  const forget = () => { for (const k of bodies.values()) { k.vertices.destroy(); k.places.destroy(); } bodies.clear(); };
 
   const right = new THREE.Vector3(), up = new THREE.Vector3(), ahead = new THREE.Vector3();
   function aim(camera, distance) {
@@ -136,14 +155,26 @@ export async function createPhoto(canvas, images) {
       sun.x, sun.y, sun.z, Math.cos(0.0175), tint.r, tint.g, tint.b, FLOOR, ...SKY, world.power || 1, ground.r, ground.g, ground.b, 0]);
   }
 
-  function draw(encoder, moving) {
-    const target = context.getCurrentTexture().createView();
-    const out = encoder.beginRenderPass({ colorAttachments: [{ view: target, loadOp: 'clear', storeOp: 'store' }] });
-    out.setPipeline(present); out.setBindGroup(0, screen.present); out.draw(3);
-    if (moving.length) {
-      out.setPipeline(lively); out.setBindGroup(0, screen.lively);
-      for (const mesh of moving) { const k = body(mesh); out.setBindGroup(1, k.group); out.setVertexBuffer(0, k.vertices); out.draw(k.count); }
+  function draw(encoder, moving, cast) {
+    const layer = encoder.beginRenderPass({
+      colorAttachments: [{ view: screen.layer.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
+      depthStencilAttachment: { view: screen.depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 1 },
+    });
+    layer.setPipeline(lively); layer.setBindGroup(0, screen.lively);
+    for (const mesh of moving) {
+      const k = body(mesh);
+      if (!k.n) continue;
+      layer.setBindGroup(1, k.group); layer.setVertexBuffer(0, k.vertices); layer.draw(k.count, k.n);
     }
+    layer.end();
+    const out = encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' }] });
+    out.setPipeline(present); out.setBindGroup(0, screen.present); out.draw(3);
+    const shaded = Math.min(CASTS, cast?.shaded || 0);
+    if (shaded) {
+      device.queue.writeBuffer(casts, 0, cast.shadows, 0, shaded * 8);
+      out.setPipeline(shadow); out.setBindGroup(0, screen.shadow); out.draw(6, shaded);
+    }
+    out.setPipeline(veil); out.setBindGroup(0, screen.veil); out.draw(3);
     out.end();
   }
 
@@ -156,7 +187,7 @@ export async function createPhoto(canvas, images) {
     get refining() { return !lost && Boolean(world) && pass < ENOUGH; },
     get samples() { return pass; },
     hide() { canvas.style.opacity = 0; restart(); view = ''; },
-    frame(camera, distance, moving) {
+    frame(camera, distance, moving, cast) {
       if (lost) return;
       const now = camera.matrixWorld.elements.join() + camera.aspect;
       if (now !== view) { view = now; restart(); canvas.style.opacity = 0; }
@@ -184,7 +215,7 @@ export async function createPhoto(canvas, images) {
         c.end();
         shown = true;
       }
-      if (shown) { draw(encoder, moving); canvas.style.opacity = 1; }
+      if (shown) { draw(encoder, moving, cast); canvas.style.opacity = 1; }
       device.queue.submit([encoder.finish()]);
       if (!rows) return;
       inFlight = true;
@@ -192,7 +223,7 @@ export async function createPhoto(canvas, images) {
       device.queue.onSubmittedWorkDone().then(() => {
         inFlight = false;
         const took = performance.now() - started;
-        band = Math.max(8, Math.min(2048, Math.round((band * Math.min(1.4, Math.max(0.6, BUDGET / Math.max(1, took)))) / 8) * 8));
+        band = Math.max(48, Math.min(2048, Math.round((band * Math.min(1.4, Math.max(0.6, BUDGET / Math.max(1, took)))) / 8) * 8));
       }, () => { inFlight = false; });
     },
   };

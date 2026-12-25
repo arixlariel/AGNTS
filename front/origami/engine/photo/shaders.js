@@ -424,21 +424,23 @@ fn develop(c: vec3f) -> vec3f {
   return vec4f(out, 1.0);
 }`;
 
+// What moves is drawn by itself onto a clear sheet, hidden where the traced picture is nearer.
 export const LIVELY = `${FRAME}
 struct Body { model: mat4x4f, color: vec4f, emit: vec4f };
 @group(0) @binding(0) var<uniform> F: Frame;
 @group(0) @binding(1) var<storage, read> paint: array<vec4f>;
-@group(1) @binding(0) var<uniform> B: Body;
+@group(1) @binding(0) var<storage, read> bodies: array<Body>;
 
-struct Out { @builtin(position) xy: vec4f, @location(0) world: vec3f };
+struct Out { @builtin(position) xy: vec4f, @location(0) world: vec3f, @location(1) color: vec3f, @location(2) emit: vec3f };
 
-@vertex fn vs(@location(0) p: vec3f) -> Out {
+@vertex fn vs(@location(0) p: vec3f, @builtin(instance_index) n: u32) -> Out {
+  let B = bodies[n];
   let w = (B.model * vec4f(p, 1.0)).xyz;
   let r = w - F.eye.xyz;
   let z = dot(r, F.ahead.xyz);
   let x = dot(r, F.right.xyz) / dot(F.right.xyz, F.right.xyz);
   let y = dot(r, F.up.xyz) / dot(F.up.xyz, F.up.xyz);
-  return Out(vec4f(x, y, 0.5 * z, z), w);
+  return Out(vec4f(x, y, z - 1.0, z), w, B.color.rgb, B.emit.rgb);
 }
 
 @fragment fn fs(in: Out) -> @location(0) vec4f {
@@ -446,7 +448,85 @@ struct Out { @builtin(position) xy: vec4f, @location(0) world: vec3f };
   if (distance(in.world, F.eye.xyz) > paint[i].w + 0.05) { discard; }
   var n = normalize(cross(dpdx(in.world), dpdy(in.world)));
   if (dot(n, F.eye.xyz - in.world) < 0.0) { n = -n; }
-  var c = B.color.rgb * (F.sunLight.rgb * max(dot(n, F.sun.xyz), 0.0) / 3.14159 + F.sky.rgb * (0.75 + 0.25 * n.y)) + B.emit.rgb;
+  // darker close to the ground, where less of the sky reaches
+  let open = mix(0.6, 1.0, smoothstep(0.0, 0.22, in.world.y - F.sunLight.w));
+  var c = in.color * (F.sunLight.rgb * max(dot(n, F.sun.xyz), 0.0) / 3.14159 + F.sky.rgb * (0.75 + 0.25 * n.y) * open) + in.emit;
   c = c / max(1.0, max(c.r, max(c.g, c.b)));
+  c = clamp(mix(vec3f(dot(c, vec3f(0.21, 0.72, 0.07))), c, 1.1), vec3f(0.0), vec3f(1.0));
   return vec4f(select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308)), 1.0);
+}`;
+
+// The sun's shadow of each moving thing, taken as a box, laid on the ground the picture shows.
+export const SHADOWS = `${FRAME}
+struct Cast { at: vec4f, size: vec4f };
+@group(0) @binding(0) var<uniform> F: Frame;
+@group(0) @binding(1) var<storage, read> paint: array<vec4f>;
+@group(0) @binding(2) var<storage, read> casts: array<Cast>;
+
+struct Out { @builtin(position) xy: vec4f, @location(0) world: vec3f, @location(1) @interpolate(flat) n: u32 };
+
+@vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> Out {
+  let c = casts[n];
+  let fall = -F.sun.xz / F.sun.y * c.size.y;
+  let reach = length(c.size.xz) + 0.06;
+  let lo = c.at.xz + min(fall, vec2f(0.0)) - reach;
+  let hi = c.at.xz + max(fall, vec2f(0.0)) + reach;
+  let corner = array<vec2f, 6>(vec2f(0, 0), vec2f(1, 0), vec2f(0, 1), vec2f(0, 1), vec2f(1, 0), vec2f(1, 1))[v];
+  let q = mix(lo, hi, corner);
+  let w = vec3f(q.x, c.at.y + 0.004, q.y);
+  let r = w - F.eye.xyz;
+  let z = dot(r, F.ahead.xyz);
+  let x = dot(r, F.right.xyz) / dot(F.right.xyz, F.right.xyz);
+  let y = dot(r, F.up.xyz) / dot(F.up.xyz, F.up.xyz);
+  return Out(vec4f(x, y, 0.5 * z, z), w, n);
+}
+
+@fragment fn fs(in: Out) -> @location(0) vec4f {
+  let i = u32(in.xy.y) * F.size.x + u32(in.xy.x);
+  // only on what is really the ground there, not on a roof or a wall in front of it
+  if (abs(distance(in.world, F.eye.xyz) - paint[i].w) > 0.14) { discard; }
+  let c = casts[in.n];
+  let co = cos(c.at.w);
+  let si = sin(c.at.w);
+  let rel = in.world - c.at.xyz;
+  let o = vec3f(rel.x * co - rel.z * si, rel.y, rel.x * si + rel.z * co);
+  var d = vec3f(F.sun.x * co - F.sun.z * si, F.sun.y, F.sun.x * si + F.sun.z * co);
+  d = select(d, vec3f(1e-5), abs(d) < vec3f(1e-5));
+  let a = (vec3f(-c.size.x, 0.0, -c.size.z) - o) / d;
+  let b = (vec3f(c.size.x, c.size.y, c.size.z) - o) / d;
+  let near = min(a, b);
+  let far = max(a, b);
+  let into = max(max(near.x, near.y), near.z);
+  let leave = min(min(far.x, far.y), far.z);
+  let inside = smoothstep(-0.02, 0.03, leave - max(into, 0.0));
+  let under = length(max(abs(o.xz) - c.size.xz, vec2f(0.0)));
+  let contact = 1.0 - smoothstep(0.0, 0.07, under);
+  let k = max(inside * 0.34, contact * 0.22);
+  if (k <= 0.005) { discard; }
+  return vec4f(vec3f(1.0 - k, 1.0 - k, 1.0 - k * 0.82), 1.0);
+}`;
+
+// The moving sheet goes over the picture with the same miniature blur the picture has.
+export const VEIL = `${FRAME}
+@group(0) @binding(0) var<uniform> F: Frame;
+@group(0) @binding(1) var sheet: texture_2d<f32>;
+
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
+}
+fn at(p: vec2i) -> vec4f { return textureLoad(sheet, clamp(p, vec2i(0), vec2i(F.size.xy) - 1), 0); }
+
+@fragment fn fs(@builtin(position) xy: vec4f) -> @location(0) vec4f {
+  let p = vec2i(xy.xy);
+  var c = at(p);
+  // a light softening everywhere takes the stair steps off the edges
+  let band = smoothstep(0.24, 0.55, abs(xy.y / f32(F.size.y) - 0.53));
+  let reach = max(0.9, band * f32(F.size.y) * 0.0062);
+  var soft = c * 2.0;
+  for (var k = 1; k <= 12; k++) {
+    let a = f32(k) * 2.399963;
+    soft += at(p + vec2i(round(vec2f(cos(a), sin(a)) * reach * sqrt(f32(k) / 12.0))));
+  }
+  c = soft / 14.0;
+  return c;
 }`;

@@ -80,6 +80,7 @@ await run('photo-after-moving', base, async (page) => {
   return { first, again };
 });
 await run('photo-sixteen', many(16, 6), resting);
+await run('sixteen-moving', many(16, 6), measure);
 await run('photo-past-the-limit', many(17, 6), resting);
 await run('photo-resize-storm', many(9, 4), async (page) => {
   for (let i = 0; i < 14; i++) { await page.setViewportSize({ width: 500 + ((i * 173) % 900), height: 400 + ((i * 97) % 500) }); backend.push(many(3 + (i % 9), 3)); await page.waitForTimeout(70); }

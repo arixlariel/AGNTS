@@ -148,6 +148,8 @@ Each project is a block of paper and concrete with its own architecture, which i
 
 ![One agent in Agent Origami](docs/media/origami-agent.jpg)
 
+The city goes about its day. Every car parks, and each trip has a driver who walks out of a door, drives to another space and walks in at the other end. Traffic keeps to its lane, stops at the lights and gives way at crossings; buses call at their stops and carry the people waiting there. Your agents move it too: trucks deliver to projects that are working, a repair van goes to one with an error, the post waits at one that needs your answer, and a resting project gets no visitors.
+
 With the camera still and a browser with WebGPU, the scene is path traced and refines in a few seconds. While it moves, or without WebGPU, it uses lighting baked in Blender. Above 16 projects the small details are removed to stay smooth.
 
 Drag, WASD or arrows move; the wheel, `+` and `-` zoom; `/` or `Ctrl`/`⌘` + `K` searches; `N` goes to the next one waiting for you; `F` shows everything and `Esc` closes. `?demo=1` shows sample data and `?gl=1` forces WebGL2.

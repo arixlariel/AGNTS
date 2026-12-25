@@ -3,13 +3,15 @@ import { pass, mrt, output, normalView, vec4, vec3, mix, float, screenUV, smooth
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { cellOf, SPACING } from '../data/world.js';
+import { cellOf, figureOf, SPACING } from '../data/world.js';
 import { buildCluster, HALF } from './cluster.js';
 import { createCamera } from './camera.js';
 import { Bag, facets, fence, plane, seal, thread } from './kit.js';
 import { createMaterials } from './materials.js';
 import { createPhoto } from './photo/renderer.js';
-import { town, traffic } from './detail.js';
+import { town } from './detail.js';
+import { createCity } from '../data/city.js';
+import { createMovers } from './movers.js';
 import { FLOOR, PAPER, SKY, SUN } from '../data/look.js';
 
 export async function createStage(canvas, { still = false, forceWebGL = false, photoCanvas } = {}) {
@@ -35,6 +37,7 @@ export async function createStage(canvas, { still = false, forceWebGL = false, p
   const world = new THREE.Group(), links = new THREE.Group();
   scene.add(world, links);
   let clusters = [], lively = [], moving = [], picks = [], bridges = [], outline = [[0, 0, 0]];
+  let city = null, movers = null, laid = '', before = null;
 
   const post = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, cam.camera);
@@ -66,17 +69,35 @@ export async function createStage(canvas, { still = false, forceWebGL = false, p
       return { ...entry, cell: [cx, cz], origin, half: built.half, alerts: built.alerts || [], spot };
     });
     connectClusters();
-    if (clusters.length && clusters.length <= DETAILED) {
-      const slabs = clusters.map((c) => [c.origin[0], c.origin[2], c.half]);
-      links.add(town(m, slabs, SPACING, 97));
-      for (const item of traffic(m, slabs, SPACING, 131)) { links.add(item.mesh); lively.push(item); }
-    }
+    live();
     moving = lively.flatMap((l) => (l.mesh.isMesh ? [l.mesh] : l.mesh.children));
     outline = clusters.flatMap(({ origin: [x, , z], half }) => [[x - half, 4, z - half], [x + half, -2, z + half], [x - half, -1, z + half], [x + half, 1, z - half]]);
     if (!outline.length) outline = [[-HALF, 0, -HALF], [HALF, 0, HALF]];
     lightUp();
     photo?.forget();
     photo?.setScene(scene);
+  }
+
+  /** The town goes on living through every update; it is only laid out again when a block appears, goes or folds. */
+  function live() {
+    const slabs = clusters.length <= DETAILED ? clusters.map((c) => [c.origin[0], c.origin[2], c.half]) : [];
+    const activity = clusters.map((c) => ({ working: c.project.working, resting: c.resting, waiting: c.alerts.some((s) => s.status === 'waiting'), error: c.project.agents.some((s) => figureOf(s) === 'beetle') }));
+    const layout = JSON.stringify(slabs);
+    if (layout !== laid) {
+      laid = layout;
+      movers?.dispose();
+      city = movers = null;
+      if (slabs.length) {
+        city = createCity(slabs, SPACING, { activity });
+        // open on a town already going about its day
+        for (let i = 0; i < 180; i++) city.step(0.5);
+        movers = createMovers(m, city);
+        movers.update();
+        scene.add(movers.group);
+      }
+    }
+    city?.setActivity(activity);
+    if (city) links.add(town(m, slabs, SPACING, 97, city.plan));
   }
 
   function connectClusters() {
@@ -139,13 +160,6 @@ export async function createStage(canvas, { still = false, forceWebGL = false, p
     for (const l of lively) {
       const s = t + l.phase;
       if (l.kind === 'spark') { const k = (s * 1.3) % 1, [dx, dy, dz] = l.mesh.userData.dir; l.mesh.position.set(l.at[0] + dx * k * 2.2, l.at[1] + dy * k * 1.8 - k * k * 1.4, l.at[2] + dz * k * 2.2); l.mesh.scale.setScalar(1 - k); l.mesh.castShadow = false; }
-      else if (l.kind === 'drive' || l.kind === 'walk') {
-        const k = l.phase + t * l.speed, forth = l.kind === 'drive' || k % 2 < 1, u = l.kind === 'drive' ? k % 1 : forth ? k % 2 : 2 - (k % 2);
-        const dx = l.to[0] - l.from[0], dz = l.to[1] - l.from[1];
-        l.mesh.position.set(l.from[0] + dx * u, l.y, l.from[1] + dz * u);
-        l.mesh.rotation.y = Math.atan2(-dz, dx) + (forth ? 0 : Math.PI);
-        if (l.kind === 'walk') l.mesh.position.y += Math.abs(Math.sin(t * 7 + l.phase * 9)) * 0.025;
-      }
       else {
         const k = (s * 0.11) % 2, forth = k < 1, u = forth ? k : 2 - k;
         l.mesh.position.set(l.from[0] + (l.to[0] - l.from[0]) * u, 1.5 + Math.sin(u * Math.PI) * 1.1, l.from[2] + (l.to[2] - l.from[2]) * u);
@@ -171,6 +185,7 @@ export async function createStage(canvas, { still = false, forceWebGL = false, p
     get refining() { return photo?.refining || false; },
     get samples() { return photo?.samples ?? 0; },
     get triangles() { return photo?.triangles ?? 0; },
+    get city() { return city; },
     refit() { cam.frame(cam.vw, cam.vh, outline); },
     hit(px, py) {
       ray.setFromCamera({ x: (px / cam.vw) * 2 - 1, y: 1 - (py / cam.vh) * 2 }, cam.camera);
@@ -179,7 +194,9 @@ export async function createStage(canvas, { still = false, forceWebGL = false, p
     },
     draw(t) {
       animate(still ? 0 : t);
-      photo?.frame(cam.camera, cam.d, moving);
+      if (city && !still) { city.step(before === null ? 0 : Math.min(0.1, Math.max(0, t - before))); movers.update(); }
+      before = t;
+      photo?.frame(cam.camera, cam.d, movers ? [...moving, ...movers.batches] : moving, movers);
       if (!photo?.covering) post.render();
     },
   };

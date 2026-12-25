@@ -189,129 +189,118 @@ export function decorate(m, field, built, seats, seed) {
   return bag.build();
 }
 
-export function town(m, slabs, spacing, seed) {
-  const bag = new Bag(), things = kit(bag, m), rnd = seeded(seed), y = FLOOR;
+/** Streets, crossings, lights, stops, parking, houses and the depot of the plan the town lives by, round the blocks. */
+export function town(m, slabs, spacing, seed, plan) {
+  const bag = new Bag(), things = kit(bag, m), rnd = seeded(seed), y = FLOOR, half = spacing / 2;
   const cells = slabs.map(([x, z]) => [Math.round(x / spacing), Math.round(z / spacing)]);
-  const xs = cells.map((c) => c[0]), zs = cells.map((c) => c[1]);
-  const half = spacing / 2, x0 = Math.min(...xs) * spacing - half, x1 = Math.max(...xs) * spacing + half, z0 = Math.min(...zs) * spacing - half, z1 = Math.max(...zs) * spacing + half;
   const near = (x, z, margin) => cells.some(([cx, cz]) => Math.abs(x - cx * spacing) <= half + margin && Math.abs(z - cz * spacing) <= half + margin);
   const under = (x, z, r) => slabs.some(([sx, sz, h]) => Math.abs(x - sx) < h + r && Math.abs(z - sz) < h + r);
-  const road = m.toy('#b9b4a8', 0.85), line = m.toy('#f3efe4'), walk = m.toy('#dcd6c8');
-  const streets = [];
-  const paved = new Set();
-  for (const [cx, cz] of cells) for (const [axis, at, from] of [['x', cx - 0.5, cz], ['x', cx + 0.5, cz], ['z', cz - 0.5, cx], ['z', cz + 0.5, cx]]) {
-    const key = `${axis} ${at} ${from}`;
-    if (paved.has(key)) continue;
-    paved.add(key);
-    const along = from * spacing, across = at * spacing, flip = axis === 'x';
-    streets.push([flip, across, along]);
-    const place = (a, b) => (flip ? [a, y, b] : [b, y, a]);
-    things.block(road, flip ? 1.5 : spacing + 1.5, 0.012, flip ? spacing + 1.5 : 1.5, place(across, along));
-    for (const side of [-1, 1]) things.block(walk, flip ? 0.34 : spacing - 1.5, 0.045, flip ? spacing - 1.5 : 0.34, place(across + side * 0.92, along));
-    for (let s = -spacing / 2 + 1.2; s < spacing / 2 - 1; s += 0.7) things.block(line, flip ? 0.05 : 0.32, 0.004, flip ? 0.32 : 0.05, [...place(across, along + s)].map((v, i) => (i === 1 ? v + 0.012 : v)));
-    for (let s = -spacing / 2 + 1.6; s < spacing / 2 - 1.4; s += 1.15) {
-      for (const side of [-1, 1]) {
-        const [x, , z] = place(across + side * 1.28, along + s + (rnd() - 0.5) * 0.4);
-        const roll = rnd();
-        if (roll < 0.34) things.tree([x, y, z], rnd, 0.8 + rnd() * 0.4);
-        else if (roll < 0.46) things.pine([x, y, z], rnd, 0.8 + rnd() * 0.3);
-        else if (roll < 0.58) things.lampPost([x, y, z], rnd() > 0.5);
-        else if (roll < 0.66) things.seat([x, y, z], rnd);
-        if (rnd() < 0.3) { const [px, , pz] = place(across + side * 0.92, along + s + 0.5); things.person([px, y + 0.045, pz], rnd, 0.9); }
-      }
-      if (rnd() < 0.14) car(things, place(across + (rnd() < 0.5 ? -0.62 : 0.62), along + s), flip ? 1.5708 : 0, rnd);
+  const road = m.toy('#a9a599', 0.85), line = m.toy('#f3efe4'), walk = m.toy('#dcd6c8'), lot = m.toy('#c4bfb3', 0.85), iron = m.toy('#3f3d38', 0.5);
+  const reserved = [...plan.bays.map((b) => [b.at, 0.7]), ...plan.stops.map((s) => [s.at, 0.8]), ...plan.benches.map((b) => [b.at, 0.5]), ...plan.doors.map((d) => [d.at, 0.55])];
+  const open = (x, z) => !reserved.some(([at, r]) => Math.hypot(at[0] - x, at[1] - z) < r);
+  for (const node of plan.nodes.values()) {
+    const [nx, nz] = node.at;
+    things.block(road, 1.5, 0.012, 1.5, [nx, y, nz]);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) things.block(walk, 0.34, 0.045, 0.34, [nx + sx * 0.92, y, nz + sz * 0.92]);
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const arm = node.arms.has(`${dx},${dz}`), px = Math.abs(dz), pz = Math.abs(dx);
+      // where there is no street the pavement runs straight on
+      if (!arm) { things.block(walk, px ? 1.5 : 0.34, 0.045, pz ? 1.5 : 0.34, [nx + dx * 0.92, y, nz + dz * 0.92]); continue; }
+      things.block(road, px ? 1.5 : 0.36, 0.012, pz ? 1.5 : 0.36, [nx + dx * 0.93, y, nz + dz * 0.93]);
+      for (let k = -0.6; k <= 0.61; k += 0.2) things.block(line, dx ? 0.3 : 0.1, 0.004, dz ? 0.3 : 0.1, [nx + dx * 0.93 + px * k, y + 0.012, nz + dz * 0.93 + pz * k]);
+      // the stop line of the lane coming in, and its traffic light
+      const ix = -dx, iz = -dz, rx = -iz, rz = ix;
+      things.block(line, dx ? 0.07 : 0.68, 0.004, dz ? 0.07 : 0.68, [nx + dx * 1.16 + rx * 0.37, y + 0.012, nz + dz * 1.16 + rz * 0.37]);
+      if (node.arms.size < 3) continue;
+      const at = [nx - ix * 0.86 + rx * 0.9, y, nz - iz * 0.86 + rz * 0.9];
+      things.put(iron, SHAPES.drum6, [at[0], y + 0.33, at[2]], [0.02, 0.66, 0.02]);
+      things.block(iron, 0.07, 0.24, 0.07, [at[0], y + 0.64, at[2]]);
     }
   }
-  for (let x = x0 - 6; x <= x1 + 6; x += 1.55) for (let z = z0 - 6; z <= z1 + 6; z += 1.55) {
+  for (const e of plan.edges) {
+    const flip = e.dir[0] !== 0, [ax, az] = e.a.at, mx = ax + e.dir[0] * half, mz = az + e.dir[1] * half, run = spacing - 2.18;
+    things.block(road, flip ? run : 1.5, 0.012, flip ? 1.5 : run, [mx, y, mz]);
+    for (const side of [-1, 1]) things.block(walk, flip ? spacing - 2.18 : 0.34, 0.045, flip ? 0.34 : spacing - 2.18, [mx + (flip ? 0 : side * 0.92), y, mz + (flip ? side * 0.92 : 0)]);
+    for (let t = 1.5; t < spacing - 1.4; t += 0.7) things.block(line, flip ? 0.32 : 0.045, 0.004, flip ? 0.045 : 0.32, [ax + e.dir[0] * t, y + 0.012, az + e.dir[1] * t]);
+    for (let t = 1.7; t < spacing - 1.5; t += 1.15) for (const side of [-1, 1]) {
+      const x = ax + e.dir[0] * t + (flip ? 0 : side * 1.3), z = az + e.dir[1] * t + (flip ? side * 1.3 : 0), roll = rnd();
+      if (!open(x, z) || under(x, z, 0.3)) continue;
+      if (roll < 0.42) things.tree([x, y, z], rnd, 0.8 + rnd() * 0.4);
+      else if (roll < 0.54) things.pine([x, y, z], rnd, 0.8 + rnd() * 0.3);
+      else if (roll < 0.68) things.lampPost([x, y, z], rnd() > 0.5);
+      else if (roll < 0.76) things.tuft([x, y, z], rnd);
+    }
+  }
+  // parking: a paved space with its lines, and the dropped kerb in front of it
+  for (const b of plan.bays) {
+    const [x, z] = b.at, [nx, nz] = b.n, long = b.tag === 'depot' ? 1.5 : 0.95, wide = b.tag === 'depot' ? 0.86 : 0.54, turn = nx ? 0 : 1.5708;
+    things.block(lot, long, 0.01, wide, [x + nx * 0.02, y, z + nz * 0.02], turn);
+    for (const k of [-1, 1]) things.block(line, long - 0.1, 0.004, 0.025, [x + Math.abs(nz) * k * wide / 2, y + 0.01, z + Math.abs(nx) * k * wide / 2], turn);
+    things.block(lot, 0.36, 0.047, wide - 0.08, [x - nx * 0.83, y, z - nz * 0.83], turn);
+  }
+  for (const s of plan.stops) {
+    const [x, z] = s.at, [nx, nz] = s.n, turn = nx ? 1.5708 : 0, along = [Math.abs(nz), Math.abs(nx)];
+    const post = (k, deep) => [x + along[0] * k + nx * deep, y, z + along[1] * k + nz * deep];
+    for (const k of [-0.36, 0.36]) things.block(iron, 0.03, 0.56, 0.03, post(k, 0.12));
+    things.block(m.toy('#2f8f83', 0.5), 0.88, 0.035, 0.36, [x + nx * 0.04, y + 0.56, z + nz * 0.04], turn);
+    things.block(m.toy('#9fb6c2', 0.15), 0.72, 0.34, 0.015, post(0, 0.13).map((v, i) => (i === 1 ? y + 0.12 : v)), turn);
+    things.block(m.toy('#a98357', 0.6), 0.6, 0.04, 0.12, post(0, 0.06).map((v, i) => (i === 1 ? y + 0.12 : v)), turn);
+    things.block(iron, 0.02, 0.55, 0.02, [x + along[0] * 0.55 - nx * 0.2, y, z + along[1] * 0.55 - nz * 0.2]);
+    things.put(m.toy('#e5b23f', 0.4), SHAPES.drum10, [x + along[0] * 0.55 - nx * 0.2, y + 0.6, z + along[1] * 0.55 - nz * 0.2], [0.09, 0.025, 0.09], 0, [1.5708, turn]);
+  }
+  for (const b of plan.benches) {
+    const [x, z] = b.at, [nx, nz] = b.n, turn = nx ? 1.5708 : 0, wood = m.toy('#a98357', 0.6);
+    things.block(wood, 0.46, 0.04, 0.17, [x, y + 0.14, z], turn);
+    things.block(wood, 0.46, 0.15, 0.03, [x + nx * 0.09, y + 0.18, z + nz * 0.09], turn);
+    for (const k of [-0.18, 0.18]) things.block(iron, 0.035, 0.14, 0.15, [x + Math.abs(nz) * k, y, z + Math.abs(nx) * k], turn);
+  }
+  // doors: where people go in and come out
+  for (const d of plan.doors) {
+    if (d.tag !== 'block') continue;
+    const [x, z] = d.at, [nx, nz] = d.n, turn = nx ? 1.5708 : 0;
+    things.block(m.toy('#8a6a47', 0.6), 0.28, 0.46, 0.04, [x, y, z], turn);
+    things.block(m.glow, 0.2, 0.08, 0.045, [x, y + 0.33, z], turn);
+    things.block(m.toy('#e5b23f', 0.5), 0.5, 0.035, 0.22, [x - nx * 0.08, y + 0.5, z - nz * 0.08], turn);
+  }
+  for (const h of plan.houses) house(things, m, [h.at[0], y, h.at[1]], seeded(h.seed), h);
+  if (plan.warehouse) {
+    const { at: [x, z], n, dir } = plan.warehouse, turn = dir[0] ? 0 : 1.5708, out = (k, along) => [x + n[0] * k + dir[0] * along, z + n[1] * k + dir[1] * along];
+    const block = (mat, w, h, d, [px, pz], up = 0) => things.block(mat, w, h, d, [px, y + up, pz], turn);
+    block(m.toy('#d8d3c6', 0.8), 4.6, 1.15, 1.7, out(0, 0));
+    block(m.toy('#5c7183', 0.6), 4.75, 0.09, 1.85, out(0, 0), 1.15);
+    for (let k = -2; k <= 2; k++) block(m.toy('#6f6a61', 0.5), 0.62, 0.68, 0.03, out(-0.86, k * 0.9));
+    for (let k = -1; k <= 1; k++) { block(m.toy('#c4bfb3'), 0.7, 0.2, 0.5, out(0, k * 1.4), 1.24); things.vent([...[out(0.3, k * 1.4)[0]], y + 1.24, out(0.3, k * 1.4)[1]], rnd); }
+    for (let k = 0; k < 6; k++) things.crates([out(-0.5, 2.6 + (k % 3) * 0.3)[0], y, out(0.4 - (k % 2) * 0.5, 2.6 + (k % 3) * 0.25)[1]], rnd);
+  }
+  const bounds = [...plan.nodes.values()].map((n) => n.at);
+  const x0 = Math.min(...bounds.map((p) => p[0])), x1 = Math.max(...bounds.map((p) => p[0])), z0 = Math.min(...bounds.map((p) => p[1])), z1 = Math.max(...bounds.map((p) => p[1]));
+  for (let x = x0 - 9; x <= x1 + 9; x += 1.55) for (let z = z0 - 9; z <= z1 + 9; z += 1.55) {
     const px = x + (rnd() - 0.5) * 0.4, pz = z + (rnd() - 0.5) * 0.4;
-    const inside = near(px, pz, 0), edge = !inside && near(px, pz, 6);
-    if (!inside && !edge) continue;
-    if (streets.some(([flip, across, along]) => Math.abs((flip ? px : pz) - across) < 1.85 && Math.abs((flip ? pz : px) - along) < spacing / 2 + 1.8)) continue;
-    if (under(px, pz, 0.9) || rnd() < (inside ? 0.16 : 0.62)) continue;
-    if (rnd() < 0.72) house(things, m, [px, y, pz], rnd);
+    if (near(px, pz, 4) || !near(px, pz, 9)) continue;
+    if (plan.warehouse && Math.hypot(px - plan.warehouse.at[0], pz - plan.warehouse.at[1]) < 3.6) continue;
+    if (rnd() < 0.62) continue;
+    if (rnd() < 0.6) house(things, m, [px, y, pz], rnd);
     else { for (let i = 0; i < 3; i++) (rnd() < 0.5 ? things.tree : things.pine)([px + (rnd() - 0.5), y, pz + (rnd() - 0.5)], rnd, 0.7 + rnd() * 0.5); things.tuft([px, y, pz + 0.3], rnd); }
   }
   return bag.build();
 }
 
-function car(things, at, turn, rnd) {
-  const [x, y, z] = at, c = Math.cos(turn), s = Math.sin(turn), body = things.paint(pick(rnd, ['#c8553d', '#e5b23f', '#4c86a8', '#f1ece0', '#6f8f6a']), 0.35);
-  things.block(body, 0.66, 0.14, 0.32, [x, y + 0.07, z], turn);
-  things.block(body, 0.34, 0.13, 0.29, [x - 0.04 * c, y + 0.21, z + 0.04 * s], turn);
-  things.block(things.paint('#3d4650', 0.12), 0.35, 0.075, 0.3, [x - 0.04 * c, y + 0.235, z + 0.04 * s], turn);
-  for (const a of [-0.21, 0.21]) for (const b of [-0.15, 0.15]) things.put(things.paint('#2f2d2a', 0.7), SHAPES.drum10, [x + a * c + b * s, y + 0.065, z - a * s + b * c], [0.065, 0.05, 0.065], turn, [1.5708, 0]);
-}
-
-function house(things, m, at, rnd) {
-  const [x, y, z] = at, turn = Math.floor(rnd() * 4) * 1.5708, c = Math.cos(turn), s = Math.sin(turn);
-  const w = 0.6 + rnd() * 0.45, d = 0.5 + rnd() * 0.3, h = 0.3 + rnd() * 0.5;
+function house(things, m, at, rnd, made) {
+  const [x, y, z] = at;
+  // a house on a street turns its door to it
+  const turn = made ? Math.atan2(-made.n[0], -made.n[1]) : Math.floor(rnd() * 4) * 1.5708, c = Math.cos(turn), s = Math.sin(turn);
+  const w = made?.w ?? 0.6 + rnd() * 0.45, d = made?.d ?? 0.5 + rnd() * 0.3, h = made?.h ?? 0.3 + rnd() * 0.5;
   things.block(things.paint(pick(rnd, WALLS)), w, h, d, at, turn);
   const roof = things.paint(pick(rnd, ROOFS));
   if (rnd() < 0.7) things.put(roof, SHAPES.cone4, [x, y + h + 0.13, z], [w * 0.76, 0.27, d * 0.76], turn, undefined);
   else { things.block(roof, w + 0.06, 0.05, d + 0.06, [x, y + h, z], turn); things.vent([x, y + h + 0.05, z], rnd); }
+  if (rnd() < 0.5) things.block(things.paint('#a9744c'), 0.07, 0.22, 0.07, [x + c * w * 0.25, y + h + 0.06, z - s * w * 0.25], turn);
   things.block(things.paint('#8a6a47'), 0.1, 0.17, 0.012, [x + s * (d / 2), y, z + c * (d / 2)], turn);
   for (const k of [-1, 1]) for (let level = 0.14; level < h - 0.1; level += 0.24) {
     const pane = rnd() < 0.3 ? m.glow : things.paint('#3d4650', 0.15);
     things.block(pane, 0.1, 0.11, 0.012, [x + k * w * 0.29 * c + s * (d / 2), y + level, z - k * w * 0.29 * s + c * (d / 2)], turn);
     things.block(pane, 0.012, 0.11, 0.1, [x + c * (k * w / 2), y + level, z - s * (k * w / 2)], turn);
   }
-}
-
-function mover(build) {
-  const bag = new Bag();
-  build(bag);
-  const group = bag.build();
-  group.traverse((o) => { if (o.isMesh) o.userData.live = true; });
-  return group;
-}
-
-export function traffic(m, slabs, spacing, seed) {
-  const rnd = seeded(seed), y = FLOOR, half = spacing / 2, out = [];
-  const lines = new Map();
-  for (const [sx, sz] of slabs) {
-    const cx = Math.round(sx / spacing), cz = Math.round(sz / spacing);
-    for (const [axis, at, from] of [['x', cx - 0.5, cz], ['x', cx + 0.5, cz], ['z', cz - 0.5, cx], ['z', cz + 0.5, cx]]) {
-      if (!lines.has(`${axis} ${at}`)) lines.set(`${axis} ${at}`, new Set());
-      lines.get(`${axis} ${at}`).add(from);
-    }
-  }
-  const ways = [];
-  for (const [key, cellsAlong] of lines) {
-    const [axis, at] = key.split(' '), across = Number(at) * spacing, sorted = [...cellsAlong].sort((a, b) => a - b);
-    for (let i = 0, start = 0; i < sorted.length; i++) {
-      if (sorted[i + 1] === sorted[i] + 1) continue;
-      const a = sorted[start] * spacing - half, b = sorted[i] * spacing + half;
-      ways.push(axis === 'x' ? [[across, a], [across, b]] : [[a, across], [b, across]]);
-      start = i + 1;
-    }
-  }
-  const dark = m.toy('#35322e', 0.6);
-  for (const [a, b] of ways) {
-    const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz), side = [-dz / length, dx / length];
-    const lane = (k) => [[a[0] + side[0] * k, a[1] + side[1] * k], [b[0] + side[0] * k, b[1] + side[1] * k]];
-    for (let i = 0; i < Math.min(4, Math.round(length / 11)); i++) {
-      const forth = i % 2 === 0, [from, to] = lane(forth ? 0.36 : -0.36);
-      const body = m.toy(pick(rnd, ['#c8553d', '#e5b23f', '#4c86a8', '#f1ece0', '#6f8f6a']), 0.35);
-      const mesh = mover((bag) => {
-        bag.add(body, box, { at: [0, 0.14, 0], size: [0.66, 0.14, 0.32] });
-        bag.add(body, box, { at: [-0.04, 0.275, 0], size: [0.34, 0.13, 0.29] });
-        bag.add(dark, box, { at: [-0.04, 0.28, 0], size: [0.35, 0.07, 0.3] });
-        for (const p of [-0.21, 0.21]) for (const q of [-0.15, 0.15]) bag.add(dark, SHAPES.drum10, { at: [p, 0.065, q], size: [0.065, 0.05, 0.065], tilt: [Math.PI / 2, 0] });
-        bag.add(m.toy('#6f6a61', 1), box, { at: [0.11, 0.016, -0.05], size: [0.74, 0.004, 0.36] });
-      });
-      out.push({ kind: 'drive', mesh, from: forth ? from : to, to: forth ? to : from, y, speed: (1.1 + rnd() * 0.7) / length, phase: rnd() });
-    }
-    for (let i = 0; i < Math.min(5, Math.round(length / 8)); i++) {
-      const [from, to] = lane((rnd() < 0.5 ? 1 : -1) * 0.92), coat = m.toy(pick(rnd, COATS)), skin = m.toy('#e3bd97');
-      const mesh = mover((bag) => {
-        bag.add(coat, SHAPES.cone6, { at: [0, 0.27, 0], size: [0.1, 0.32, 0.08] });
-        bag.add(dark, box, { at: [0, 0.07, 0], size: [0.08, 0.14, 0.06] });
-        bag.add(skin, SHAPES.ball, { at: [0, 0.45, 0], size: 0.062 });
-      });
-      out.push({ kind: 'walk', mesh, from, to, y: y + 0.045, speed: (0.25 + rnd() * 0.15) / length, phase: rnd() });
-    }
-  }
-  return out;
 }
 
 export function garden(m, seed) {
