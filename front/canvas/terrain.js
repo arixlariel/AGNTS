@@ -8,7 +8,7 @@ const GAP = 0.62, MAIN = 5;
 const SEA = 7.6;
 const DEEP = 13;
 const CHUNK = 48;
-const FADE = 0.9, CALM = 0.35;
+const FADE = 0.9, CALM = 0.35, FEATHER = 0.08;
 
 const LAND = [[0, '#f5f0e4'], [1.4, '#efe8d8'], [3.2, '#e8e3d0'], [5.2, '#e2e2d2'], [SEA, '#dae0d3']].map(([d, c]) => [d, hexv(c)]);
 const WATER = [[SEA, '#d2dedd'], [9.4, '#c6d5d9'], [DEEP, '#b9cbd3']].map(([d, c]) => [d, hexv(c)]);
@@ -72,6 +72,13 @@ export const relief = function* (spots, [bx0, by0, bx1, by1]) {
   return { D, w, h, x0, y0, cell, slope, scale };
 }
 
+function rim(px, w, h) {
+  const sum = [0, 0, 0];
+  let n = 0;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i += j === 0 || j === h - 1 ? 1 : w - 1) { for (let q = 0; q < 3; q++) sum[q] += px[(j * w + i) * 4 + q]; n++; }
+  return sum.map((v) => Math.round(v / n));
+}
+
 function* survey(spots, bounds) {
   const { D, w, h, x0, y0, cell, slope, scale } = yield* relief(spots, bounds);
   const land = mkCanvas(w, h), g = land.getContext('2d'), im = g.createImageData(w, h), px = im.data, c = [0, 0, 0], c2 = [0, 0, 0];
@@ -88,9 +95,16 @@ function* survey(spots, bounds) {
     if (j % 4 === 0) yield;
   }
   g.putImageData(im, 0, 0);
+  const edge = `rgb(${rim(px, w, h)})`, soft = Math.round(Math.min(w, h) * FEATHER);
+  g.globalCompositeOperation = 'destination-out';
+  for (const [x0, y0, x1, y1, dx, dy, dw, dh] of [[0, 0, soft, 0, 0, 0, soft, h], [w, 0, w - soft, 0, w - soft, 0, soft, h], [0, 0, 0, soft, 0, 0, w, soft], [0, h, 0, h - soft, 0, h - soft, w, soft]]) {
+    const ramp = g.createLinearGradient(x0, y0, x1, y1);
+    ramp.addColorStop(0, '#000'); ramp.addColorStop(1, 'transparent');
+    g.fillStyle = ramp; g.fillRect(dx, dy, dw, dh);
+  }
   yield;
   const lines = yield* contours(D, w, h, (i) => x0 + i * cell, (j) => y0 + j * cell);
-  return { land, lines, gap: slope * GAP, x: x0 - cell / 2, y: y0 - cell / 2, w: w * cell, h: h * cell };
+  return { land, edge, lines, gap: slope * GAP, x: x0 - cell / 2, y: y0 - cell / 2, w: w * cell, h: h * cell };
 }
 
 function* contours(D, w, h, X, Y) {
@@ -163,6 +177,7 @@ export function createTerrain() {
   }
   function paint(x, land, alpha, cam, box) {
     x.globalAlpha = alpha;
+    x.fillStyle = land.edge; x.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
     x.drawImage(land.land, land.x, land.y, land.w, land.h);
     stroke(x, land, alpha, cam, box);
   }
