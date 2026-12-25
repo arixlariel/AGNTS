@@ -32,7 +32,7 @@ const deskOf = (page, id) => page.evaluate((id) => { const p = origami.stage.clu
 await check('the concept: four clusters, its captions and a seal for the approval', async () => {
   const page = await open('?demo=1', { viewport: { width: 1344, height: 756 } });
   assert.equal((await clusters(page)).length, 4);
-  assert.match(await page.locator('#labels').innerText(), /APROBACIÓN \/\/ SELLAR EL PLIEGO/i);
+  assert.match(await page.locator('#labels').innerText(), /APPROVAL \/\/ SEAL THE SHEET/i);
   assert.equal(await page.evaluate(() => origami.stage.seals.length), 1);
   await page.screenshot({ path: path.join(out, 'concept.png') });
   await page.context().close();
@@ -41,7 +41,7 @@ await check('the concept: four clusters, its captions and a seal for the approva
 await check('one cluster per project, counted, saved, and hostile strings stay text', async () => {
   const page = await open();
   assert.equal((await clusters(page)).length, 20);
-  assert.match(await page.locator('#counters').innerText(), /140 AGENTES[\s\S]*3 AVISOS/i);
+  assert.match(await page.locator('#counters').innerText(), /140 AGENTS[\s\S]*3 ALERTS/i);
   assert.equal(await page.title(), '(3) Agent Origami');
   const patch = backend.calls.find((c) => c.method === 'PATCH');
   assert.equal(Object.keys(patch.body).filter((k) => k.startsWith('origami1:dir:')).length, 20);
@@ -68,14 +68,14 @@ await check('a click on a desk opens its agent; Escape closes it', async () => {
 await check('search, N and the limits', async () => {
   const page = await open();
   await page.keyboard.press('Control+k');
-  await page.keyboard.type('zanahoria');
-  await page.waitForSelector('#search .row >> text=Dijo zanahoria');
+  await page.keyboard.type('carrot');
+  await page.waitForSelector('#search .row >> text=Said carrot');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#panel h2 >> text=Task 0');
   const seen = new Set();
   for (let i = 0; i < 3; i++) { await page.keyboard.press('n'); await page.waitForTimeout(200); seen.add(await page.locator('#panel h2').innerText()); }
   assert.equal(seen.size, 3);
-  await page.locator('#tools button', { hasText: 'Cuota' }).click();
+  await page.locator('#tools button', { hasText: 'Quota' }).click();
   assert.match(await page.locator('#panel').innerText(), /Codex[\s\S]*37%/);
   await page.context().close();
 });

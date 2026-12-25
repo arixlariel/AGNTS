@@ -20,7 +20,7 @@ export function fakeBackend(data = fixture()) {
   const routes = {
     '/api/state': () => ok(data),
     '/api/session': () => ok({ id: 'x', events: Array.from({ length: 60 }, (_, i) => ({ t: Date.now() - (60 - i) * 1000, kind: 'say', text: `line ${i}` })), files: [] }),
-    '/api/activity': (url) => ok({ q: 'x', hits: /zanahoria/.test(url) ? { 'claude:0': { t: Date.now(), n: 1, text: 'Dijo zanahoria' } } : {} }),
+    '/api/activity': (url) => ok({ q: 'x', hits: /carrot/.test(url) ? { 'claude:0': { t: Date.now(), n: 1, text: 'Said carrot' } } : {} }),
     '/api/config': () => ok({ contextWarnTokens: 125_000 }),
   };
   return {

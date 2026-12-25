@@ -1,4 +1,4 @@
-import { statusPhrase, quotaText, DEFAULT_CONTEXT_WARN_TOKENS } from '../../shared/status.js';
+import { statusPhrase, quotaText, DEFAULT_CONTEXT_WARN_TOKENS, warnsContext } from '../../shared/status.js';
 import { describe } from '../../shared/tools.js';
 import { MARKS, TOOL_NAME } from '../../shared/palette.js';
 import { esc, dots, fmtTok, clock, dayText, shortPath } from '../../shared/format.js';
@@ -46,7 +46,7 @@ function contextHTML(s, cfg) {
   const ratio = Math.min(1, used / mx);
   const k = s.compact;
   const at = k && k.at > 0 ? k.at : 0;
-  const warnTok = cfg.contextWarnTokens ?? DEFAULT_CONTEXT_WARN_TOKENS;
+  const warnTok = warnsContext(s) ? (cfg.contextWarnTokens ?? DEFAULT_CONTEXT_WARN_TOKENS) : Infinity;
   const cachePct = s.cache && typeof s.cache.ratio === 'number' ? Math.round(s.cache.ratio * 100) : null;
   const cacheRow = cachePct != null ? `<div class="ctxl" title="Share of its last read that was already cached, and what it had to read fresh">Cache ${cachePct}%<i class="dot"> · </i>${fmtTok(s.cache.input + (s.cache.write || 0))} new</div>` : '';
   return `<div class="ctxbox">

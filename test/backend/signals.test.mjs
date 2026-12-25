@@ -35,7 +35,9 @@ test('no status expires with time and all end once resolved', () => {
   assert.equal(status([bash('git push')]), 'shipped');
   assert.equal(status([bash('git push'), done]), null);
   assert.equal(status([bash('git push')], { closed: true }), null, 'a closed conversation leaves nothing half done');
-  assert.equal(status([done], { ctx: { used: 125_000, max: 1e6 } }), 'context');
+  assert.equal(status([done], { tool: 'antigravity', ctx: { used: 125_000, max: 1e6 } }), 'context');
+  assert.equal(status([done], { tool: 'codex', ctx: { used: 125_000, max: 1e6 } }), 'context');
+  assert.equal(status([done], { tool: 'claude', ctx: { used: 900_000, max: 1e6 } }), null, 'Claude compacts on its own');
   assert.equal(status([done], { ctx: { used: 124_999, max: 1e6 } }), null);
 });
 
@@ -50,6 +52,9 @@ test('usage limit: until its reset time, until the account has headroom or until
   assert.equal(status([hit()], limits(12, until)), null);
   const other = session([event(now - 5 * MIN, 'say', 'I can now')], { id: 'c:2' });
   assert.equal(signals([session([hit()]), other], now)[0].status, undefined, 'another conversation of the account is already working');
+  const credits = [session([hit()], { tool: 'antigravity', model: 'claude' }), { ...other, tool: 'antigravity', model: 'gemini' }];
+  assert.equal(signals(credits, now)[0].status, 'quota', 'each Antigravity model has its own credits');
+  assert.equal(signals([credits[0], { ...credits[1], model: 'claude' }], now)[0].status, undefined);
   assert.equal(signals([session([hit()]), { ...other, tool: 'codex' }], now)[0].status, 'quota');
 });
 
@@ -110,8 +115,8 @@ test('phrases: say what each tool does and fit on one line', () => {
   assert.equal(phrase([{ ...bash('sleep 900', now - 5 * MIN), open: true }], working), 'Running sleep 900');
   assert.equal(phrase([event(now - 3 * HOUR, 'say', 'x', { end: true })]), '3 hours ago');
   assert.equal(phrase([event(now, 'quota', 'Weekly limit', { until: now + 3 * DAY })], {}, 24), 'Weekly limit');
-  assert.equal(phrase([done], { ctx: { used: 200_000, max: 1e6 }, compact: { at: 400_000 } }), 'Context at 200k (50%)');
-  assert.equal(phrase([done], { ctx: { used: 200_000, max: 1e6 } }), 'Context at 200k (20%)', 'the window stands in when the compaction point is unknown');
-  assert.equal(phrase([done], { ctx: { used: 390_000, max: 1e6 }, compact: { at: 400_000 } }), 'About to compact');
+  assert.equal(phrase([done], { tool: 'codex', ctx: { used: 200_000, max: 1e6 }, compact: { at: 400_000 } }), 'Context at 50%');
+  assert.equal(phrase([done], { tool: 'codex', ctx: { used: 200_000, max: 1e6 } }), 'Context at 20%', 'the window stands in when the compaction point is unknown');
+  assert.equal(phrase([done], { tool: 'codex', ctx: { used: 390_000, max: 1e6 }, compact: { at: 400_000 } }), 'About to compact');
   assert.deepEqual(['Edit', 'apply_patch', 'grep_search', 'exec_command', 'invoke_subagent', 'otra'].map(actOf), ['edit', 'edit', 'search', 'run', 'agent', 'use']);
 });

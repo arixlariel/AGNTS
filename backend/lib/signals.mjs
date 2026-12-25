@@ -36,6 +36,7 @@ export function latestLimits(sessions) {
 }
 
 const works = (e) => e.kind === 'tool' || e.kind === 'say';
+const poolOf = (s) => (s.tool === 'antigravity' ? `${s.tool}:${s.model}` : s.tool);
 function quotaPending(events, limits, lastWork, now) {
   const i = events.findLastIndex((e) => e.kind === 'quota');
   if (i < 0 || events.slice(i + 1).some(works)) return false;
@@ -59,12 +60,12 @@ function statusOf(s, { loop, collision, quota, cfg }) {
 export function createSignals(config) {
   return function signals(sessions, now = Date.now()) {
     const cfg = config.get(), collisions = detectCollisions(sessions, now), limits = latestLimits(sessions), lastWork = {};
-    for (const s of sessions) for (const e of s.events) if (works(e) && !(lastWork[s.tool] >= e.t)) lastWork[s.tool] = e.t;
+    for (const s of sessions) for (const e of s.events) if (works(e) && !(lastWork[poolOf(s)] >= e.t)) lastWork[poolOf(s)] = e.t;
     return sessions.map((s) => {
       const last = s.events.at(-1), working = s.state === 'working';
       const open = working || (!s.closed && /^(tool|err)$/.test(last?.kind));
       const turn = open ? s.events.slice(s.events.findLastIndex((e) => e.kind === 'done' || e.kind === 'user' || e.end) + 1) : [];
-      const loop = detectLoop(turn), collision = collisions.get(s.id), quota = quotaPending(s.events, limits[s.tool], lastWork[s.tool], now);
+      const loop = detectLoop(turn), collision = collisions.get(s.id), quota = quotaPending(s.events, limits[s.tool], lastWork[poolOf(s)], now);
       const waitingFor = s.waitingFor || (last?.ask && !working ? 'answer' : '');
       const status = statusOf({ ...s, waitingFor, turn }, { loop, collision, quota, cfg });
       return { ...s, ...(waitingFor && { waitingFor }), ...(status && { status }), ...(loop && { loop }), ...(collision && { collision }) };

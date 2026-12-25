@@ -16,7 +16,7 @@ const url = `http://127.0.0.1:${app.address().port}/`;
 const browser = await chromium.launch(launchArgs);
 let failed = 0;
 
-const agent = (i, project, extra = {}) => ({ id: `claude:b${i}`, tool: 'claude', kind: 'agent', title: `Tarea ${i}`, project, cwd: `/b/${project}`, state: i % 3 ? 'idle' : 'working', lastActive: now - i * 1000, events: [], ...extra });
+const agent = (i, project, extra = {}) => ({ id: `claude:b${i}`, tool: 'claude', kind: 'agent', title: `Task ${i}`, project, cwd: `/b/${project}`, state: i % 3 ? 'idle' : 'working', lastActive: now - i * 1000, events: [], ...extra });
 const many = (n, each = 1) => snap(Array.from({ length: n * each }, (_, i) => agent(i, `p${String(i % n).padStart(3, '0')}`)));
 
 async function run(name, data, body, { layout = {}, viewport = { width: 1344, height: 756 } } = {}) {
@@ -53,7 +53,7 @@ await run('nobody', snap([]), async (page) => ({ empty: await page.locator('#emp
 await run('one', snap([agent(0, 'solo')]), measure);
 await run('broken-fields', snap([
   { id: 'a' }, { id: 'b', project: null, cwd: null, title: null, state: 'nonsense', status: 'nonsense' },
-  agent(1, 'x', { ctx: { used: NaN, max: 0 }, lastActive: 'ayer', events: null }), agent(2, 'x', { parentId: 'claude:b2' }),
+  agent(1, 'x', { ctx: { used: NaN, max: 0 }, lastActive: 'yesterday', events: null }), agent(2, 'x', { parentId: 'claude:b2' }),
   agent(3, 'עברית العربية 👩‍👩‍👧', { title: '‮' + 'no spaces'.repeat(60) }), agent(1, 'x'), null, {},
 ]), measure);
 await run('bad-places', many(4), measure, { layout: { 'origami1:dir:/b/p000': [1e12, 0], 'origami1:dir:/b/p001': 'x', 'origami1:dir:/b/p002': [2, -7], 'origami1:dir:/b/p003': [0, 1] } });
@@ -65,7 +65,7 @@ await run('wide-window', many(6), measure, { viewport: { width: 2560, height: 80
 await run('tall-window', many(6), measure, { viewport: { width: 600, height: 1400 } });
 await run('phone-panel', base, async (page) => { await page.keyboard.press('n'); await page.waitForTimeout(1200); return {}; }, { viewport: { width: 390, height: 844 } });
 await run('panel-back', base, async (page) => {
-  await page.locator('#counters button', { hasText: 'avisos' }).click();
+  await page.locator('#counters button', { hasText: 'alerts' }).click();
   await page.locator('#panel .row').first().click();
   await page.locator('#panel .back').click();
   const rows = await page.locator('#panel .row').count();

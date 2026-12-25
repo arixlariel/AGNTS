@@ -8,10 +8,11 @@ const cfg = { contextWarnTokens: 125_000 };
 const html = (more, opts) => detailHTML(session(more), { cfg, color: '#00b8ff', ...opts });
 
 test('panel: context, git and actions, the same for every harness', () => {
-  const full = html({ effort: 'xhigh', ctx: { used: 80_000, max: 200_000 }, compact: { at: 167_000, label: 'default' }, cache: { read: 64_000, write: 6000, input: 10_000, ratio: 0.8 }, git: { branch: 'main', dirty: 2, ahead: 1, behind: 0 } });
+  const full = html({ tool: 'antigravity', effort: 'xhigh', ctx: { used: 80_000, max: 200_000 }, compact: { at: 167_000, label: 'default' }, cache: { read: 64_000, write: 6000, input: 10_000, ratio: 0.8 }, git: { branch: 'main', dirty: 2, ahead: 1, behind: 0 } });
   for (const text of ['Now', 'Compacts', 'Warning', 'Limit', 'Effort very high', 'Cache 80%', '16k new', 'Open in editor', '2 changes', '⎇ main']) assert.ok(full.includes(text), text);
   assert.ok(!/ ago|read tokens|Finder|See all|default of/.test(full));
   assert.ok(!/resume|class="blot"|reef|garden|solar system/i.test(full));
+  assert.ok(!html({ ctx: { used: 180_000, max: 200_000 } }).includes('Warns here'), 'Claude compacts on its own');
   const bare = html({ tool: 'antigravity' });
   assert.ok(bare.includes('Open in editor') && !bare.includes('ctxbox'));
 });
