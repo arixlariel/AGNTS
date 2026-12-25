@@ -175,7 +175,7 @@ export function createCamera(canvas, { bounds, reach, wake, onHover, onTap, held
   }
 
   const wheelZoom = (e, delta) => { const { x, y } = at(e); zoomAt(x, y, cam.tz * Math.exp(-clamp(delta, -240, 240) * 0.0016)); };
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); wheelZoom(e, e.deltaY * [1, 33, 400][e.deltaMode]); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); wheelZoom(e, -e.deltaY * [1, 33, 400][e.deltaMode]); }, { passive: false });
   const pageZoomed = () => (visualViewport?.scale || 1) > 1.01;
   addEventListener('wheel', (e) => {
     if (!e.ctrlKey) return;
