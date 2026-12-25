@@ -172,8 +172,8 @@ body.office-closing .office{pointer-events:none}
 
 .ctx{position:relative;height:6px;border-radius:99px;background:rgba(48,40,32,.14);margin:14px 0 8px}
 .ctx i{display:block;height:100%;border-radius:99px;background:var(--c1);box-shadow:inset 0 0 0 1px rgba(48,40,32,.2)}
-.tick{position:absolute;top:-5px;width:3px;height:16px;margin-left:-1.5px;border-radius:2px;background:var(--m);box-shadow:0 0 0 1.5px #ede8dc}
-.mk::before{content:"";display:inline-block;width:3px;height:8px;margin-right:4px;border-radius:2px;background:var(--m);vertical-align:-1px}
+.tick{position:absolute;top:-6px;width:4px;height:18px;margin-left:-2px;border-radius:2px;background:var(--m);box-shadow:0 0 0 2px #fffdf6,0 0 0 3px rgba(42,36,30,.45)}
+.mk::before{content:"";display:inline-block;width:4px;height:9px;margin-right:4px;border-radius:2px;background:var(--m);vertical-align:-1px}
 .ctxgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:6px;margin-bottom:6px;padding:5px 0;border-top:1px dashed rgba(48,40,32,.18);border-bottom:1px dashed rgba(48,40,32,.18)}
 .ctxgrid div{display:flex;flex-direction:column;gap:1px}
 .ctxgrid span{font:9px var(--mono);text-transform:uppercase;color:var(--dim)}
