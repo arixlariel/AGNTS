@@ -56,8 +56,8 @@ function contextHTML(s, cfg) {
     </div>
     <div class="ctxgrid">
       <div><span>Now</span><b>${fmtTok(used)}</b></div>
-      ${warnTok <= mx ? `<div style="--m:${MARKS.warn}"><span class="mk">Warning</span><b>${fmtTok(warnTok)}</b></div>` : ''}
-      ${at ? `<div style="--m:${MARKS.compact}"><span class="mk">Compacts</span><b>${fmtTok(at)}</b></div>` : ''}
+      ${warnTok <= mx ? `<div><span>Warning</span><b>${fmtTok(warnTok)}</b></div>` : ''}
+      ${at ? `<div><span>Compacts</span><b>${fmtTok(at)}</b></div>` : ''}
       <div><span>Limit</span><b>${fmtTok(mx)}</b></div>
     </div>
     ${cacheRow}
