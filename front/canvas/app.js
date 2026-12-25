@@ -55,7 +55,7 @@ const sessColor = (s, cn = colorName(s)) => scene.paletteOf(s.id)[cn];
 const isUrgent = (s) => ALERT_COLORS.includes(colorName(s));
 const countText = (n) => (n ? `${n} ${n === 1 ? 'alert' : 'alerts'}` : '');
 function updateBadge() {
-  const n = data.sessions.filter(isUrgent).length, title = n ? `(${n}) Agent Canvas` : 'Agent Canvas';
+  const n = data.sessions.filter(isUrgent).length, title = n ? `(${n}) Canvas` : 'Canvas';
   if (document.title !== title) document.title = title;
   const b = css('officeBadge'), text = countText(n);
   if (b && b.textContent !== text) b.textContent = text;
@@ -218,7 +218,7 @@ function initOfficeMenu() {
   officePanel.id = 'office';
   officePanel.className = 'office';
   officePanel.innerHTML = `
-    <div class="oh c-arc"><b>Agent Canvas</b><small id="officeSub"></small></div>
+    <div class="oh c-arc"><b>Canvas</b><small id="officeSub"></small></div>
     <div class="osec osearch c-arc" data-wc-block="search">
       <input id="officeSearch" type="search" placeholder="⌕ Search project, agent or activity…" aria-label="Search projects, agents or activity of the last 24 hours" autocomplete="off" />
       <div id="officeRel" class="orel" role="group" aria-label="Hierarchy">
@@ -657,7 +657,7 @@ function applyData(d) {
 const notice = document.createElement('div'); notice.className = 'notice'; notice.setAttribute('role', 'status'); document.body.appendChild(notice);
 let lastData = 0, lostTimer = 0;
 function setNotice(text, title = '') { if (notice.textContent !== text) notice.textContent = text; notice.title = title; }
-const sayLost = () => setNotice(Date.now() - lastData < 60_000 ? 'Offline' : lastData ? `Offline, data from ${agoText(lastData)}` : 'No connection to Agent Canvas', 'It reconnects on its own when the app is running again');
+const sayLost = () => setNotice(Date.now() - lastData < 60_000 ? 'Offline' : lastData ? `Offline, data from ${agoText(lastData)}` : 'No connection to Canvas', 'It reconnects on its own when the app is running again');
 function connect() {
   const es = new EventSource('/events');
   es.onmessage = (m) => {

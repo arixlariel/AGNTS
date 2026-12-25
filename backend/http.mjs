@@ -10,7 +10,7 @@ import { stat } from './lib/util.mjs';
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SHARED = path.join(ROOT, 'shared'), THREE = path.join(ROOT, 'node_modules', 'three');
 export const APPS = {
-  canvas: { name: 'Agent Canvas', port: 4747, inlineStyle: true, frames: ' vscode-webview: vscode-file:' },
+  canvas: { name: 'Canvas', port: 4747, inlineStyle: true, frames: ' vscode-webview: vscode-file:' },
   origami: { name: 'Agent Origami', port: 4798 },
 };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.png': 'image/png', '.bin': 'application/octet-stream', '.txt': 'text/plain; charset=utf-8' };

@@ -22,8 +22,8 @@ before(async () => {
   put('.claude/projects/-p/s1.jsonl', jsonl([say('a', Date.now(), 'Listo')]));
   server = spawn(process.execPath, ['backend/server.mjs', 'canvas'], { cwd: ROOT, env: { ...process.env, PORT }, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const s of [server.stdout, server.stderr]) s.on('data', (c) => { log += c; });
-  for (let i = 0; i < 100 && !log.includes('Agent Canvas'); i++) await new Promise((r) => setTimeout(r, 50));
-  assert.match(log, /Agent Canvas/);
+  for (let i = 0; i < 100 && !log.includes('Canvas'); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.match(log, /Canvas/);
 });
 after(() => server.kill());
 
