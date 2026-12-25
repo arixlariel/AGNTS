@@ -165,8 +165,7 @@ function select(id, { focus = false } = {}) {
     fetchSessionDetail(selectedId);
   }
   renderDetail();
-  if (focus && selectedId) scene.focusItem(selectedId);
-  else scene.select(selectedId);
+  scene.select(selectedId);
   if (!menuOpen()) return;
   if (selectedId && officeProject) officeProject = scene.clusterOf(selectedId);
   renderNeeds();

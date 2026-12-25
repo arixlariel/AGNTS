@@ -35,17 +35,17 @@ export function createCamera(canvas, { bounds, reach, wake, onHover, onTap, held
   function settle() {
     const { vw, vh, cx, cy } = free(), to = goal?.();
     if (goal && !to) goal = null;
-    if (to?.rect) cam.tz = computeFitZoom(to.rect, vw, vh);
+    if (to) cam.tz = computeFitZoom(to.rect, vw, vh);
     cam.tz = clamp(cam.tz, Math.min(minZoom(), MAX_ZOOM), MAX_ZOOM);
     if (to) {
-      aim = to.point || [(to.rect[0] + to.rect[2]) / 2, (to.rect[1] + to.rect[3]) / 2];
+      aim = [(to.rect[0] + to.rect[2]) / 2, (to.rect[1] + to.rect[3]) / 2];
       cam.tx = cx - aim[0] * cam.tz; cam.ty = cy - aim[1] * cam.tz;
     }
     [cam.tx, cam.ty] = confine(cam.tx, cam.ty, cam.tz);
   }
 
-  function go(to, { snap = false, zoom = cam.tz } = {}) {
-    goal = to; vx = vy = 0; cam.tz = zoom; area = null;
+  function go(to, { snap = false } = {}) {
+    goal = to; vx = vy = 0; area = null;
     settle();
     flight = null;
     if (snap || calm.matches) { cam.x = cam.tx; cam.y = cam.ty; cam.z = cam.tz; }
@@ -67,12 +67,10 @@ export function createCamera(canvas, { bounds, reach, wake, onHover, onTap, held
     if (flight) { flight = null; cam.tz = cam.z; }
     const least = minZoom(), pin = held();
     z = clamp(z, Math.min(least, cam.tz), MAX_ZOOM);
-    if (!goal?.()?.point) {
-      const [wx, wy] = pin || [(mx - cam.x) / cam.z, (my - cam.y) / cam.z];
-      const ax = pin ? wx * cam.z + cam.x : mx, ay = pin ? wy * cam.z + cam.y : my;
-      cam.tx = ax - wx * z; cam.ty = ay - wy * z;
-      goal = z <= least * 1.001 ? () => ({ rect: bounds() }) : null;
-    }
+    const [wx, wy] = pin || [(mx - cam.x) / cam.z, (my - cam.y) / cam.z];
+    const ax = pin ? wx * cam.z + cam.x : mx, ay = pin ? wy * cam.z + cam.y : my;
+    cam.tx = ax - wx * z; cam.ty = ay - wy * z;
+    goal = z <= least * 1.001 ? () => ({ rect: bounds() }) : null;
     cam.tz = z; vx = vy = 0; quick = 0.5;
     wake();
   }

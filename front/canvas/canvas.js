@@ -460,15 +460,6 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
 
   const everything = () => ({ rect: computeBounds(C.values(), true) });
   const clusterView = (key) => () => { const c = C.get(key); return c && { rect: computeFrame(c) }; };
-  function itemView(id) {
-    let off = null;
-    return () => {
-      const e = S.get(id);
-      if (!e || e.x === undefined) return null;
-      if (!off && e.hit) off = [e.hit[0], e.hit[1]];
-      return { point: [e.x + (off?.[0] || 0), e.y + (off?.[1] || 0)] };
-    };
-  }
   const camera = createCamera(canvas, {
     bounds: () => everything().rect, reach: (aim) => computeReach(C.values(), aim), wake, pace: () => flow,
     held() {
@@ -557,12 +548,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
       setSessions(list);
       if (first) camera.go(everything, { snap: true });
     },
-    select(id) { selected = id; if (id && S.has(id)) camera.go(itemView(id)); wake(); },
-    focusItem(id) {
-      const e = S.get(id);
-      selected = id;
-      if (e) camera.go(itemView(id), { zoom: Math.max(cam.tz, camera.fitZoom(computeFrame(e.cluster)) * 0.75) });
-    },
+    select(id) { selected = id; const e = id && S.get(id); if (e) camera.go(clusterView(e.cluster.key)); wake(); },
     focusCluster(key, snap = false) { camera.go(clusterView(key), { snap }); },
     reset() { camera.go(everything); },
     contours(g, left, top, w, h, dpr, alpha) {
