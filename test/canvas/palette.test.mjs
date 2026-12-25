@@ -29,7 +29,6 @@ test('context bar marks look like no status color', () => {
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), far = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
   const states = [P.COLORS, P.REEF_COLOR, P.GARDEN_COLOR, P.SOLAR_COLOR].flatMap(Object.values);
   for (const m of Object.values(P.MARKS)) for (const c of states) assert.ok(far(m, c) > 75, `${m} looks like ${c}`);
-  assert.ok(far(P.MARKS.warn, P.MARKS.compact) > 100);
 });
 
 test('no style paints by harness', () => {

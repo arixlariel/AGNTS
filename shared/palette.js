@@ -17,7 +17,7 @@ export const INK_STYLE = {
   lead:     { col: '#e6ecf3', innerCol: '#c6d0dc', lineCol: '#68768a', blend: 'source-over', washMul: 1.75, innerMul: 1.25, lineMul: 1.75, lwMul: 1.06, dotMul: 1.2 },
 };
 export const COLORS = Object.fromEntries(Object.entries(INK_STYLE).map(([cn, st]) => [cn, st.col]));
-export const MARKS = { warn: '#00756b', compact: '#a11fe8' };
+export const MARKS = { warn: '#a6e22e' };
 
 export const STATUS_COLOR = { waiting: 'vermilion', quota: 'madder', error: 'sienna', loop: 'sienna', collision: 'sienna', context: 'violet', debug: 'lead', security: 'lead', seo: 'lead', shipped: 'ochre', build: 'ochre', deploy: 'ochre' };
 export const COLOR_PRIORITY = ['vermilion', 'madder', 'sienna', 'violet', 'lead', 'ochre', 'indigo', 'sage'];
