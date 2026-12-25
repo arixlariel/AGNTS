@@ -100,7 +100,14 @@ export function createCamera(canvas, { bounds, reach, wake, onHover, onTap, held
       if (p >= 1) flight = null;
       return;
     }
-    const k = 1 - Math.exp(-dt * (quick ? 13 : pace?.() ?? 7)), gap = cam.tz - cam.z;
+    const shared = quick ? undefined : pace();
+    if (shared !== undefined) {
+      const { cx, cy } = free(), [x, y] = viewOf(cam.x, cam.y, cam.z), [tx, ty] = viewOf(cam.tx, cam.ty, cam.tz);
+      cam.z = 1 / lerp(1 / cam.z, 1 / cam.tz, shared);
+      cam.x = cx - lerp(x, tx, shared) * cam.z; cam.y = cy - lerp(y, ty, shared) * cam.z;
+      return;
+    }
+    const k = 1 - Math.exp(-dt * (quick ? 13 : 7)), gap = cam.tz - cam.z;
     const f = Math.abs(gap) > cam.tz * 1e-4 ? (cam.z * (cam.tz / cam.z) ** k - cam.z) / gap : k;
     cam.x = lerp(cam.x, cam.tx, f); cam.y = lerp(cam.y, cam.ty, f); cam.z = lerp(cam.z, cam.tz, f);
   }

@@ -8,8 +8,7 @@ const GAP = 0.62, MAIN = 5;
 const SEA = 7.6;
 const DEEP = 13;
 const CHUNK = 48;
-export const PACE = 2.2;
-const SETTLE = 2.4, CALM = 0.35, HOLD = 0.8, FEATHER = 0.08;
+const TRAVEL = 1.4, CALM = 0.35, HOLD = 1.5, FEATHER = 0.08;
 
 const LAND = [[0, '#f5f0e4'], [1.4, '#efe8d8'], [3.2, '#e8e3d0'], [5.2, '#e2e2d2'], [SEA, '#dae0d3']].map(([d, c]) => [d, hexv(c)]);
 const WATER = [[SEA, '#d2dedd'], [9.4, '#c6d5d9'], [DEEP, '#b9cbd3']].map(([d, c]) => [d, hexv(c)]);
@@ -80,7 +79,7 @@ function rim(px, w, h) {
   return sum.map((v) => Math.round(v / n));
 }
 
-function* survey(spots, bounds) {
+function* survey(spots, bounds, places) {
   const { D, w, h, x0, y0, cell, slope, scale } = yield* relief(spots, bounds);
   const land = mkCanvas(w, h), g = land.getContext('2d'), im = g.createImageData(w, h), px = im.data, c = [0, 0, 0], c2 = [0, 0, 0];
   for (let j = 0; j < h; j++) {
@@ -105,7 +104,7 @@ function* survey(spots, bounds) {
   }
   yield;
   const lines = yield* contours(D, w, h, (i) => x0 + i * cell, (j) => y0 + j * cell);
-  return { land, edge, lines, gap: slope * GAP, x: x0 - cell / 2, y: y0 - cell / 2, w: w * cell, h: h * cell };
+  return { places, land, edge, lines, gap: slope * GAP, x: x0 - cell / 2, y: y0 - cell / 2, w: w * cell, h: h * cell };
 }
 
 function* contours(D, w, h, X, Y) {
@@ -159,14 +158,15 @@ function stretch(n, pts) {
 }
 
 export function createTerrain() {
-  let shown = null, old = null, job = null, sig = '', seen = 0, want = '', places = '', since = 0, shifted = -Infinity, born = 0, spent = 0;
+  let shown = null, old = null, job = null, sig = '', seen = 0, want = '', places = '', since = 0, shifted = -Infinity, born = 0, spent = 0, travels = false;
+  const progress = (t) => smoothstep(0, TRAVEL, t - born);
   function ask(spots, bounds, t) {
     const at = spots.flatMap((s) => [s.x, s.y, s.R]).map(Math.round).join(), now = `${at};${bounds.map(Math.round).join()}`;
     if (now !== want) { want = now; since = t; }
     const moved = at !== places;
     if (moved) { places = at; shifted = t; }
     if (want === sig || (shown && !moved && t - shifted > HOLD && t - since < CALM)) return;
-    sig = want; job = survey(spots, bounds); spent = 0;
+    sig = want; job = survey(spots, bounds, at); spent = 0;
   }
   function run(ms, t) {
     if (!job) return false;
@@ -174,7 +174,7 @@ export function createTerrain() {
     for (;;) {
       const { done, value } = job.next();
       if (done || performance.now() >= end) spent += performance.now() - start;
-      if (done) { old = shown; shown = value; born = t; seen++; job = null; return false; }
+      if (done) { travels = Boolean(shown) && shown.places !== value.places; old = shown; shown = value; born = t; seen++; job = null; return false; }
       if (performance.now() >= end) return true;
     }
   }
@@ -200,11 +200,12 @@ export function createTerrain() {
     get version() { return seen; },
     draw(x, cam, t, box) {
       if (!shown) return;
-      const k = t - born < SETTLE ? 1 - Math.exp(-PACE * (t - born)) : 1;
+      const k = progress(t);
       if (k < 1 && old) paint(x, old, 1, cam, box); else old = null;
       paint(x, shown, k, cam, box);
     },
-    still: (t) => (shown && t - born >= SETTLE ? sig : ''),
+    still: (t) => (shown && t - born >= TRAVEL ? sig : ''),
+    travel: (t) => (travels ? { id: seen, p: progress(t) } : null),
     holding: (t) => Boolean(shown && job && t - shifted < HOLD),
     get stats() { return { ms: spent, ready: Boolean(shown), lines: shown?.lines.length || 0, busy: Boolean(job) }; },
   };
