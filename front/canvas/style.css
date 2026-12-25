@@ -57,29 +57,6 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family
 .notice{position:fixed;left:28px;top:20px;z-index:8;font:italic 500 12.5px/1.2 var(--serif);color:rgba(74,65,56,.85);cursor:default}
 .notice:empty{display:none}
 
-/* ── mientras no estabas: junto al icono del menú, con los mismos rótulos del lienzo ── */
-.away{position:fixed;left:104px;bottom:32px;max-width:344px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
-.away:empty{display:none}
-.away button{border:0;background:none;color:var(--ink);cursor:pointer;text-align:left}
-.awayh,.away .awaym{border-radius:8px;background:rgba(233,232,227,.62);box-shadow:0 0 9px 5px rgba(233,232,227,.62)} /* papel detrás, por si cae sobre una escena oscura */
-.awayh{display:flex;align-items:center;gap:8px;margin-left:8px;padding-left:2px;font:600 9px/1.2 var(--mono);letter-spacing:.15em;text-transform:uppercase;color:var(--dim)}
-.awayh button{padding:2px 4px;border:0;background:none;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
-.awayh button:hover{color:var(--ink)}
-/* el margen negativo deja sitio a las pinceladas, que rebasan el texto, cuando la lista se desplaza */
-.awayl{
-  display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:calc(100% + 40px);max-height:min(396px,calc(100vh - 190px));margin:0 -20px;padding:12px 20px;
-  overflow:hidden auto;overscroll-behavior:none;-webkit-mask:var(--edges);mask:var(--edges);--edges:linear-gradient(#0000,#000 14px calc(100% - 14px),#0000);
-}
-.away .lab{position:relative;flex:none;max-width:100%;font:inherit}
-.away .lab:hover b,.away .lab:focus-visible b{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
-.away .lab.seen{opacity:.5}
-.away .awaym{margin:-6px 0 0 8px;padding:2px;font:italic 500 12.5px/1.2 var(--serif);color:var(--dim)}
-.away .awaym:hover{color:var(--ink);text-decoration:underline}
-.away.fresh :is(.awayh,.lab,.awaym){animation:brushed .55s cubic-bezier(.3,.7,.3,1) both}
-.away.fresh .lab:nth-child(2){animation-delay:.08s}.away.fresh .lab:nth-child(3){animation-delay:.16s}.away.fresh .lab:nth-child(4),.away.fresh .awaym{animation-delay:.24s}
-@keyframes brushed{from{clip-path:inset(-14px 100% -14px -20px);opacity:0}to{clip-path:inset(-14px -20px -14px -20px);opacity:1}}
-@media (prefers-reduced-motion:reduce){.away *{animation:none!important}}
-
 /* ── menú: cuadrante circular abajo a la izquierda ── */
 .office{
   position:fixed;left:22px;bottom:24px;
@@ -242,14 +219,11 @@ body.office-closing .office{pointer-events:none}
 .fatal{position:fixed;inset:0;display:grid;place-content:center;text-align:center;font-size:18px;color:var(--dim);z-index:20}
 
 /* ── móvil y paneles estrechos ── */
-@media (max-width:760px){.away{left:28px;bottom:96px}}
 @media (max-width:700px){
   .atlas-corners{inset:8px}
   .compass-dock{left:14px;bottom:14px}
   .office-btn{width:46px;height:46px}
   .notice{left:18px;top:14px}
-  .away{left:12px;right:12px;bottom:78px;max-width:none}
-  body.dock-open .away{display:none}
   .office{left:12px;right:12px;top:42px;bottom:76px;width:auto;height:auto;padding:8px 8px 14px}
   body.office-open #dock{display:none}
   #dock{left:12px;right:12px;top:auto;bottom:76px;width:auto;max-height:56vh}

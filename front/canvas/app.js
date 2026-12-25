@@ -1,12 +1,11 @@
 // Interfaz y datos. El lienzo 2D vive en canvas.js.
 import { createScene } from './canvas.js';
-import { doneText, statusPhrase } from '../../shared/status.js';
-import { awayNews, watchReturn } from '../../shared/away.js';
+import { statusPhrase } from '../../shared/status.js';
 import { activityRows, detailHTML, TOOL_ICON } from './panel.js';
 import { createWatercolorUI, paintEntry } from './watercolor-ui.js';
 import { createSheet } from './sheets.js';
 import { ALERT_COLORS, COLOR_PRIORITY, TOOL_NAME } from '../../shared/palette.js';
-import { esc, dots, fmtTok, fmtReset, agoText, lasting } from '../../shared/format.js';
+import { esc, dots, fmtTok, fmtReset, agoText } from '../../shared/format.js';
 const wcUi = createWatercolorUI();
 
 let data = { sessions: [], harnesses: [], claims: [], demo: false };
@@ -141,7 +140,7 @@ function onCanvasPick(id, x, y, clusterKey) {
 }
 
 // Lo que hay fijo en la pantalla: los avisos del borde buscan sitio donde no lo pisen
-const covers = () => [...document.querySelectorAll('.compass-dock,.notice,.away')].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.left, r.top, r.right, r.bottom]);
+const covers = () => [...document.querySelectorAll('.compass-dock,.notice')].map((el) => el.getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => [r.left, r.top, r.right, r.bottom]);
 
 let scene;
 try {
@@ -188,31 +187,6 @@ function select(id, { focus = false } = {}) {
   if (selectedId) reveal('[data-item-id].sel');
 }
 
-/* ── mientras no estabas: al volver, lo que se ha parado o ha terminado ── */
-const awayRows = () => (innerWidth <= 700 || (innerWidth > 920 && innerHeight > 700) ? 4 : 2);
-let away = null; // { since, until, visited, all }: la ausencia que se está contando
-const awayBox = document.createElement('aside'); awayBox.className = 'away'; awayBox.setAttribute('aria-label', 'Mientras no estabas'); document.body.appendChild(awayBox);
-function renderAway() {
-  const news = away && !data.demo ? awayNews(data.sessions, away.since, away.until, colorName) : [], rows = away?.all ? news : news.slice(0, awayRows()), more = news.length - rows.length;
-  const row = (s) => `<button class="lab${away.visited.has(s.id) ? ' seen' : ''}" data-away="${esc(s.id)}" data-c="${sessColor(s, isUrgent(s) ? undefined : 'salvia')}"><canvas aria-hidden="true"></canvas><span class="oname">${entryText(s, true, isUrgent(s) ? '' : `${s.project} · ${doneText(s.lastActive).toLowerCase()}`)}</span></button>`;
-  const fresh = !awayBox.firstChild;
-  if (!setHTML(awayBox, !news.length ? '' : `<div class="awayh"><button data-away-close title="Cerrar (Esc)">Mientras no estabas (${lasting(away.until - away.since)})</button></div>
-    <div class="awayl">${rows.map(row).join('')}</div>${more ? `<button class="awaym" data-away-all>y ${more} más</button>` : ''}`)) return;
-  awayBox.classList.toggle('fresh', fresh);
-  awayBox.querySelectorAll('.lab').forEach((el) => paintEntry(el.firstElementChild, el, el.dataset.away));
-}
-function closeAway() { away = null; renderAway(); }
-awayBox.addEventListener('click', (e) => {
-  const id = e.target.closest('[data-away]')?.dataset.away;
-  if (id) {
-    away.visited.add(id);
-    select(id, { focus: true });
-    if ([...awayBox.querySelectorAll('[data-away]')].every((el) => away.visited.has(el.dataset.away)) && !awayBox.querySelector('.awaym')) away = null; // ya has pasado por todos
-  } else if (e.target.closest('[data-away-all]')) away.all = true;
-  else if (e.target.closest('[data-away-close]')) away = null;
-  renderAway();
-});
-
 /* ── cuaderno cartográfico inferior izquierdo: rosa de los vientos + bloques en acuarela ── */
 let officePanel = null;
 
@@ -228,7 +202,6 @@ function setOfficeOpen(open, { search = false } = {}) {
   const btn = document.getElementById('officeBtn');
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   if (open) {
-    closeAway();
     renderOffice();
     if (search) setTimeout(() => document.getElementById('officeSearch')?.focus({ preventScroll: true }), 40);
   } else if (officePanel?.contains(document.activeElement)) document.activeElement.blur();
@@ -650,10 +623,8 @@ addEventListener('keydown', (e) => {
   else if (key === 'f') scene.reset();
   else if (key === 'c' && !e.repeat) sheet.show(true);
   else if (key === 'escape' && !e.repeat) {
-    // una cosa por pulsación, aunque se mantenga la tecla: cierra la ficha, luego el menú, luego el resumen y, sin nada abierto, vuelve a la vista general
-    if (closeOne()) return;
-    if (awayBox.firstChild) closeAway();
-    else scene.reset();
+    // una cosa por pulsación, aunque se mantenga la tecla: cierra la ficha, luego el menú y, sin nada abierto, vuelve a la vista general
+    if (!closeOne()) scene.reset();
   }
 });
 
@@ -710,7 +681,6 @@ function applyData(d) {
     : bare(s))) };
   scene.setSessions(data.sessions);
   updateBadge();
-  renderAway();
   renderOffice();
   applyPendingInlineFocus();
   renderDetail();
@@ -744,5 +714,4 @@ initOfficeMenu();
 wcUi.schedule();
 loadCfg().then(() => { renderDetail(); wcUi.schedule(); });
 scene.ready.then(connect);
-if (!pendingInlineFocus) watchReturn((since, until) => { away = { since: away?.since ?? since, until, visited: new Set(), all: false }; renderAway(); });
 window.__canvas = { scene, applyData, select, setOfficeOpen, wcUi, get data() { return data; } };

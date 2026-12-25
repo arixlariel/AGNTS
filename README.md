@@ -42,7 +42,6 @@ Los tres primeros te necesitan y son los únicos que avisan.
 - **Reposo.** Un proyecto con todas sus conversaciones archivadas, o en el que nadie trabaja desde hace más de siete días, pasa a ser un sistema solar. En cuanto alguien vuelve a trabajar en él recupera su estilo.
 - **Agentes.** Las conversaciones de los últimos 60 días y sus subagentes, unidos a quien los lanzó. También los modelos cargados en Ollama y LM Studio, y las API de modelos: las que tienen clave en el entorno y las que un agente acaba de llamar desde la terminal.
 - **Avisos en el borde.** Al acercarte, un dibujo del estilo de cada proyecto (gota, medusa, flor o planeta) señala hacia el que te necesita y no se ve. Púlsala para ir.
-- **Mientras no estabas.** Al volver después de 15 minutos o más, un resumen de lo que ha terminado o se ha parado.
 - **Mapa.** El fondo es un mapa topográfico: cada proyecto es un alto rodeado de curvas de nivel, y el agua queda en lo más bajo. Es solo dibujo, no indica nada.
 - **Menú (M).** El menú radial se abre y se cierra con la M.
 - **Caudal (C).** Por dónde se van los tokens en 5 horas o 7 días: herramienta, proyecto y conversación. Sale con su nombre cada conversación que gasta al menos un 2 % de lo de su proyecto, con los subagentes bajo su padre; si no cabe, se desplaza. Se abre encima del menú sin cerrarlo.
@@ -59,7 +58,7 @@ Los tres primeros te necesitan y son los únicos que avisan.
 | `I` | Menú radial: límites, proyectos y agentes |
 | `/` o Ctrl+K | Buscar un proyecto, un agente o lo que hizo en las últimas 24 horas. Con el menú abierto basta con escribir; `C` y `M` siguen mandando hasta que se escribe |
 | `F` | Verlo todo |
-| `Esc` | Cerrar el panel, luego el menú, luego el resumen y, sin nada abierto, verlo todo |
+| `Esc` | Cerrar el panel, luego el menú y, sin nada abierto, verlo todo |
 
 ## Agent Origami
 

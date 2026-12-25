@@ -7,25 +7,26 @@ import { GARDEN_COLOR, ITEM_OPACITY } from '../../shared/palette.js';
 const MEADOW = [0.035, 0.045, 0.34, 0.26, 0.14];
 const wcBlob = (x, r, cx, cy, rx, ry, col, layers, alpha, ir) => bloom(x, r, cx, cy, rx, ry, col, layers, alpha, ir, MEADOW);
 
-function drawMeadowRidge(x, r, R, yFn, colTop, colBot, rimCol, rimAlpha, blurPx) {
+// feather: cuánto se funde la cresta con lo de detrás, en píxeles
+function drawMeadowRidge(x, r, R, yFn, colTop, colBot, rimCol, rimAlpha, blurPx, feather) {
   x.save();
   const xMin = -R * 1.65, xMax = R * 1.65, yMax = R * 1.65;
   const pts = [];
-  x.beginPath();
-  x.moveTo(xMin, yMax);
   const step = Math.max(4, R * 0.03);
-  for (let px = xMin; px <= xMax; px += step) {
-    const py = yFn(px) + r.G() * R * 0.0022;
-    pts.push([px, py]);
-    x.lineTo(px, py);
-  }
-  x.lineTo(xMax, yMax);
-  x.closePath();
+  for (let px = xMin; px <= xMax; px += step) pts.push([px, yFn(px) + r.G() * R * 0.0022]);
   const rg = x.createLinearGradient(0, yFn(0) - R * 0.08, 0, yFn(0) + R * 0.85);
   rg.addColorStop(0, colTop);
   rg.addColorStop(1, colBot);
-  x.fillStyle = rg;
-  x.fill();
+  // los mismos puntos ya sorteados: el fundido no cambia la forma
+  softly(x, feather, (g) => {
+    g.fillStyle = rg;
+    g.beginPath();
+    g.moveTo(xMin, yMax);
+    pts.forEach((p) => g.lineTo(p[0], p[1]));
+    g.lineTo(xMax, yMax);
+    g.closePath();
+    g.fill();
+  });
 
   if (rimCol && rimAlpha > 0) {
     const lg = x.createLinearGradient(-R * 0.9, 0, R * 0.9, 0);
@@ -342,17 +343,17 @@ function* paintStain(x, r, R, size, op, q) {
   drawMeadowRidge(
     x, r, R,
     (px) => (0.09 + Math.sin(px / R * 1.8 - 0.7) * 0.068 + Math.cos(px / R * 3.6) * 0.020) * R,
-    '#b2c8b6', '#9bb5a3', '#fbf1d4', 0.44, ridgeBlur * 1.3,
+    '#b2c8b6', '#9bb5a3', '#fbf1d4', 0.44, ridgeBlur * 1.3, pxR * 0.035,
   );
   drawMeadowRidge(
     x, r, R,
     (px) => gardenHillY(px / R) * R,
-    '#9db886', '#7e9b6b', '#f8e69a', 0.54, ridgeBlur,
+    '#9db886', '#7e9b6b', '#f8e69a', 0.54, ridgeBlur, pxR * 0.014,
   );
   drawMeadowRidge(
     x, r, R,
     (px) => (gardenHillY(px / R) + 0.34 + Math.sin(px / R * 2.5 + 1.4) * 0.04) * R,
-    '#829f6a', '#648254', '#e2e89c', 0.30, ridgeBlur,
+    '#829f6a', '#648254', '#e2e89c', 0.30, ridgeBlur, pxR * 0.01,
   );
 
   yield;
