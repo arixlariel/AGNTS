@@ -15,7 +15,9 @@
     "test": "node --test \"test/**/*.test.mjs\"",
     "test:e2e": "node test/origami/e2e.mjs",
     "check": "node tools/prepush-check.mjs",
-    "doctor": "node tools/doctor.mjs"
+    "doctor": "node tools/doctor.mjs",
+    "on": "node tools/service.mjs on",
+    "off": "node tools/service.mjs off"
   },
   "engines": {
     "node": ">=22.13"
