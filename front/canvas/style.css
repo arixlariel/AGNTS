@@ -107,7 +107,8 @@ body.office-closing .office{pointer-events:none}
 .qbar.hot i{background:#c2241c}
 .hmeta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:9.5px var(--mono);color:var(--dim)}
 
-.ores{display:flex;flex-direction:column;gap:12px;min-height:0}
+.ores{display:flex;flex-direction:column;gap:12px}
+.office>*{flex-shrink:0}
 .orow{display:flex;align-items:center;gap:9px;width:100%;padding:6px 10px;border-radius:4px}
 .orow.kid{margin-left:26px;width:calc(100% - 26px)}
 .orow.kin:not(:hover):not(:focus-visible) > *{opacity:.5}

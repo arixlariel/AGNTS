@@ -927,7 +927,18 @@ export function createWatercolorUI() {
     attachScroll(el) {
       if (!el || el._wcScrollBound) return;
       el._wcScrollBound = true;
-      el.addEventListener('scroll', schedule, { passive: true });
+      let pending = 0, painted = -1;
+      el.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || el.scrollHeight <= el.clientHeight) return;
+        e.preventDefault();
+        if (!pending) requestAnimationFrame(() => {
+          el.scrollTop += pending;
+          pending = 0; painted = el.scrollTop;
+          paint();
+        });
+        pending += e.deltaY * [1, 16, el.clientHeight][e.deltaMode];
+      }, { passive: false });
+      el.addEventListener('scroll', () => { if (el.scrollTop !== painted) schedule(); painted = -1; }, { passive: true });
     },
   };
 }

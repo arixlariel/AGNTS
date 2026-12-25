@@ -520,13 +520,14 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   function wake() {
     if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(frame); }
   }
-  const busy = () => camera.busy() || painting || edges.busy() || terrain.holding(T)
-    || [...C.values()].some((c) => c.waves.length || c.past || Math.abs(c.x - c.tx) > 0.5 || Math.abs(c.y - c.ty) > 0.5 || (c.stainReady && c.stainA < 1))
+  const moving = () => camera.busy() || terrain.holding(T) || [...C.values()].some((c) => Math.abs(c.x - c.tx) > 0.5 || Math.abs(c.y - c.ty) > 0.5);
+  const busy = () => painting || edges.busy()
+    || [...C.values()].some((c) => c.waves.length || c.past || (c.stainReady && c.stainA < 1))
     || [...S.values()].some((e) => e.burst < DROP_DUR || e.drop < BOB_DUR || (e.ready && (e.vis < 1 || e.mix < 1)));
   function frame(ms) {
     raf = 0;
     if (document.hidden || !paper) return;
-    const every = busy() ? FULL : ms - pointerAt < 4000 ? LIVELY : CALM;
+    const every = moving() ? FULL : busy() || ms - pointerAt < 4000 ? LIVELY : CALM;
     if (last && ms - last < every - 2) { raf = requestAnimationFrame(frame); return; }
     const dt = last ? clamp((ms - last) / 1000, 0.004, 0.06) : 1 / 60, start = performance.now();
     last = ms;
@@ -538,8 +539,8 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     emitLabels();
     store.flush(ms);
     foresee();
-    const holding = terrain.holding(T), missing = sprites.missing, moving = camera.busy(), hurry = holding || (!moving && (missing || !terrain.stats.ready));
-    const left = Math.max(hurry ? 12 : 3, (moving ? 10 : missing ? 28 : 14) - (performance.now() - start));
+    const holding = terrain.holding(T), missing = sprites.missing, flying = camera.busy(), hurry = holding || (!flying && (missing || !terrain.stats.ready));
+    const left = Math.max(hurry ? 12 : 3, (flying ? 10 : missing ? 28 : 14) - (performance.now() - start));
     const share = missing && !holding ? 0 : left * 0.6, mapping = share ? terrain.run(share, T) : !terrain.stats.ready;
     painting = sprites.run(mapping ? left - share : left) || mapping;
     raf = requestAnimationFrame(frame);

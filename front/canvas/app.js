@@ -187,7 +187,9 @@ function setOfficeOpen(open, { search = false } = {}) {
   const btn = document.getElementById('officeBtn');
   if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
   if (open) {
+    if (selectedId) officeProject = scene.clusterOf(selectedId);
     renderOffice();
+    if (selectedId) showRow(selectedId);
     if (search) setTimeout(() => document.getElementById('officeSearch')?.focus({ preventScroll: true }), 40);
   } else if (officePanel?.contains(document.activeElement)) document.activeElement.blur();
   wcUi.setMenu(open);
@@ -296,6 +298,15 @@ function reveal(selector) {
   const box = officePanel.getBoundingClientRect(), mid = (box.top + box.bottom) / 2;
   const off = [...officePanel.querySelectorAll(selector)].map((el) => { const r = el.getBoundingClientRect(); return { by: (r.top + r.bottom) / 2 - mid, room: (box.height - r.height) / 2 - 30 }; }).sort((a, b) => Math.abs(a.by) - Math.abs(b.by))[0];
   if (off && Math.abs(off.by) > off.room) officePanel.scrollBy({ top: off.by, behavior: smooth() });
+}
+
+function showRow(id) {
+  const rows = [...officePanel.querySelectorAll('[data-item-id]')].filter((el) => el.dataset.itemId === id);
+  const row = rows.find((el) => el.closest('[data-wc-block="items"]')) || rows[0];
+  if (!row) return;
+  const box = officePanel.getBoundingClientRect(), r = row.getBoundingClientRect();
+  officePanel.scrollTop += (r.top + r.bottom - box.top - box.bottom) / 2;
+  wcUi.syncLayout();
 }
 
 function revealProjectAgents() {
