@@ -102,7 +102,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     e.working = s.state === 'working';
     e.g = clamp(0.3 + (s.steps || 0) / 260, 0.3, 1);
     e.bloom = clamp(0.15 + (s.events?.length || 0) / 14 * 0.85, 0.15, 1);
-    const cn = STATUS_COLOR[s.status] || (e.working ? 'indigo' : 'salvia');
+    const cn = STATUS_COLOR[s.status] || (e.working ? 'indigo' : 'sage');
     if (!e.cn) { e.cn = e.was = cn; e.mix = 1; }
     else if (cn !== e.cn) { e.was = e.cn; e.cn = cn; e.mix = 0; e.drop = 0; if (PULSE.has(cn)) addWave(c, cn, e); }
     return e;

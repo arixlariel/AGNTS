@@ -49,11 +49,11 @@ test('avisos del borde: al moverse un poco no saltan, y si no caben mandan los m
 });
 
 test('mientras no estabas: primero quien te espera, luego lo terminado, y nada de lo que sigue en marcha', () => {
-  const NOW = 1_800_000_000_000, H = 3_600_000, s = (id, h, more = {}) => ({ id, kind: 'agent', state: 'done', color: 'salvia', lastActive: NOW - h * H, ...more });
+  const NOW = 1_800_000_000_000, H = 3_600_000, s = (id, h, more = {}) => ({ id, kind: 'agent', state: 'done', color: 'sage', lastActive: NOW - h * H, ...more });
   const list = [s('hecho', 3), s('reciente', 1), s('de antes', 30), s('en marcha', 1, { state: 'working', color: 'indigo' }), s('hijo', 1, { parentId: 'hecho' }),
-    s('error', 2, { color: 'siena' }), s('pregunta', 5, { color: 'bermellon', state: 'working' }), s('modelo', 1, { kind: 'model' }), s('después', -1)];
+    s('error', 2, { color: 'sienna' }), s('pregunta', 5, { color: 'vermilion', state: 'working' }), s('modelo', 1, { kind: 'model' }), s('después', -1)];
   assert.deepEqual(awayNews(list, NOW - 8 * H, NOW, (x) => x.color).map((x) => x.id), ['pregunta', 'error', 'reciente', 'hecho']);
-  assert.deepEqual(awayNews([], 0, NOW, () => 'salvia'), []);
+  assert.deepEqual(awayNews([], 0, NOW, () => 'sage'), []);
 });
 
 test('mientras no estabas: solo avisa tras una ausencia larga, y cada mirada vuelve a contar desde cero', (t) => {

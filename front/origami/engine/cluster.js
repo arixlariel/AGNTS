@@ -140,7 +140,7 @@ function station(into, m, s, at, rnd) {
     for (const [material, list] of bag.parts) for (const g of list) { g.scale(GROWN, GROWN, GROWN).translate(...at); if (!into.parts.has(material)) into.parts.set(material, []); into.parts.get(material).push(g); }
     return live && { ...live, at: place(live.at) };
   };
-  const pigment = pigmentOf(s), color = GARDEN_COLOR[pigment], done = pigment === 'salvia';
+  const pigment = pigmentOf(s), color = GARDEN_COLOR[pigment], done = pigment === 'sage';
   const dyed = m.dye(color, done ? 0.55 : 0.92), turn = -0.12 + rnd() * 0.24;
   bag.block(m.dye(color, done ? 0.4 : 0.75), 1.7, 0.05, 1.5, [x, y, z], { turn: turn + 0.08, bevel: 0.01 });
   bag.block(m.wood, 1.25, 0.1, 0.85, [x, y + 0.62, z], { turn, bevel: 0.03 });
@@ -206,7 +206,7 @@ export function buildCluster(m, { seats, minis }, { variant, resting, working, d
     pick(0.8, 0.9, 0.8, at, { id: agent.id });
     spots.set(agent.id, [at[0], at[1] + 0.6, at[2]]);
   }
-  if (seats.some((s) => pigmentOf(s) === 'siena')) for (let i = 0; i < 26; i++) move('spark', new THREE.OctahedronGeometry(0.045 + rnd() * 0.05), m.spark, sparks, rnd() * 10).userData.dir = [rnd() - 0.5, rnd(), rnd() - 0.5];
+  if (seats.some((s) => pigmentOf(s) === 'sienna')) for (let i = 0; i < 26; i++) move('spark', new THREE.OctahedronGeometry(0.045 + rnd() * 0.05), m.spark, sparks, rnd() * 10).userData.dir = [rnd() - 0.5, rnd(), rnd() - 0.5];
   group.add(bag.build());
   pick(HALF * 2, 1.4, HALF * 2, [0, -1.35, 0], {});
   spots.set('name', [HALF - 0.3, -0.7, HALF * 0.15]);

@@ -50,7 +50,7 @@ const loadCfg = () => fetch('/api/config').then((r) => r.json()).then((c) => { C
 const PHRASE_MAX = 32;
 const phrase = (s) => statusPhrase(s, CFG, Date.now(), PHRASE_MAX);
 
-const colorName = (s) => scene.colorOf(s.id) || 'salvia';
+const colorName = (s) => scene.colorOf(s.id) || 'sage';
 const sessColor = (s, cn = colorName(s)) => scene.paletteOf(s.id)[cn];
 const isUrgent = (s) => ALERT_COLORS.includes(colorName(s));
 const countText = (n) => (n ? `${n} ${n === 1 ? 'aviso' : 'avisos'}` : '');
@@ -63,7 +63,7 @@ function updateBadge() {
 }
 
 const labelLayer = document.createElement('div'); labelLayer.id = 'labels'; css('stage').after(labelLayer);
-const topColor = (list) => COLOR_PRIORITY.find((cn) => list.some((s) => colorName(s) === cn)) || 'salvia';
+const topColor = (list) => COLOR_PRIORITY.find((cn) => list.some((s) => colorName(s) === cn)) || 'sage';
 const isChild = (s) => Boolean(s.parentId || s.kind === 'thread');
 const entryText = (s, withProject = true, info = '') => `<b>${esc(s.title)}</b><small>${dots(info || [withProject && s.project, phrase(s).text].filter(Boolean).join(' · '))}</small>`;
 const pool = new Map();

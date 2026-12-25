@@ -5,7 +5,7 @@ import * as P from '../../shared/palette.js';
 import { FLOWER_POOL } from '../../front/canvas/flora.js';
 import { agoText, capital, fmtReset, fmtTok, esc, lasting, untilText } from '../../shared/format.js';
 
-const NAMES = ['indigo', 'bermellon', 'siena', 'salvia', 'ocre', 'violeta', 'garanza', 'plomo'];
+const NAMES = ['indigo', 'vermilion', 'sienna', 'sage', 'ochre', 'violet', 'madder', 'lead'];
 
 test('paletas: los cuatro estilos definen los mismos ocho colores', () => {
   for (const k of ['COLORS', 'REEF_COLOR', 'GARDEN_COLOR', 'SOLAR_COLOR']) {
@@ -13,14 +13,14 @@ test('paletas: los cuatro estilos definen los mismos ocho colores', () => {
     for (const v of Object.values(P[k])) assert.match(v, /^#[\da-f]{6}$/i);
   }
   assert.deepEqual(Object.keys(P.INK_STYLE).sort(), [...NAMES].sort());
-  for (const k of ['indigo', 'bermellon', 'siena', 'ocre', 'violeta', 'garanza']) assert.equal(P.SOLAR_COLOR[k], P.GARDEN_COLOR[k], k);
-  assert.equal(P.SOLAR_COLOR.salvia, '#63ab72');
-  assert.equal(P.SOLAR_COLOR.plomo, '#e6ecf3');
+  for (const k of ['indigo', 'vermilion', 'sienna', 'ochre', 'violet', 'madder']) assert.equal(P.SOLAR_COLOR[k], P.GARDEN_COLOR[k], k);
+  assert.equal(P.SOLAR_COLOR.sage, '#63ab72');
+  assert.equal(P.SOLAR_COLOR.lead, '#e6ecf3');
 });
 
 test('prioridad: cubre todos los colores y solo rojo, rosa y gris avisan', () => {
   assert.deepEqual([...P.COLOR_PRIORITY].sort(), [...NAMES].sort());
-  assert.deepEqual(P.ALERT_COLORS, ['bermellon', 'garanza', 'siena']);
+  assert.deepEqual(P.ALERT_COLORS, ['vermilion', 'madder', 'sienna']);
   assert.ok(!P.isAlertStatus('context') && !P.isAlertStatus(undefined) && P.isAlertStatus('waiting'), 'ni el contexto ni trabajar avisan');
   for (const c of [...Object.values(P.STATUS_COLOR), ...P.PULSE]) assert.ok(NAMES.includes(c), c);
 });

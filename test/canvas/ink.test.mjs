@@ -4,7 +4,7 @@ import { ink } from '../../front/canvas/ink.js';
 import { REEF_COLOR, COLORS } from '../../shared/palette.js';
 
 globalThis.Path2D = class { pts = []; lineTo(x, y) { this.pts.push([x, y]); } moveTo() {} arc() {} closePath() {} };
-const agent = (id, x, y, more) => ({ id, x, y, u: 20, cn: 'salvia', was: 'salvia', mix: 1, vis: 1, ...more });
+const agent = (id, x, y, more) => ({ id, x, y, u: 20, cn: 'sage', was: 'sage', mix: 1, vis: 1, ...more });
 function draw(e, p, px = 2, ...rest) {
   const fills = [], ctx = { save() {}, restore() {}, translate() {}, fill(path) { fills.push({ path, col: this.fillStyle, a: this.globalAlpha }); } };
   ink.drawLink({ ctx, px }, e, p, 1, ...rest);
@@ -27,9 +27,9 @@ test('línea de Tinta: va del padre al hijo y se afina por el camino', () => {
 
 test('línea de Tinta: lleva el color del padre y cambia con él', () => {
   const son = agent('hijo', 300, 120, { cn: 'indigo', was: 'indigo' }), colorOf = (more, ...rest) => new Set(draw(son, agent('padre', 0, 0, more), 2, ...rest).map((f) => f.col));
-  assert.deepEqual([...colorOf({ cn: 'garanza' })], [COLORS.garanza.toLowerCase()]);
-  assert.deepEqual([...colorOf({ cn: 'garanza', mix: 0 })], [COLORS.salvia.toLowerCase()], 'recién cambiado, aún el de antes');
-  assert.deepEqual([...colorOf({ cn: 'garanza' }, REEF_COLOR)], [REEF_COLOR.garanza.toLowerCase()], 'desde otro proyecto, el de su estilo');
+  assert.deepEqual([...colorOf({ cn: 'madder' })], [COLORS.madder.toLowerCase()]);
+  assert.deepEqual([...colorOf({ cn: 'madder', mix: 0 })], [COLORS.sage.toLowerCase()], 'recién cambiado, aún el de antes');
+  assert.deepEqual([...colorOf({ cn: 'madder' }, REEF_COLOR)], [REEF_COLOR.madder.toLowerCase()], 'desde otro proyecto, el de su estilo');
 });
 
 test('línea de Tinta: crece cuando aparece el hijo y solo se rehace si algo se mueve', () => {
