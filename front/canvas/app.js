@@ -121,7 +121,6 @@ function onCanvasPick(id, x, y, clusterKey) {
   if (menuOpen() && outside && innerWidth <= 900) setOfficeOpen(false);
   if (clusterKey) {
     if (menuOpen()) officeProject = clusterKey;
-    select(null);
     scene.focusCluster(clusterKey);
     if (menuOpen()) reveal('[data-wc-block="projects"] .sel');
     return;
