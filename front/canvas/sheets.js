@@ -187,6 +187,9 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     const { L, W, H, x0, x1, x2, Y, base } = flow, g = size(canvas, W, H), hits = flow.hits = [];
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = lit ? 0.1 : 1; g.drawImage(base, 0, 0); g.restore();
     const figures = [];
+    const view = stage.getBoundingClientRect(), at0 = canvas.getBoundingClientRect().top;
+    const top = view.top - at0 + 30, bottom = view.bottom - at0 - 30;
+    const inside = (y, from, to) => Math.min(to, Math.max(from, Math.min(bottom, Math.max(top, y))));
     if (lit) for (const rb of L.ribbons) {
       if (!inRibbon(rb, lit)) continue;
       if (lit.kind !== 'talk' || rb.side) drawRibbon(g, L, rb, x0, x1, x2, Y);
@@ -202,7 +205,7 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     };
     for (const t of L.tools) {
       pin('tool', t, x0, ownSegs(t.name));
-      const y = Math.min(H - 20, Math.max(20, Y + t.y + t.h / 2));
+      const y = Math.min(H - 20, Math.max(20, inside(Y + t.y + t.h / 2, Y + t.y + 8, Y + t.y + t.h - 14)));
       text(g, TOOL_NAME[t.name], x0 - 16, y - 8, { size: 16, bold: true, align: 'right' });
       text(g, fmtTok(t.v), x0 - 16, y + 11, { italic: true, color: DIM, align: 'right' });
     }
@@ -237,10 +240,22 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       if (into.length > 1) figures.push(...into);
     }
     figures.forEach((q, i) => {
-      const t = figures.length > 1 ? 0.3 + 0.4 * (i / (figures.length - 1)) : 0.5, u = 1 - t;
-      const a = u * u * u + 3 * u * u * t, b = 1 - a, mid = (x0 + x1) / 2;
-      const x = u * u * u * x0 + 3 * u * t * mid + t * t * t * x1, top = Y + q.y0 * a + q.y1 * b, h = q.h0 * a + q.h1 * b;
-      text(g, fmtTok(q.v), x, h >= 20 ? top + h / 2 : top - 9, { size: 13, bold: true, align: 'center' });
+      const home = figures.length > 1 ? 0.3 + 0.4 * (i / (figures.length - 1)) : 0.5, mid = (x0 + x1) / 2;
+      const place = (t) => {
+        const u = 1 - t, a = u * u * u + 3 * u * u * t, b = 1 - a, h = q.h0 * a + q.h1 * b, edge = Y + q.y0 * a + q.y1 * b;
+        return { x: u * u * u * x0 + 3 * u * t * mid + t * t * t * x1, y: h >= 20 ? edge + h / 2 : edge - 9 };
+      };
+      const ends = [place(0.04).y, place(0.96).y], want = inside(place(home).y, Math.min(...ends), Math.max(...ends));
+      let t = home;
+      if (Math.abs(want - place(home).y) > 0.5) {
+        let lo = 0.04, hi = 0.96;
+        for (let n = 0; n < 24; n++) {
+          t = (lo + hi) / 2;
+          if ((place(t).y < want) === (ends[1] > ends[0])) lo = t; else hi = t;
+        }
+      }
+      const { x, y } = place(t);
+      text(g, fmtTok(q.v), x, y, { size: 13, bold: true, align: 'center' });
     });
 
     for (const t of L.tools) hits.push({ x: 0, y: Y + t.y - 4, w: x0 + 14, h: Math.max(36, t.h + 8), sel: { kind: 'tool', id: t.name } });
@@ -270,7 +285,11 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     stage.style.setProperty('--above', stage.scrollTop > 1 ? '26px' : '0px');
     stage.style.setProperty('--below', more > 1 ? '26px' : '0px');
   };
-  stage.addEventListener('scroll', edges, { passive: true });
+  let redraw = 0;
+  stage.addEventListener('scroll', () => {
+    edges();
+    redraw ||= requestAnimationFrame(() => { redraw = 0; if (open) draw(); });
+  }, { passive: true });
 
   async function load() {
     const mine = ++ticket;
