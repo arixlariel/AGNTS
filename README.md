@@ -4,14 +4,14 @@ See what every **Claude Code**, **Codex** and **Google Antigravity** agent is do
 
 ![Canvas: every project is a watercolor stain, every conversation lives inside it](docs/media/canvas.gif)
 
-![Agent Origami: every project is a block of a miniature paper city](docs/media/origami.gif)
+![Origami: every project is a block of a miniature paper city](docs/media/origami.gif)
 
 *All pictures on this page use the built-in sample data.*
 
 | Front end | What it is | Address |
 |---|---|---|
 | [Canvas](#front-end-1-canvas) | A watercolor map: each project is a stain, each conversation is something alive inside it | http://127.0.0.1:4747 |
-| [Agent Origami](#front-end-2-agent-origami) | A paper and concrete miniature city: each project is a block, each agent has a desk | http://127.0.0.1:4798 |
+| [Origami](#front-end-2-origami) | A paper and concrete miniature city: each project is a block, each agent has a desk | http://127.0.0.1:4798 |
 
 ## Quick start
 
@@ -139,13 +139,13 @@ Only red, pink and gray need you, and only they notify.
 | `/` or `Ctrl`/`⌘` + `K` | Search projects, agents and their last 24 hours |
 | `Esc` | Close everything and see all projects |
 
-## Front end 2: Agent Origami
+## Front end 2: Origami
 
-![Agent Origami overview](docs/media/origami.jpg)
+![Origami overview](docs/media/origami.jpg)
 
 Each project is a block of paper and concrete with its own architecture, which it keeps for life along with its place. Each agent has a desk in the color of its state, and the figure on it says what happens: a crane works, a sealed envelope waits for you, crumpled paper stopped, a plane publishes, a beetle runs tests, a star carries a big context and a cube is done. Subagents are small cranes next to their desk.
 
-![One agent in Agent Origami](docs/media/origami-agent.jpg)
+![One agent in Origami](docs/media/origami-agent.jpg)
 
 The city goes about its day. Every car parks, and each trip has a driver who walks out of a door, drives to another space and walks in at the other end. Traffic keeps to its lane, stops at the lights and gives way at crossings; buses call at their stops and carry the people waiting there. Your agents move it too: trucks deliver to projects that are working, a repair van goes to one with an error, the post waits at one that needs your answer, and a resting project gets no visitors.
 

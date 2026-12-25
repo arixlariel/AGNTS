@@ -42,7 +42,7 @@ await check('one cluster per project, counted, saved, and hostile strings stay t
   const page = await open();
   assert.equal((await clusters(page)).length, 20);
   assert.match(await page.locator('#counters').innerText(), /140 AGENTS[\s\S]*3 ALERTS/i);
-  assert.equal(await page.title(), '(3) Agent Origami');
+  assert.equal(await page.title(), '(3) Origami');
   const patch = backend.calls.find((c) => c.method === 'PATCH');
   assert.equal(Object.keys(patch.body).filter((k) => k.startsWith('origami1:dir:')).length, 20);
   await page.locator('#counters button', { hasText: 'agents' }).click();

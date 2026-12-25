@@ -55,7 +55,7 @@ function counters() {
     ? [button(`${n} ${n === 1 ? 'cluster' : 'clusters'} online`, () => { stage.cam.goHome(); wake(); }), count('agents', sessions, () => true), count('active', working, (s) => s.state === 'working'), count('alerts', alerts, isAlert)]
     : [h('span', { class: 'offline' }, 'Offline')]));
   $('tools').replaceChildren(button('Search', () => search.open()), ...(resting.size ? [button('Resting', () => listOf('Resting', (s) => resting.has(keyOf(s))))] : []), button('Claims', () => panel.show({ claims: true }, sessions, demo)), button('Quota', quotas), button('See all', () => { stage.cam.goHome(); wake(); }));
-  document.title = `${alerts.length ? `(${alerts.length}) ` : ''}Agent Origami`;
+  document.title = `${alerts.length ? `(${alerts.length}) ` : ''}Origami`;
   const waiting = alerts.map((s) => `${s.title || 'Untitled'}, ${s.project}: waiting for you`);
   if (waiting.join('\n') !== [...$('a11y').children].map((li) => li.textContent).join('\n')) $('a11y').replaceChildren(...waiting.map((text) => h('li', {}, text)));
   $('empty').hidden = !online || sessions.length > 0;
