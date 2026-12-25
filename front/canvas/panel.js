@@ -52,6 +52,7 @@ function contextHTML(s, cfg) {
   return `<div class="ctxbox">
     <div class="ctx"><i style="width:${(ratio * 100).toFixed(1)}%"></i>
       ${warnTok <= mx ? `<b class="tick" style="left:${Math.min(100, (warnTok / mx) * 100)}%;--m:${MARKS.warn}" title="Warns here (${fmtTok(warnTok)})"></b>` : ''}
+      ${at && at < mx ? `<b class="tick" style="left:${(at / mx) * 100}%;--m:${MARKS.warn}" title="Compacts here (${fmtTok(at)})"></b>` : ''}
     </div>
     <div class="ctxgrid">
       <div><span>Now</span><b>${fmtTok(used)}</b></div>
