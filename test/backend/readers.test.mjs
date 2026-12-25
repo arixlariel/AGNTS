@@ -30,17 +30,17 @@ const usage = (input, read, write, out) => ({ input_tokens: input, cache_read_in
 test('Claude: the desktop app says what each conversation is called and whether it is archived', () => {
   const root = { win32: 'AppData/Roaming', darwin: 'Library/Application Support' }[process.platform] || '.config';
   for (const [id, title, isArchived] of [['live', 'My name', false], ['saved', 'Local session 3', true]]) {
-    claude(id, [asks(now - 5 * MIN, `Tarea ${id}`), says(now - 2 * MIN, [{ type: 'text', text: 'Hecho.' }])]);
+    claude(id, [asks(now - 5 * MIN, `Task ${id}`), says(now - 2 * MIN, [{ type: 'text', text: 'Done.' }])]);
     put(`${root}/Claude/claude-code-sessions/a/b/local_${id}.json`, JSON.stringify({ cliSessionId: id, title, isArchived }));
   }
   const by = Object.fromEntries(read().map((s) => [s.id, s]));
   assert.deepEqual([by['claude:live'].title, Boolean(by['claude:live'].archived)], ['My name', false]);
-  assert.deepEqual([by['claude:saved'].title, by['claude:saved'].archived], ['Tarea guardada', true], 'a generic name does not hide what was asked');
+  assert.deepEqual([by['claude:saved'].title, by['claude:saved'].archived], ['Task saved', true], 'a generic name does not hide what was asked');
 });
 
 test('Claude: reads context, cache, steps, files and title', () => {
   const file = path.join(app, 'src', 'app.js');
-  claude('s1', [asks(now - 5 * MIN, 'Fix the menu'), uses(now - 4 * MIN, 't1', 'Edit', { file_path: file }, { usage: usage(1000, 8000, 1000, 300) }), answers(now - 3 * MIN, 't1'), says(now - 2 * MIN, [{ type: 'text', text: 'Hecho.' }])]);
+  claude('s1', [asks(now - 5 * MIN, 'Fix the menu'), uses(now - 4 * MIN, 't1', 'Edit', { file_path: file }, { usage: usage(1000, 8000, 1000, 300) }), answers(now - 3 * MIN, 't1'), says(now - 2 * MIN, [{ type: 'text', text: 'Done.' }])]);
   const [s] = read();
   assert.deepEqual([s.id, s.tool, s.kind, s.project, s.title, s.steps, s.state], ['claude:s1', 'claude', 'agent', 'mi-app', 'Fix the menu', 1, 'idle']);
   assert.deepEqual(s.ctx, { used: 10_300, max: 1_000_000 });
