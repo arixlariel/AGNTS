@@ -54,7 +54,7 @@ await run('one', snap([agent(0, 'solo')]), measure);
 await run('broken-fields', snap([
   { id: 'a' }, { id: 'b', project: null, cwd: null, title: null, state: 'nonsense', status: 'nonsense' },
   agent(1, 'x', { ctx: { used: NaN, max: 0 }, lastActive: 'ayer', events: null }), agent(2, 'x', { parentId: 'claude:b2' }),
-  agent(3, 'עברית العربية 👩‍👩‍👧', { title: '‮' + 'sin espacios'.repeat(60) }), agent(1, 'x'), null, {},
+  agent(3, 'עברית العربية 👩‍👩‍👧', { title: '‮' + 'no spaces'.repeat(60) }), agent(1, 'x'), null, {},
 ]), measure);
 await run('bad-places', many(4), measure, { layout: { 'origami1:dir:/b/p000': [1e12, 0], 'origami1:dir:/b/p001': 'x', 'origami1:dir:/b/p002': [2, -7], 'origami1:dir:/b/p003': [0, 1] } });
 await run('same-place-twice', many(3), async (page) => ({ places: await page.evaluate(() => new Set(origami.stage.clusters.map((c) => c.origin.join())).size) }), { layout: { 'origami1:dir:/b/p000': [0, 0], 'origami1:dir:/b/p001': [0, 0], 'origami1:dir:/b/p002': [0, 0] } });

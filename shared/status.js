@@ -1,4 +1,4 @@
-import { agoText, capital, untilText } from './format.js';
+import { agoText, capital, fmtTok, untilText } from './format.js';
 import { actOf, splitTool } from './tools.js';
 
 export const DEFAULT_CONTEXT_WARN_TOKENS = 125_000;
@@ -43,7 +43,7 @@ function phrase(s, cfg, now) {
   }
   const at = s.compact?.at || s.ctx?.max, ratio = at ? s.ctx.used / at : 0;
   if (ratio >= 0.95) return ['compact', 'About to compact'];
-  if (ctxWarnHit(s, cfg)) return ['context', at ? `Context at ${Math.round(ratio * 100)}%` : `Context at ${Math.round(s.ctx.used / 1000)}k tokens`];
+  if (ctxWarnHit(s, cfg)) return ['context', at ? `Context at ${fmtTok(s.ctx.used)} (${Math.round(ratio * 100)}%)` : `Context at ${fmtTok(s.ctx.used)} tokens`];
   if (s.state === 'working') return ['working', workPhrase(s, now)];
   return ['done', doneText(s.lastActive, now)];
 }

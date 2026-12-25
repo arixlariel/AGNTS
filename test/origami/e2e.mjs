@@ -45,7 +45,7 @@ await check('one cluster per project, counted, saved, and hostile strings stay t
   assert.equal(await page.title(), '(3) Agent Origami');
   const patch = backend.calls.find((c) => c.method === 'PATCH');
   assert.equal(Object.keys(patch.body).filter((k) => k.startsWith('origami1:dir:')).length, 20);
-  await page.locator('#counters button', { hasText: 'agentes' }).click();
+  await page.locator('#counters button', { hasText: 'agents' }).click();
   await page.locator('#panel .row', { hasText: '<script>' }).click();
   await page.waitForSelector('#panel dl');
   assert.equal(await page.evaluate(() => window.pwned), undefined);
@@ -57,7 +57,7 @@ await check('one cluster per project, counted, saved, and hostile strings stay t
 await check('a click on a desk opens its agent; Escape closes it', async () => {
   const page = await open('?demo=1');
   await page.mouse.click(...(await deskOf(page, 'demo:7')));
-  await page.waitForSelector('#panel h2 >> text=Sellar el pliego');
+  await page.waitForSelector('#panel h2 >> text=Seal the sheet');
   await settle(page);
   await page.screenshot({ path: path.join(out, 'panel.png') });
   await page.keyboard.press('Escape');

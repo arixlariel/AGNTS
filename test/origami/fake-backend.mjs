@@ -6,10 +6,10 @@ export function fixture(now = Date.now(), projects = 14) {
   add('<img src=x onerror=window.pwned=1>', { title: '<script>window.pwned=1</script>', status: 'error', events: [{ t: now, kind: 'err', text: '<b onmouseover=window.pwned=1>x</b>' }] });
   add('bare', { title: '', ctx: undefined, events: undefined, lastActive: 0 });
   add('sleeping', { lastActive: now - 30 * 86_400_000 });
-  add('ñandú 中文 🚀', { status: 'quota', events: [{ t: now, kind: 'quota', text: 'límite', until: now + 3_600_000 }] });
+  add('ñandú 中文 🚀', { status: 'quota', events: [{ t: now, kind: 'quota', text: 'limit', until: now + 3_600_000 }] });
   add('a'.repeat(200), { title: 'x'.repeat(200), state: 'working', ctx: { used: 2_000_000, max: 200_000 } });
   add('asks', { status: 'waiting', waitingFor: 'answer' });
-  return { now, demo: false, harnesses: [{ id: 'codex', label: 'Codex', active: true, quota5h: null, quotaWeek: { pct: 37, resetsAt: now + 86_400_000 }, tokens7d: 1234, cacheHitPct: null }], claims: [{ id: 'claim-1', agent: 'codex-1', project: 'project-00', cwd: '/x/project-00', scope: 'src', note: '<b>no tocar</b>', expiresInMin: 12 }], sessions };
+  return { now, demo: false, harnesses: [{ id: 'codex', label: 'Codex', active: true, quota5h: null, quotaWeek: { pct: 37, resetsAt: now + 86_400_000 }, tokens7d: 1234, cacheHitPct: null }], claims: [{ id: 'claim-1', agent: 'codex-1', project: 'project-00', cwd: '/x/project-00', scope: 'src', note: '<b>do not touch</b>', expiresInMin: 12 }], sessions };
 }
 
 const ok = (data) => ({ status: 200, data });
@@ -19,7 +19,7 @@ export function fakeBackend(data = fixture()) {
   const frame = () => `data: ${JSON.stringify(data)}\n\n`;
   const routes = {
     '/api/state': () => ok(data),
-    '/api/session': () => ok({ id: 'x', events: Array.from({ length: 60 }, (_, i) => ({ t: Date.now() - (60 - i) * 1000, kind: 'say', text: `línea ${i}` })), files: [] }),
+    '/api/session': () => ok({ id: 'x', events: Array.from({ length: 60 }, (_, i) => ({ t: Date.now() - (60 - i) * 1000, kind: 'say', text: `line ${i}` })), files: [] }),
     '/api/activity': (url) => ok({ q: 'x', hits: /zanahoria/.test(url) ? { 'claude:0': { t: Date.now(), n: 1, text: 'Dijo zanahoria' } } : {} }),
     '/api/config': () => ok({ contextWarnTokens: 125_000 }),
   };

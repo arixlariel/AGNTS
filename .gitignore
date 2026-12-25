@@ -1,10 +1,10 @@
 node_modules/
-captures/
+/captures/
 .DS_Store
 Thumbs.db
 *.log
 *.tmp
-data/
+/data/
 canvas.config.json
 canvas.layout.json
 canvas.claims.json

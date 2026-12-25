@@ -25,24 +25,24 @@ const spot = (o, name) => ['pos2:', 'rt5:', 'style1:'].map((k) => readLayout(o.d
 const save = (o, name, x) => patchLayout(o.data, { [`pos2:dir:${o.at(name)}`]: [x, 1], [`rt5:dir:${o.at(name)}`]: [500, 2], [`style1:dir:${o.at(name)}`]: [1, 4] });
 
 for (const platform of new Set([process.platform, 'linux'])) {
-  const how = platform === 'darwin' ? 'por su número' : 'buscándola';
+  const how = platform === 'darwin' ? 'by its number' : 'by searching for it';
 
-  test(`una carpeta que cambia de ruta se sigue sola (${how})`, () => {
+  test(`a folder that changes path is followed on its own (${how})`, () => {
     const o = office(platform), old = o.mk('App Uno'), other = o.mk('grupo/Otra');
     assert.deepEqual(o.look(old, other), ['App Uno', path.join('grupo', 'Otra')]);
-    o.mv('App Uno', 'Proyecto'); assert.deepEqual(o.look(old), ['Proyecto'], 'de nombre');
-    o.mv('Proyecto', 'grupo/Proyecto'); assert.deepEqual(o.look(old), [path.join('grupo', 'Proyecto')], 'de sitio, después de cambiar de nombre');
-    o.mv('grupo', 'Equipo'); assert.deepEqual(o.look(old, other), [path.join('Equipo', 'Proyecto'), path.join('Equipo', 'Otra')], 'la que la contiene');
+    o.mv('App Uno', 'Proyecto'); assert.deepEqual(o.look(old), ['Proyecto'], 'renamed');
+    o.mv('Proyecto', 'grupo/Proyecto'); assert.deepEqual(o.look(old), [path.join('grupo', 'Proyecto')], 'moved, after being renamed');
+    o.mv('grupo', 'Equipo'); assert.deepEqual(o.look(old, other), [path.join('Equipo', 'Proyecto'), path.join('Equipo', 'Otra')], 'the one that holds it');
     fs.mkdirSync(path.join(o.at('Equipo', 'Otra'), 'web'));
-    assert.deepEqual(o.look(path.join(other, 'web')), [path.join('Equipo', 'Otra', 'web')], 'una subcarpeta que no se había visto');
-    if (process.platform !== 'linux') { o.mv('Equipo/Proyecto', 'Equipo/PROYECTO'); assert.deepEqual(o.look(old), [path.join('Equipo', 'PROYECTO')], 'solo de mayúsculas'); }
-    o.mv(process.platform === 'linux' ? 'Equipo/Proyecto' : 'Equipo/PROYECTO', 'App Uno'); assert.deepEqual(o.look(old, o.at('Proyecto')), ['App Uno', 'App Uno'], 'y de vuelta');
-    assert.equal(createFolders(o.data, platform).now(path.join(other, 'src', 'a.js')), path.join(other, 'src', 'a.js'), 'lo que no existe se queda como está');
+    assert.deepEqual(o.look(path.join(other, 'web')), [path.join('Equipo', 'Otra', 'web')], 'a subfolder never seen before');
+    if (process.platform !== 'linux') { o.mv('Equipo/Proyecto', 'Equipo/PROYECTO'); assert.deepEqual(o.look(old), [path.join('Equipo', 'PROYECTO')], 'only the letter case'); }
+    o.mv(process.platform === 'linux' ? 'Equipo/Proyecto' : 'Equipo/PROYECTO', 'App Uno'); assert.deepEqual(o.look(old, o.at('Proyecto')), ['App Uno', 'App Uno'], 'and back');
+    assert.equal(createFolders(o.data, platform).now(path.join(other, 'src', 'a.js')), path.join(other, 'src', 'a.js'), 'what does not exist stays as it is');
     fs.writeFileSync(o.at('Equipo', 'Otra', 'a.js'), '');
     assert.equal(createFolders(o.data, platform).now(path.join(other, 'a.js')), o.at('Equipo', 'Otra', 'a.js'), 'y sus archivos');
   });
 
-  test(`lo guardado va con la carpeta (${how})`, () => {
+  test(`saved data goes with the folder (${how})`, () => {
     const o = office(platform), old = o.mk('antes');
     o.look(old); save(o, 'antes', 77);
     claim(o.data, { agent: 'a', cwd: old, scope: 'lib' });
@@ -60,7 +60,7 @@ for (const platform of new Set([process.platform, 'linux'])) {
   });
 }
 
-test('otra carpeta en la ruta de antes: cada una con lo suyo', () => {
+test('another folder at the old path: each keeps its own', () => {
   const o = office(), dir = o.mk('app'), t = Date.now();
   o.look(dir); save(o, 'app', 5);
   const was = spot(o, 'app');
@@ -75,7 +75,7 @@ test('otra carpeta en la ruta de antes: cada una con lo suyo', () => {
   assert.deepEqual([o.look(p), spot(o, 'clon')[0]], [['clon'], [9, 1]]);
 });
 
-test('una carpeta borrada o en la papelera no se confunde con otra', () => {
+test('a deleted or trashed folder is not mistaken for another', () => {
   const o = office(), gone = o.mk('borrada'), binned = o.mk('tirada');
   o.look(gone, binned);
   fs.rmdirSync(gone); o.mv('tirada', '.Trash/tirada'); o.mk('nueva');
@@ -84,7 +84,7 @@ test('una carpeta borrada o en la papelera no se confunde con otra', () => {
   assert.deepEqual(o.look(binned), ['recuperada']);
 });
 
-test('un alias manual manda, y si su carpeta cambia también se sigue', () => {
+test('a manual alias wins, and if its folder changes it is followed too', () => {
   const o = office(), now = o.mk('hoy');
   fs.writeFileSync(path.join(o.data, 'aliases.json'), JSON.stringify({ [o.at('remota')]: now }));
   save(o, 'remota', 3);

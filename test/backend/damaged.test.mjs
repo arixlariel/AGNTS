@@ -25,7 +25,7 @@ function breaker(R) {
 const at = iso(now - 60_000), id = '019a0000-0000-7000-8000-00000000000';
 const CLAUDE = [
   { type: 'user', cwd: app, sessionId: 's', timestamp: at, gitBranch: 'main', message: { content: 'haz algo' } },
-  { type: 'assistant', cwd: app, timestamp: at, message: { id: 'm', model: 'claude-opus-5-5', stop_reason: 'tool_use', usage: { input_tokens: 5, cache_read_input_tokens: 9, output_tokens: 1 }, content: [{ type: 'text', text: '¿Sigo?' }, { type: 'tool_use', id: 't', name: 'Bash', input: { command: 'npm test' } }] } },
+  { type: 'assistant', cwd: app, timestamp: at, message: { id: 'm', model: 'claude-opus-5-5', stop_reason: 'tool_use', usage: { input_tokens: 5, cache_read_input_tokens: 9, output_tokens: 1 }, content: [{ type: 'text', text: 'Go on?' }, { type: 'tool_use', id: 't', name: 'Bash', input: { command: 'npm test' } }] } },
   { type: 'user', timestamp: at, message: { content: [{ type: 'tool_result', tool_use_id: 't', is_error: true, content: 'mal' }] } },
   { type: 'system', subtype: 'compact_boundary', timestamp: at, compactMetadata: { trigger: 'auto', preTokens: 1000 } }, { type: 'custom-title', customTitle: 'x' }, { type: 'call-started', toolUseId: 't' },
 ];
@@ -36,7 +36,7 @@ const CODEX = [
   ...['function_call', 'function_call_output', 'custom_tool_call', 'local_shell_call', 'message'].map((type) => ({ timestamp: at, type: 'response_item', payload: { type, name: 'exec_command', call_id: 'c', arguments: '{"cmd":"npm test"}', input: '*** Begin Patch\n*** Update File: a.js', output: 'Exit code: 1', content: [{ type: 'output_text', text: 'hola' }] } })),
 ];
 
-test('archivos dañados: las conversaciones sanas siguen ahí y nada falla', (t) => {
+test('damaged files: healthy conversations stay and nothing fails', (t) => {
   const said = t.mock.method(console, 'error', () => {});
   put('datos/.canvas-folders.json', 'null');
   const snapshot = createSnapshot({ dir: DATA, config: createConfig(DATA) });

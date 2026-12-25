@@ -1,0 +1,9 @@
+export const PAPER = '#e6e5e2';
+export const COLORS = { paper: '#efebe0', paperShade: '#e4ddcc', slab: '#ebe6da', concrete: '#f4f6f8', concreteDark: '#d2d4d6', wood: '#fff2e0', brass: '#c2a05a', copper: '#c87c50', thread: '#a8262c', ground: '#e6e5e2' };
+export const SUN = { from: [-0.72, 0.85, 0.28], color: '#ffead2', strength: 4.3 };
+export const SKY = [0.37, 0.368, 0.368];
+export const LAMP = { lantern: [1, 0.72, 0.4, 1.5], bulb: [1, 0.7, 0.34, 9], glow: [1, 0.62, 0.3, 1.7] };
+export const RANGE = { sky: 2, lamps: 4 };
+export const FLOOR = -2.05;
+export const FLOOR_SPAN = 26;
+export const BAKED = ['paper', 'paperShade', 'slab', 'concrete', 'concreteDark', 'wood'];

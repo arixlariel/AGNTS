@@ -27,7 +27,7 @@ before(async () => {
 });
 after(() => server.kill());
 
-test('sirve la página, los datos reales y el detalle de una conversación', async () => {
+test('serves the page, the real data and the detail of a conversation', async () => {
   const page = await call('/');
   assert.equal(page.status, 200);
   for (const [, file] of page.text.matchAll(/(?:src|href)="([\w-]+\.(?:js|css))"/g)) assert.equal((await call(`/${file}`)).status, 200, file);
@@ -35,13 +35,13 @@ test('sirve la página, los datos reales y el detalle de una conversación', asy
   const state = (await call('/api/state')).json();
   assert.equal(state.demo, false);
   assert.deepEqual(state.sessions.map((s) => s.id), ['claude:s1']);
-  assert.ok(!('usage' in state.sessions[0]) && !('limits' in state.sessions[0]), 'lo interno no sale');
+  assert.ok(!('usage' in state.sessions[0]) && !('limits' in state.sessions[0]), 'internals do not leak');
   assert.deepEqual(state.harnesses.filter((h) => h.active).map((h) => h.id), ['claude']);
   assert.equal((await call('/api/session?id=claude%3As1')).json().events[0].text, 'Listo');
   assert.equal((await call('/api/activity?q=listo')).json().hits['claude:s1'].n, 1);
 });
 
-test('no sale de public/ y ninguna dirección rara lo tumba', async () => {
+test('never leaves the front folder and no odd address takes it down', async () => {
   for (const [p, status] of [['/%E0%A4%A', 400], ['//', 400], ['/..%2fpackage.json', 404], ['/%2e%2e/%2e%2e/package.json', 404], ['/..%5cpackage.json', 404], ['/server.mjs', 404], ['/app.js%00.html', 404], ['/index.html::$DATA', 404], ['/api/', 404], ['/api/__proto__', 404], ['/api/session', 400]]) {
     assert.equal((await call(p)).status, status, p);
   }
@@ -51,7 +51,7 @@ test('no sale de public/ y ninguna dirección rara lo tumba', async () => {
   assert.equal((await call('/api/state')).status, 200, 'sigue en pie');
 });
 
-test('ninguna web abierta en el navegador puede leer, mandar ni enmarcar nada', async () => {
+test('no website open in the browser can read, send or frame anything', async () => {
   const hostile = [{ host: 'evil.example' }, { host: '127.0.0.1.evil.example' }, { origin: 'https://evil.example' }, { origin: 'null' }, { origin: 'http://127.0.0.1:1' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }];
   for (const headers of hostile) {
     for (const p of ['/', '/api/state', '/events', '/api/config']) assert.equal((await call(p, { headers })).status, 403, `${p} ${JSON.stringify(headers)}`);
@@ -64,11 +64,11 @@ test('ninguna web abierta en el navegador puede leer, mandar ni enmarcar nada', 
   assert.equal(headers['x-content-type-options'], 'nosniff');
 });
 
-test('acciones: piden la cabecera propia y rechazan lo que no entienden', async () => {
+test('actions: require the app header and reject what they do not understand', async () => {
   for (const p of ['/api/open-editor', '/api/config', '/api/layout', '/api/claims/release']) assert.equal((await post(p, {}, {})).status, 405, p);
   assert.equal((await post('/api/open-editor', { cwd: '/etc' })).status, 403);
   assert.equal((await post('/api/open-editor', { cwd: app, file: '../../../etc/passwd' })).status, 400);
-  assert.equal((await post('/api/config', 'no es json')).status, 400);
+  assert.equal((await post('/api/config', 'not json')).status, 400);
   const patch = (body, headers = OWN) => call('/api/layout', { method: 'PATCH', body, headers });
   assert.equal((await patch({ 'pos2:dir:/a': [1, 2] }, {})).status, 405);
   assert.equal((await patch(`{"x":"${'a'.repeat(600_000)}"}`)).status, 413);
@@ -81,21 +81,21 @@ test('acciones: piden la cabecera propia y rechazan lo que no entienden', async 
   assert.equal((await post('/api/config', { contextWarnTokens: 125_000 })).json().contextWarnTokens, 125_000);
 });
 
-test('avisa al momento de lo que cambia, y solo si cambia', async () => {
+test('reports changes at once, and only when something changes', async () => {
   const got = [];
   const req = http.get({ host: '127.0.0.1', port: PORT, path: '/events', agent: false }, (res) => { res.setEncoding('utf8'); let buf = ''; res.on('data', (c) => { buf += c; const parts = buf.split('\n\n'); buf = parts.pop(); for (const p of parts) if (p.startsWith('data: ')) got.push(JSON.parse(p.slice(6))); }); });
   const until = async (n) => { for (let i = 0; i < 120 && got.length < n; i++) await new Promise((r) => setTimeout(r, 50)); };
   await until(1);
   await new Promise((r) => setTimeout(r, 4500));
-  assert.equal(got.length, 1, 'sin cambios no manda nada');
-  put('.claude/projects/-p/s2.jsonl', jsonl([say('b', Date.now(), '¿Seguimos?')]));
+  assert.equal(got.length, 1, 'without changes nothing is sent');
+  put('.claude/projects/-p/s2.jsonl', jsonl([say('b', Date.now(), 'Shall we go on?')]));
   await until(2);
   assert.deepEqual(got.at(-1).sessions.map((s) => [s.id, s.status]), [['claude:s2', 'waiting'], ['claude:s1', undefined]]);
   req.destroy();
 });
 
-test('puerto ocupado o imposible: lo dice y acaba', async () => {
-  for (const [port, re] of [[PORT, /ya está en uso/], ['99999', /no es un puerto válido/], ['hola', /no es un puerto válido/]]) {
+test('busy or impossible port: says so and exits', async () => {
+  for (const [port, re] of [[PORT, /already in use/], ['99999', /is not a valid port/], ['hola', /is not a valid port/]]) {
     process.env.PORT = port;
     const { code, stderr } = await run(['backend/server.mjs', 'canvas', '--demo']);
     assert.equal(code, 1); assert.match(stderr, re);

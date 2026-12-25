@@ -10,23 +10,23 @@ import { createOffice } from '../../backend/lib/office.mjs';
 const MIN = 60_000, now = Date.now(), dir = path.join(DATA, 'reservas');
 fs.mkdirSync(dir);
 
-test('reservas: conflictos, renovación, caducidad y liberación', () => {
+test('claims: conflicts, renewal, expiry and release', () => {
   const at = { project: 'web', cwd: '/r/web' };
-  const a = claim(dir, { ...at, agent: 'claude-auth', scope: './src/auth/', note: 'acceso', ttlMin: 20 }, now);
+  const a = claim(dir, { ...at, agent: 'claude-auth', scope: './src/auth/', note: 'login', ttlMin: 20 }, now);
   assert.deepEqual([a.ok, a.claim.scope, a.claim.expiresInMin, a.conflicts], [true, 'src/auth', 20, []]);
   const b = claim(dir, { project: 'WEB', agent: 'codex-ui', scope: 'src\\auth\\login.ts' }, now + 1);
   assert.deepEqual(b.conflicts.map((c) => c.agent), ['claude-auth']);
   assert.equal(claim(dir, { ...at, agent: 'otro', scope: 'src/authority' }, now + 2).conflicts.length, 0);
-  assert.equal(claim(dir, { cwd: '/r/web2', agent: 'otro' }, now + 2).conflicts.length, 0, 'otra carpeta');
+  assert.equal(claim(dir, { cwd: '/r/web2', agent: 'otro' }, now + 2).conflicts.length, 0, 'another folder');
   const again = claim(dir, { ...at, agent: 'Claude-Auth', scope: 'src/auth', ttlMin: 9999 }, now + 3);
-  assert.deepEqual([again.claim.id, again.claim.expiresInMin, listClaims(dir, now + 3).length], [a.claim.id, 240, 4], 'renueva la suya');
-  assert.equal(listClaims(dir, now + 31 * MIN).length, 1, 'las demás han caducado');
+  assert.deepEqual([again.claim.id, again.claim.expiresInMin, listClaims(dir, now + 3).length], [a.claim.id, 240, 4], 'renews its own');
+  assert.equal(listClaims(dir, now + 31 * MIN).length, 1, 'the others have expired');
   assert.equal(release(dir, { agent: 'otro', project: 'web' }, now + 4).released, 1);
   assert.equal(release(dir, { id: a.claim.id }, now + 4).released, 1);
   assert.deepEqual([claim(dir, { agent: 'x' }).ok, claim(dir, { project: 'x' }).ok, release(dir, {}).ok], [false, false, false]);
   assert.deepEqual([['*', 'a'], ['a', 'a/b'], ['a/b', 'a'], ['a', 'ab']].map(([x, y]) => scopesOverlap(x, y)), [true, true, true, false]);
-  assert.equal(claim(dir, { ...at, agent: 'x', note: 'una\n\u001b]52;c;ZXZpbA==\u0007línea' }).claim.note, 'una ]52;c;ZXZpbA== línea');
-  for (const broken of ['{"no":"es una lista"}', '[null, 7, {"id":"x","expiresAt":9e15}, {"id":"y","agent":null,"project":3,"scope":[],"expiresAt":9e15}]', '[{']) {
+  assert.equal(claim(dir, { ...at, agent: 'x', note: 'una\n\u001b]52;c;ZXZpbA==\u0007line' }).claim.note, 'una ]52;c;ZXZpbA== line');
+  for (const broken of ['{"not":"a list"}', '[null, 7, {"id":"x","expiresAt":9e15}, {"id":"y","agent":null,"project":3,"scope":[],"expiresAt":9e15}]', '[{']) {
     fs.writeFileSync(path.join(dir, 'canvas.claims.json'), broken);
     assert.deepEqual(listClaims(dir), [], broken);
     assert.equal(claim(dir, { ...at, agent: 'x' }).ok, true);
@@ -53,7 +53,7 @@ test('consultas: estado, ficha y relevo', () => {
   assert.equal(office.handoff({ id: 'no' }).found, false);
 });
 
-test('línea de comandos: textos, JSON y códigos de salida', async () => {
+test('command line: texts, JSON and exit codes', async () => {
   const json = async (...args) => { const r = await run(['backend/cli.mjs', ...args, '--json']); return { code: r.code, ...JSON.parse(r.stdout) }; };
   const [help, status, brief, handoff, unknown, missing, noArgs] = await Promise.all([['--help'], ['status', '--demo'], ['brief', 'billing-web', '--demo'], ['handoff', '--project', 'billing-web', '--demo'], ['nada'], ['brief', 'inexistente', '--demo'], ['brief']].map((a) => run(['backend/cli.mjs', ...a])));
   assert.match(help.stdout, /Usage: agent-canvas/);
@@ -68,7 +68,7 @@ test('línea de comandos: textos, JSON y códigos de salida', async () => {
   assert.ok((await json('claims')).claims.some((c) => c.id === mine.claim.id));
   assert.equal((await json('release', mine.claim.id)).released, 1);
   assert.equal((await json('claim', '--project', 'web')).code, 1);
-  assert.ok(fs.existsSync(path.join(DATA, 'canvas.claims.json')), 'se guarda en la carpeta indicada, no en el repositorio');
+  assert.ok(fs.existsSync(path.join(DATA, 'canvas.claims.json')), 'saved in the given folder, not in the repository');
 });
 
 function mcp(t, ...flags) {
@@ -80,7 +80,7 @@ function mcp(t, ...flags) {
   return { rpc, tool: async (name, args) => (await rpc('tools/call', { name, arguments: args })).result.structuredContent };
 }
 
-test('MCP: el lienzo y su puente, sin las consultas para agentes salvo que se pidan', async (t) => {
+test('MCP: the canvas and its bridge, without the agent queries unless asked for', async (t) => {
   const { rpc, tool } = mcp(t);
   assert.equal((await rpc('initialize', { protocolVersion: '2025-06-18' })).result.serverInfo.name, 'agent-canvas');
   assert.deepEqual((await rpc('tools/list')).result.tools.map((x) => x.name), ['show_canvas', 'open_canvas', 'canvas_api']);
@@ -97,7 +97,7 @@ test('MCP: el lienzo y su puente, sin las consultas para agentes salvo que se pi
   assert.match(view.text, /^<!doctype html>/i);
 });
 
-test('MCP con --with-office: estado, ficha, relevo y reservas', async (t) => {
+test('MCP with --with-office: status, brief, handoff and claims', async (t) => {
   const { tool } = mcp(t, '--with-office');
   const { projects } = await tool('office_status', {});
   assert.equal((await tool('project_brief', { project: projects[0].project })).found, true);
