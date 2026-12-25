@@ -8,7 +8,7 @@ import { flowOf } from './sheets.mjs';
 import { usageBook } from './snapshot.mjs';
 import { HOUR, isVirtualCwd, pathKey } from './util.mjs';
 
-export class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
+class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
 function recentHistory(sessions, now = Date.now()) {
   const since = now - 24 * HOUR, events = [];

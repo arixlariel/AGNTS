@@ -154,7 +154,7 @@ function drawDrop({ ctx, t, sprite }, e, u, a) {
 }
 
 const RUN = 72, COATS = [[2.1, 0.17], [1.35, 0.2], [0.5, 0.42]];
-export const tipOf = (f) => Math.min(1, f / 0.14) ** 0.8 * Math.min(1, (1 - f) / 0.45) ** 1.15;
+const tipOf = (f) => Math.min(1, f / 0.14) ** 0.8 * Math.min(1, (1 - f) / 0.45) ** 1.15;
 function runOf(e, p, px) {
   const dx = Math.round((e.x - p.x) * 32) / 32, dy = Math.round((e.y - p.y) * 32) / 32, grown = sstep(e.vis), was = e.run;
   const thin = 1.3 / 2 ** (Math.round(Math.log2(px) * 3) / 3);

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 
-export const MATERIAL_FLOATS = 12;
+const MATERIAL_FLOATS = 12;
 
 export function collect(scene) {
   const meshes = [];

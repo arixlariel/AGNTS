@@ -25,7 +25,7 @@ const BOB_DUR = 2.6;
 const FONT = 'italic 600 100px "Iowan Old Style","Palatino Linotype",Georgia,serif';
 const byId = (a, b) => (a.id < b.id ? -1 : 1);
 
-export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, covers, maxDpr = 1.5 }) {
+export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, covers }) {
   const main = canvas.getContext('2d');
   const S = new Map(), C = new Map();
   const store = createStore(), sprites = createSprites(), terrain = createTerrain();
@@ -485,7 +485,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   }
 
   function resize() {
-    const dpr = Math.min(devicePixelRatio || 1, maxDpr), w = canvas.clientWidth, h = canvas.clientHeight;
+    const dpr = Math.min(devicePixelRatio || 1, 1.5), w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h || (w === W && h === H && dpr === DPR && paper)) return;
     W = w; H = h; DPR = dpr;
     canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);

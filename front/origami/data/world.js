@@ -29,7 +29,7 @@ export function isResting(agents, now) {
   return (own.length > 0 && own.every((s) => s.archived)) || talks.every((s) => now - s.lastActive > WEEK);
 }
 export const SPACING = 17;
-export const VARIANTS = 3;
+const VARIANTS = 3;
 export const SEATS = 8;
 export const MINIS = 6;
 const SLOTS = 4096;

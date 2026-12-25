@@ -430,14 +430,14 @@ export function solveGardenItems({ edt, items, key = '', Rt = 480, scale = 1, sa
   }), false);
 }
 
-export const SOLAR_SUN_R = 0.145;
+const SOLAR_SUN_R = 0.145;
 export const SOLAR_MAX_RINGS = 6;
 const ORBIT_ASPECT = 0.60, CLEAR = 1.2;
 const turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 const sunRadius = (families) => (families <= 8 ? SOLAR_SUN_R : Math.max(0.095, SOLAR_SUN_R - Math.min(0.05, (families - 8) * 0.0022)));
 
-export const solarPlanetRadiusNorm = (u, Rt, isMajor = false) => clamp((u / Math.max(1, Rt)) * (isMajor ? 0.66 : 0.54), 0.032, 0.072);
+const solarPlanetRadiusNorm = (u, Rt, isMajor = false) => clamp((u / Math.max(1, Rt)) * (isMajor ? 0.66 : 0.54), 0.032, 0.072);
 
 const PARENT_SIZE = [1.45, 1.32, 1.2, 1.1];
 

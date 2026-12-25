@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 
-export const AZIMUTH = Math.PI / 4;
-export const ELEVATION = 0.6;
+const AZIMUTH = Math.PI / 4;
+const ELEVATION = 0.6;
 const FOV = 17;
 const AWAY = new THREE.Vector3(Math.cos(ELEVATION) * Math.sin(AZIMUTH), Math.sin(ELEVATION), Math.cos(ELEVATION) * Math.cos(AZIMUTH));
 export const RIGHT = [Math.SQRT1_2, -Math.SQRT1_2];
