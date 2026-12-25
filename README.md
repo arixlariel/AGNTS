@@ -2,7 +2,7 @@
 
 See what every **Claude Code**, **Codex** and **Google Antigravity** agent is doing, which one is waiting for you and where your tokens go. Two visual front ends over one local backend. Nothing leaves your machine, and reading your agents costs no tokens.
 
-![Agent Canvas: every project is a watercolor stain, every conversation lives inside it](docs/media/canvas.gif)
+![Canvas: every project is a watercolor stain, every conversation lives inside it](docs/media/canvas.gif)
 
 ![Agent Origami: every project is a block of a miniature paper city](docs/media/origami.gif)
 
@@ -10,7 +10,7 @@ See what every **Claude Code**, **Codex** and **Google Antigravity** agent is do
 
 | Front end | What it is | Address |
 |---|---|---|
-| [Agent Canvas](#front-end-1-agent-canvas) | A watercolor map: each project is a stain, each conversation is something alive inside it | http://127.0.0.1:4747 |
+| [Canvas](#front-end-1-canvas) | A watercolor map: each project is a stain, each conversation is something alive inside it | http://127.0.0.1:4747 |
 | [Agent Origami](#front-end-2-agent-origami) | A paper and concrete miniature city: each project is a block, each agent has a desk | http://127.0.0.1:4798 |
 
 ## Quick start
@@ -92,7 +92,7 @@ AGNTS ships no wallpaper app of its own. The page works in any tool that shows a
 
 These are third party apps and were not tested with AGNTS. This is the Canvas full screen, which is what the wallpaper shows:
 
-![Agent Canvas full screen](docs/media/canvas.jpg)
+![Canvas full screen](docs/media/canvas.jpg)
 
 ## Colors
 
@@ -111,17 +111,17 @@ Both front ends use the same colors. A color depends only on the state, never on
 
 Only red, pink and gray need you, and only they notify.
 
-## Front end 1: Agent Canvas
+## Front end 1: Canvas
 
-![The menu of Agent Canvas with the alerts](docs/media/canvas-menu.jpg)
+![The menu of Canvas with the alerts](docs/media/canvas-menu.jpg)
 
 - **Projects.** One per folder, even when several tools work in it. A renamed or moved folder is followed on its own and keeps its place, style and claims.
 - **Four styles.** Each new project takes Ink, Reef or Garden in turn and keeps it for life. A project that rests (all archived, or quiet for seven days) becomes a solar system until someone works there again.
 - **Agents.** Conversations of the last 60 days and their subagents, plus the models loaded in Ollama and LM Studio and the model APIs you use.
-- **Edge notices.** When a project that needs you is off screen, a small living drawing at the edge points to it. Click it to go there.
+- **Edge notices.** When a project that needs you is off screen, the item that needs you shows at the edge, with its own drawing and movement. Click it to go there.
 - **Terrain.** The background is a topographic map that follows the shape and place of your projects.
 - **Flow.** Where your tokens went in the last 5 hours or 7 days, by tool, project and conversation.
-- **Agent panel.** State, branch, model, context, time of compaction and recent activity. Open the folder in your editor from there.
+- **Agent panel.** State, branch, model, recent activity and a context bar, with lime marks where the warning starts and where it compacts. Open the folder in your editor from there.
 - **Stable layout.** Positions are saved and are the same in every browser.
 
 ![The Flow sheet: tokens by tool, project and conversation](docs/media/canvas-flow.jpg)
@@ -131,13 +131,13 @@ Only red, pink and gray need you, and only they notify.
 | Key or gesture | Action |
 |---|---|
 | Drag, WASD or arrows | Move |
-| Wheel, pinch, Enter and Backspace | Zoom |
-| Click an agent | Center it and open its panel |
+| Wheel (down zooms in), pinch, Enter and Backspace | Zoom |
+| Click an agent | Frame its project and open its panel |
 | Click a project name | Frame the project |
-| `M` or `I` | Radial menu: limits, projects and agents |
+| `M` or `I` | Radial menu: limits, projects and agents. It opens on the selected agent |
 | `F` | Flow |
 | `/` or `Ctrl`/`⌘` + `K` | Search projects, agents and their last 24 hours |
-| `Esc` | Close the panel, then the menu, then see everything |
+| `Esc` | Close everything and see all projects |
 
 ## Front end 2: Agent Origami
 
