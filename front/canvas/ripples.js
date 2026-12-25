@@ -61,38 +61,22 @@ function paintWater({ ctx, px }, cx, cy, R, flat, col, dark, strength) {
   ctx.restore();
 }
 
-let under = null;
-function refract({ ctx, px }, cx, cy, R, flat) {
-  const m = ctx.getTransform(), { canvas } = ctx, X = cx * m.a + m.e, Y = cy * m.d + m.f, rx = R * px, ry = rx * flat;
-  if (rx < 60) return;
-  const x0 = Math.max(0, Math.floor(X - rx)), y0 = Math.max(0, Math.floor(Y - ry));
-  const w = Math.min(canvas.width, Math.ceil(X + rx)) - x0, h = Math.min(canvas.height, Math.ceil(Y + ry)) - y0;
-  if (w < 4 || h < 4) return;
-  under ??= mkCanvas(w, h).getContext('2d');
-  if (under.canvas.width < w) under.canvas.width = w;
-  if (under.canvas.height < h) under.canvas.height = h;
-  under.clearRect(0, 0, under.canvas.width, under.canvas.height);
-  under.drawImage(canvas, x0, y0, w, h, 0, 0, w, h);
-  const steps = clamp(Math.round(rx / 8), 12, 40);
-  for (let i = 1; i < steps; i++) {
-    const s = slope[Math.round((i + 0.5) / steps * LUT)];
-    if (Math.abs(s) < 0.05) continue;
-    const mag = 1 + s * 0.022 / Math.max(0.25, i / steps), r0 = R * i / steps, r1 = R * (i + 1.15) / steps;
-    ctx.save();
-    ctx.beginPath(); ctx.ellipse(cx, cy, r1, r1 * flat, 0, 0, TAU); ctx.ellipse(cx, cy, r0, r0 * flat, 0, 0, TAU);
-    ctx.clip('evenodd');
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(under.canvas, 0, 0, w, h, X - (X - x0) * mag, Y - (Y - y0) * mag, w * mag, h * mag);
-    ctx.restore();
+function outline(ctx, x, y, r, flat, seed) {
+  ctx.beginPath();
+  for (let i = 0; i <= 64; i++) {
+    const a = i / 64 * TAU, d = r * (1 + 0.07 * Math.sin(a * 3 + seed) + 0.045 * Math.sin(a * 7 - seed * 2));
+    ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d * flat);
   }
 }
 
-export function drawWave(view, x, y, R, flat, col, dark, k) {
-  height.fill(0); slope.fill(0);
-  addDrop(k * 1.12, 1);
-  addDrop((k - 0.13) * 1.15, 0.42);
-  refract(view, x, y, R, flat);
-  paintWater(view, x, y, R, flat, col, dark, 1);
+export function drawWave({ ctx }, x, y, R, flat, col, k) {
+  const r = R * 0.55 * (1 - (1 - Math.min(1, k * 1.6)) ** 3), a = Math.min(1, k * 8) * (1 - k) ** 1.4;
+  if (r < 1 || a <= 0) return;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r * 1.1);
+  g.addColorStop(0, `${col}00`); g.addColorStop(0.55, `${col}44`); g.addColorStop(1, `${col}99`);
+  ctx.globalAlpha = a; ctx.fillStyle = g; outline(ctx, x, y, r, flat, R * 0.01); ctx.fill();
+  ctx.globalAlpha = a * 0.55; ctx.strokeStyle = col; ctx.lineWidth = R * 0.008; ctx.stroke();
+  ctx.globalAlpha = 1;
 }
 
 export function drawRipple(view, x, y, R, flat, col, dark, k) {

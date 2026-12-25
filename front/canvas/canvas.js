@@ -308,7 +308,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     const style = styleOf(c), flat = style.flat ?? 1;
     for (const { e, cn, t0, scale } of c.waves) {
       const [x, y] = !e ? [c.x, c.y] : flat < 1 ? [e.x, e.y] : hit(e);
-      drawWave(view, x, y, c.R * scale, flat, style.colors[cn], style.dark, clamp((T - t0) / WAVE_DUR, 0, 1));
+      drawWave(view, x, y, c.R * scale, flat, style.colors[cn], clamp((T - t0) / WAVE_DUR, 0, 1));
     }
     for (const e of c.items) if (e.burst < DROP_DUR && e.drop > WAVE_DUR && e.vis) {
       const [x, y, rx, ry] = hit(e);
