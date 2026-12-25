@@ -1,5 +1,3 @@
-// Antigravity: índice de conversaciones y, de cada una, su propia base de datos SQLite con mensajes protobuf.
-// El formato no está documentado: se lee con cuidado y, si algo no cuadra, queda lo que dice el índice.
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { asks, event, toolEvent } from './events.mjs';
@@ -7,25 +5,21 @@ import { newBook, trimBook } from './logs.mjs';
 import { DAY, HOME, MIN, base, clip, fromFileUri, isProjectDir, stat } from './util.mjs';
 
 let DatabaseSync = null;
-try { ({ DatabaseSync } = await import('node:sqlite')); } catch { /* sin SQLite no hay Antigravity */ }
+try { ({ DatabaseSync } = await import('node:sqlite')); } catch { }
 
 export function antigravityDbs({ home = HOME, env = process.env } = {}) {
   const homes = [...new Set([env.GEMINI_HOME, path.join(home, '.gemini')].filter(Boolean))];
   return homes.flatMap((h) => ['antigravity', 'antigravity-cli', 'antigravity-ide'].map((d) => path.join(h, d, 'conversation_summaries.db'))).filter(stat);
 }
 
-/** Consulta una base sin modificar nada de la carpeta de Antigravity. */
 function query(file, fn) {
   let db;
-  // con escrituras pendientes hay que abrirla del modo normal; cerrada, «immutable» evita que SQLite cree archivos al lado
-  if (!stat(`${file}-wal`)?.size) { try { db = new DatabaseSync(new URL(`${pathToFileURL(file).href}?immutable=1`), { readOnly: true }); } catch { /* Node anterior a 22.15 */ } }
+  if (!stat(`${file}-wal`)?.size) { try { db = new DatabaseSync(new URL(`${pathToFileURL(file).href}?immutable=1`), { readOnly: true }); } catch { } }
   db ??= new DatabaseSync(file, { readOnly: true });
   try { return fn(db); } finally { db.close(); }
 }
 const sigOf = (file) => ['', '-wal'].map((s) => { const st = stat(file + s); return st ? `${st.mtimeMs}:${st.size}` : '-'; }).join('|');
 
-/* ───────── protobuf ───────── */
-/** Primer nivel de un mensaje: { campo: último valor }. null si los bytes no lo son. */
 function fields(buf) {
   const out = {};
   let i = 0;
@@ -43,7 +37,6 @@ const at = (buf, ...route) => route.reduce((v, f) => (v instanceof Uint8Array ? 
 const text = (v) => (v instanceof Uint8Array ? Buffer.from(v.buffer, v.byteOffset, v.length).toString('utf8').trim() : '');
 const num = (v) => (Number.isFinite(v) ? v : 0);
 
-/* ───────── una conversación ───────── */
 const USER = 14, REPLY = 15, ERROR = 17, CHECKPOINT = 23, TASK = 101, TOOL = 132;
 const RUNNING = 2, FAILED = 7, GENERATING = 8, WAITING = 9;
 const BATCH = 150;
@@ -52,7 +45,7 @@ const STEPS = `SELECT idx, step_type AS type, status, metadata AS meta, error_de
 
 function failure(t, body) {
   const s = text(at(body, 24, 3, 10));
-  let info = {}; try { info = [JSON.parse(s)].flat()[0] || {}; } catch { /* sin detalle */ }
+  let info = {}; try { info = [JSON.parse(s)].flat()[0] || {}; } catch { }
   const reason = info.reason || s.match(/INSUFFICIENT_G1_CREDITS_BALANCE|QUOTA_EXHAUSTED/)?.[0] || '';
   const until = Date.parse(info.metadata?.quotaResetTimeStamp || s.match(/"quotaResetTimeStamp"\s*:\s*"([^"]+)/)?.[1]) || 0;
   if (reason === 'INSUFFICIENT_G1_CREDITS_BALANCE') return event(t, 'quota', 'Sin créditos de Google API');
@@ -63,7 +56,7 @@ function failure(t, body) {
 function stepEvent(r) {
   const t = num(at(r.meta, 1, 1)) * 1000;
   if (r.type === TOOL) {
-    let args = text(at(r.meta, 4, 3)); try { args = JSON.parse(args); } catch { /* a medio escribir */ }
+    let args = text(at(r.meta, 4, 3)); try { args = JSON.parse(args); } catch { }
     const mcp = args?.ToolName && `${args.ServerName}.${args.ToolName}`;
     const e = toolEvent(t, mcp || text(at(r.meta, 4, 2)), (mcp ? args.Arguments : args) || {});
     return [r.status === RUNNING || r.status === WAITING ? { ...e, open: true, ...(r.status === RUNNING && { started: true }) } : e,
@@ -78,7 +71,6 @@ function stepEvent(r) {
 function readConversation(db, b, now) {
   const top = db.prepare('SELECT count(*) AS n, max(idx) AS last FROM steps WHERE step_type = ?').get(TOOL);
   b.steps = top.n;
-  // las últimas acciones pueden cambiar de estado: se rehace el final y se conserva lo anterior
   const fresh = [], usage = [], page = db.prepare(STEPS);
   let from = Infinity, more = true;
   while (more) {
@@ -97,17 +89,17 @@ function readConversation(db, b, now) {
   if (!b.first) {
     const start = db.prepare('SELECT metadata AS m, step_type AS type, step_payload AS body FROM steps ORDER BY idx LIMIT 1').get();
     b.first = num(at(start?.m, 1, 1)) * 1000;
-    if (start?.type === TASK) b.asked = clip(text(at(start.body, 114, 2, 10, 1)), 90); // lo que le encargó su padre
+    if (start?.type === TASK) b.asked = clip(text(at(start.body, 114, 2, 10, 1)), 90);
   }
 
   const gens = db.prepare('SELECT data FROM gen_metadata ORDER BY idx DESC LIMIT 8').all().map((r) => at(r.data, 1)), g = gens[0];
   const size = at(g, 9, 10), max = num(at(size, 4));
   if (max) b.ctx = { used: num(at(size, 1)), max };
-  const by = gens.find((x) => text(at(x, 19))); // no todas las respuestas dicen su modelo: vale la última que lo dice
+  const by = gens.find((x) => text(at(x, 19)));
   if (by) {
-    b.effort = text(at(by, 21)).match(/\((\w+)\)$/)?.[1].toLowerCase() || ''; // «Gemini Helium (High)»
+    b.effort = text(at(by, 21)).match(/\((\w+)\)$/)?.[1].toLowerCase() || '';
     b.model = text(at(by, 19));
-    if (b.effort && b.model.endsWith(`-${b.effort}`)) b.model = b.model.slice(0, -b.effort.length - 1).replace(/-tiered$/, ''); // algunos lo repiten en su nombre: «gemini-4-neon-tiered-high»
+    if (b.effort && b.model.endsWith(`-${b.effort}`)) b.model = b.model.slice(0, -b.effort.length - 1).replace(/-tiered$/, '');
   }
   const u = b.usage.at(-1);
   if (u) b.cache = { read: u[2], write: 0, input: u[3] - u[2], ratio: u[2] / u[3] };
@@ -116,15 +108,14 @@ function readConversation(db, b, now) {
   b.waiting = state === WAITING;
 }
 
-/* ───────── conversaciones ───────── */
 const toMs = (v) => { const n = Number(v); return v === null || v === '' ? 0 : Number.isNaN(n) ? Date.parse(String(v).replace(' ', 'T')) || 0 : n < 1e12 ? n * 1000 : n; };
 function projectOf(raw) {
   let uris; try { uris = JSON.parse(raw); } catch { uris = String(raw || '').match(/file:\/\/[^"',\s\]]+/g); }
   return (Array.isArray(uris) ? uris : []).map(fromFileUri).find((d) => isProjectDir(d)) || '';
 }
 
-const lists = new Map(); // índice -> { sig, rows }
-const books = new Map(); // conversación -> libro
+const lists = new Map();
+const books = new Map();
 
 function listOf(file) {
   const sig = sigOf(file), hit = lists.get(file);
@@ -134,7 +125,7 @@ function listOf(file) {
       .map((r) => ({ ...r, cwd: projectOf(r.uris), last: toMs(r.last) })).sort((a, b) => b.last - a.last);
     lists.set(file, { sig, rows });
     return rows;
-  } catch { return hit?.rows || []; } // ocupada: vale lo anterior hasta la próxima
+  } catch { return hit?.rows || []; }
 }
 
 export function collectAntigravity(now, since) {
@@ -144,13 +135,12 @@ export function collectAntigravity(now, since) {
   for (const index of dbs) {
     const rows = listOf(index), recent = new Set(rows.filter((r) => r.last >= since).map((r) => r.id));
     for (const r of rows) {
-      // un subagente sigue a la vista mientras lo esté su conversación
       if (!r.last || !r.cwd || !(recent.has(r.id) || recent.has(r.parent))) continue;
       const file = path.join(path.dirname(index), 'conversations', `${r.id}.db`), sig = sigOf(file);
       let b = books.get(r.id);
       if (!b) books.set(r.id, b = { ...newBook(), steps: Number(r.steps) || 0, events: r.preview ? [event(r.last, 'say', r.preview)] : [] });
       if (sig !== b.sig && sig !== '-|-') {
-        try { query(file, (db) => readConversation(db, b, now)); b.sig = sig; trimBook(b, now); } catch { /* ocupada o de otra versión: queda lo del índice */ }
+        try { query(file, (db) => readConversation(db, b, now)); b.sig = sig; trimBook(b, now); } catch { }
       }
       const running = /RUN(NING)?$|ACTIVE|PROGRESS/i.test(String(r.status).replace(/^CASCADE_RUN_STATUS_/, ''));
       out.push({

@@ -1,5 +1,3 @@
-# The grain of paper (periodic noise, so it tiles without a seam), and of concrete and oak (scanned, in source/).
-#   blender --background --python tools/origami/textures.py
 import os, bpy, numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -9,14 +7,12 @@ rng = np.random.default_rng(7)
 fy, fx = np.meshgrid(np.fft.fftfreq(N) * N, np.fft.fftfreq(N) * N, indexing='ij')
 
 def noise(low, high, stretch=1.0):
-    """Noise between two frequencies (cycles per tile), periodic."""
     f = np.hypot(fx, fy * stretch)
     keep = np.exp(-((f / high) ** 4)) * (1 - np.exp(-((f / max(low, 1e-3)) ** 4)))
     a = np.real(np.fft.ifft2(np.fft.fft2(rng.standard_normal((N, N))) * keep))
     return a / (a.std() + 1e-9)
 
 def creases(n, width):
-    """Short straight folds: a ridge with a soft fall on each side."""
     y, x = np.mgrid[0:N, 0:N].astype(float)
     h = np.zeros((N, N))
     for _ in range(n):
@@ -46,12 +42,10 @@ def normals(h, strength):
 
 grey = lambda v: np.dstack([v, v, v])
 
-# paper: fibres and faint mottling, with folds left in it
 fibre = noise(60, 200, 3.0) * 0.5 + noise(60, 200, 0.33) * 0.5
 save('paper', grey(0.96 + 0.008 * noise(3, 14) + 0.008 * noise(30, 90) + 0.011 * fibre))
 save('paper_n', normals(creases(14, 2.2) * 1.0 + creases(30, 1.2) * 0.45 + noise(6, 22) * 0.1 + fibre * 0.035, 0.6), 92)
 
-# concrete and oak: scanned (see source/README.md), brought to the brightness the scene wants
 def source(name):
     im = bpy.data.images.load(os.path.join(HERE, 'source', name + '.jpg'))
     im.colorspace_settings.name = 'Non-Color'

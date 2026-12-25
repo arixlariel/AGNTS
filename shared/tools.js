@@ -1,4 +1,3 @@
-// Qué hace cada herramienta, se llame como se llame en cada editor. Sin DOM: la usan el navegador y el servidor.
 const ACTS = [
   ['edit', /^(edit\w*|multiedit|notebookedit|write|write_file|write_to_file|apply_patch|create_file|update_file|replace\w*|str_replace\w*)$/i],
   ['read', /^(read|read_file|view|view_file|view_image|cat)$/i],
@@ -12,17 +11,14 @@ const ACTS = [
   ['wait', /^(wait|sleep|write_stdin|taskoutput|bashoutput|monitor|schedule|swarm_wait|manage_task)$/i],
   ['image', /^(generate_image|image_generation)$/i],
 ];
-/** edit | read | run | search | web | agent | ask | approve | plan | wait | image, o «use» si no es ninguna conocida */
 export const actOf = (name) => ACTS.find(([, re]) => re.test(name))?.[0] || 'use';
 
-/** «Edit app.js» -> ['Edit', 'app.js'] */
 export function splitTool(text) {
   const s = String(text ?? ''), i = s.indexOf(' ');
   return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1).trim()];
 }
 
 const DID = { edit: 'Editó', read: 'Leyó', run: 'Ejecutó', search: 'Buscó', web: 'Consultó', agent: 'Delegó', ask: 'Preguntó', approve: 'Propuso un plan', plan: 'Planificó', wait: 'Esperó', image: 'Generó una imagen' };
-/** Una acción en palabras, igual en el panel y en el buscador: ['Editó', 'app.js'], ['Pediste:', 'Arregla el menú'] */
 export function describe(e, child = false) {
   if (e.kind !== 'tool') return [{ user: child ? 'Encargo:' : 'Pediste:', say: 'Dijo:', err: 'Falló:' }[e.kind] || '', e.text];
   const [name, arg] = splitTool(e.text);

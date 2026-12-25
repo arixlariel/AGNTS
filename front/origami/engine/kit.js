@@ -1,18 +1,15 @@
-// The pieces clusters are folded and built from. Everything static goes into a Bag, merged into one mesh per material.
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-/** Flat triangles from [[a, b, c], …]. */
 export function facets(tris) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(2), 3));
   g.computeVertexNormals();
   return boxUV(g);
 }
-/** Texture coordinates laid over each face by its own direction, so the grain has one size everywhere. */
 function boxUV(g, scale = 0.28) {
   const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
   for (let i = 0; i < p.count; i++) {
@@ -24,7 +21,6 @@ function boxUV(g, scale = 0.28) {
   return g;
 }
 
-/** Chips and unevenness, as cast concrete has at its edges. Corners that share a place move together. */
 function wear(g, amount, seed) {
   const p = g.attributes.position, wave = (x, y, z, k) => Math.sin(x * 5.3 * k + y * 3.1 + seed) * Math.sin(y * 4.7 * k + z * 2.9 + seed * 1.7) * Math.sin(z * 5.9 * k + x * 2.3 + seed * 0.6);
   for (let i = 0; i < p.count; i++) {
@@ -47,7 +43,6 @@ export class Bag {
     if (!this.parts.has(material)) this.parts.set(material, []);
     this.parts.get(material).push(g);
   }
-  /** A block with softened edges standing on `at`. */
   block(material, w, h, d, at, { turn = 0, bevel = 0.07, tilt, worn = 0 } = {}) {
     const g = new RoundedBoxGeometry(w, h, d, 3, Math.min(bevel, w / 3, h / 3, d / 3));
     if (worn) wear(g, worn, at[0] * 7.3 + at[2] * 3.1);
@@ -77,7 +72,6 @@ export class Bag {
   }
 }
 
-/** A cube folded from one sheet: every face creased into a star. */
 export function foldedCube(s, depth = 0.34, sides = [0, 1, 2, 3, 4, 5]) {
   const tris = [];
   const faces = [[V(1, 0, 0), V(0, 0, -1), V(0, 1, 0)], [V(-1, 0, 0), V(0, 0, 1), V(0, 1, 0)], [V(0, 1, 0), V(1, 0, 0), V(0, 0, -1)], [V(0, -1, 0), V(1, 0, 0), V(0, 0, 1)], [V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)], [V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0)]];
@@ -90,10 +84,6 @@ export function foldedCube(s, depth = 0.34, sides = [0, 1, 2, 3, 4, 5]) {
   return facets(tris);
 }
 
-/**
- * The landmark of a core cluster: a cube of half side `s` with sharp edges, every face folded inwards in a pinwheel and,
- * on the four sides and the top, one flap left open so that the lamp inside shows.
- */
 export function crownCube(s) {
   const tris = [];
   const faces = [[V(1, 0, 0), V(0, 0, -1), V(0, 1, 0)], [V(-1, 0, 0), V(0, 0, 1), V(0, 1, 0)], [V(0, 1, 0), V(1, 0, 0), V(0, 0, -1)], [V(0, 0, 1), V(1, 0, 0), V(0, 1, 0)], [V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0)], [V(0, -1, 0), V(1, 0, 0), V(0, 0, 1)]];
@@ -102,7 +92,6 @@ export function crownCube(s) {
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]], centre = at(0, 0, 0.02);
     corners.forEach(([ax, ay], i) => {
       const [bx, by] = corners[(i + 1) % 4], a = at(ax, ay), b = at(bx, by), m = at((ax + bx) / 2, (ay + by) / 2);
-      // the crease of each quarter is pressed in, off to one side, which turns the four into a pinwheel
       const fold = at((ax * 0.3 + bx * 0.7) * 0.55, (ay * 0.3 + by * 0.7) * 0.55, -0.2);
       tris.push([a, m, fold], [m, b, fold], [b, centre, fold]);
       if (side === 5 || i !== 1) tris.push([centre, a, fold]);
@@ -111,13 +100,11 @@ export function crownCube(s) {
   return facets(tris);
 }
 
-/** A low roof creased into eight slopes, `w` by `d` from the middle and `h` high, on a thin rim. */
 export function foldedRoof(w, d, h) {
   const top = [0, h, 0], rim = [[w, 0, 0], [w, 0.08, -d], [0, 0, -d], [-w, 0.08, -d], [-w, 0, 0], [-w, 0.08, d], [0, 0, d], [w, 0.08, d]];
   return facets(rim.flatMap((p, i) => { const q = rim[(i + 1) % 8], low = (v) => [v[0], v[1] - 0.09, v[2]]; return [[top, p, q], [p, low(p), low(q)], [p, low(q), q]]; }));
 }
 
-/** A spiky star: an octahedron with a point raised on every face. */
 export function star(r, spike = 1.9) {
   const tip = [V(1, 0, 0), V(-1, 0, 0), V(0, 1, 0), V(0, -1, 0), V(0, 0, 1), V(0, 0, -1)].map((v) => v.multiplyScalar(r));
   const tris = [];
@@ -131,7 +118,6 @@ export function star(r, spike = 1.9) {
   return facets(tris);
 }
 
-/** An origami crane, about 1.6 across, looking along +x. */
 export function crane() {
   const F = [0.28, 0.3, 0], B = [-0.28, 0.3, 0], L = [0, 0.3, 0.17], R = [0, 0.3, -0.17], T = [0, 0.48, 0], D = [0, 0.08, 0];
   const body = [[F, T, L], [L, T, B], [B, T, R], [R, T, F], [F, L, D], [L, B, D], [B, R, D], [R, F, D]];
@@ -141,14 +127,13 @@ export function crane() {
   return facets([...body, ...wing(1), ...wing(-1), ...neck, ...tail]);
 }
 
-/** A paper dart pointing along +x. */
 export function plane() {
   const nose = [0.9, 0, 0], l = [-0.6, 0.12, 0.62], r = [-0.6, 0.12, -0.62], keel = [-0.55, -0.22, 0], back = [-0.45, 0.06, 0];
   return facets([[nose, l, back], [nose, back, r], [nose, back, keel], [l, [-0.5, 0.05, 0.3], nose], [r, nose, [-0.5, 0.05, -0.3]]]);
 }
 
 export function envelope() {
-  const g = new THREE.BoxGeometry(0.92, 0.07, 0.62).toNonIndexed(); // the flap is loose triangles
+  const g = new THREE.BoxGeometry(0.92, 0.07, 0.62).toNonIndexed();
   const flap = facets([[[-0.46, 0.04, -0.31], [0, 0.075, 0.04], [0.46, 0.04, -0.31]]]);
   return mergeGeometries([g, flap]);
 }
@@ -172,7 +157,6 @@ export function beetle(bag, paper, at, turn = 0, size = 1) {
   for (const [material, list] of part.parts) for (const g of list) { bag.add(material, g, { at, turn, size }); g.dispose(); }
 }
 
-/** A wax seal lying flat, with a folded sprig pressed in it. */
 export function seal(wax) {
   const bag = new Bag(), lip = new THREE.CylinderGeometry(1, 1.08, 0.24, 64), p = lip.attributes.position;
   for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + Math.sin(a * 5) * 0.035 + Math.sin(a * 11) * 0.025; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
@@ -183,7 +167,6 @@ export function seal(wax) {
   return bag.build();
 }
 
-/** A shoji lantern: washi inside a frame of thin slats, on four short legs. */
 export function lantern(bag, m, at, size = 1) {
   const [x, y, z] = at, w = 1.2 * size, h = 1.6 * size, foot = 0.26 * size, half = w / 2;
   for (const dx of [-1, 1]) for (const dz of [-1, 1]) bag.block(m.wood, 0.11 * size, h + foot + 0.04, 0.11 * size, [x + dx * half, y, z + dz * half], { bevel: 0.02 });
@@ -195,7 +178,6 @@ export function lantern(bag, m, at, size = 1) {
   }
 }
 
-/** Brass posts with a red thread sagging from one to the next. */
 export function fence(bag, m, points, { height = 0.85, sag = 0.14 } = {}) {
   for (const [x, y, z] of points) {
     bag.rod(m.brass, [x, y, z], [x, y + height, z], 0.075, 10);

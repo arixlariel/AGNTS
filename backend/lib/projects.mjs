@@ -1,4 +1,3 @@
-// Une y renombra proyectos: normaliza carpetas, sigue las que cambian de ruta (folders.mjs), alias manuales y erratas de nombre.
 import path from 'node:path';
 import { createFolders } from './folders.mjs';
 import { base, isVirtualCwd, normDir, pathKey, stat } from './util.mjs';
@@ -51,7 +50,6 @@ export function createProjectResolver(root, platform) {
   };
 }
 
-/** Proyecto al que se refiere un nombre o una ruta. Si no se reconoce, el último en el que se trabajó (o null con `orLatest` a false). */
 export function matchProjectFocus(sessions, hint = '', orLatest = true) {
   const list = sessions.filter((s) => s.cwd && !isVirtualCwd(s.cwd)), dir = normDir(hint).replace(/^dir:/, ''), name = nameKey(dir);
   const hit = (dir && (list.find((s) => pathKey(s.cwd) === pathKey(dir)) || (name && list.find((s) => nameKey(s.project) === name || nameKey(s.cwd) === name))))

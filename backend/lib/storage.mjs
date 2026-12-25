@@ -1,24 +1,21 @@
-// Archivos propios y ajenos: lectura con caché, que solo se repite si han cambiado, y escritura de una sola vez.
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** Dónde se guardan ajustes, disposición y reservas: en data/, o en AGENT_CANVAS_DATA si se indica. */
 export function dataDir(root) {
   const dir = process.env.AGENT_CANVAS_DATA ? path.resolve(process.env.AGENT_CANVAS_DATA) : root;
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
 
-const cache = new Map(); // archivo -> { sig, data }
+const cache = new Map();
 const sigOf = (st) => `${st.mtimeMs}:${st.size}`;
 
-/** Lo que `parse` saque del archivo, o `fallback` si no existe o no se entiende. */
 export function readCached(file, fallback, parse) {
   try {
     const sig = sigOf(fs.statSync(file)), hit = cache.get(file);
     if (hit?.sig === sig) return hit.data;
     let data = fallback;
-    try { data = parse(fs.readFileSync(file, 'utf8')); } catch { /* a medio escribir o dañado: vale lo de por defecto hasta que cambie */ }
+    try { data = parse(fs.readFileSync(file, 'utf8')); } catch { }
     cache.set(file, { sig, data });
     return data;
   } catch {
@@ -26,7 +23,6 @@ export function readCached(file, fallback, parse) {
     return fallback;
   }
 }
-/** Igual, de un JSON con la forma esperada: un objeto, o una lista si `fallback` lo es. */
 export const readJsonCached = (file, fallback = {}, pick = (x) => x) => readCached(file, fallback, (text) => {
   const v = JSON.parse(text);
   return v && typeof v === 'object' && Array.isArray(v) === Array.isArray(fallback) ? pick(v) : fallback;

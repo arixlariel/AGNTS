@@ -1,6 +1,3 @@
-// La lámina Caudal, que sube desde abajo sobre el lienzo: por dónde se van los tokens.
-// Se pinta a la acuarela y solo cuando cambia algo. A la izquierda del proyecto el color es el de la herramienta;
-// a la derecha, el que tiene ahora cada conversación en el lienzo.
 import { TAU, hashStr, mix, rgba, rngf } from './math-art.js';
 import { layoutFlow, naturalHeight } from './sheets-layout.js';
 import { HARNESS_PIGMENT } from './watercolor-ui.js';
@@ -8,9 +5,7 @@ import { TOOL_NAME } from '../../shared/palette.js';
 import { fmtTok } from '../../shared/format.js';
 
 const INK = '#2a241e', DIM = '#746a5d';
-// Los colores de cada herramienta, los mismos que en el menú: uno o varios
 const official = (tool) => [].concat((HARNESS_PIGMENT[tool] || HARNESS_PIGMENT.local)[0]);
-// a lo largo de una cinta empiezan y acaban en el mismo, así se unen sin salto en cada nodo
 const course = (tool) => { const c = official(tool); return c.length > 1 ? [...c, c[0]] : c; };
 const at = (colors, p) => {
   const i = Math.min(colors.length - 2, Math.floor(p * (colors.length - 1)));
@@ -37,7 +32,6 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     const g = c.getContext('2d'); g.setTransform(dpr(), 0, 0, dpr(), 0, 0); return g;
   };
 
-  // Papel translúcido de borde pintado, con una orilla de agua por encima
   function paper() {
     const w = box.clientWidth, h = box.clientHeight, g = size(art, w, h), r = rngf(311);
     const p1 = r.U(0, TAU), p2 = r.U(0, TAU), edge = [];
@@ -53,7 +47,6 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     trace(0); g.strokeStyle = 'rgba(122,98,66,0.5)'; g.lineWidth = 1; g.lineJoin = 'round'; g.stroke();
     mist.style.clipPath = ground.style.clipPath = `polygon(${edge.map(([x, y]) => `${x}px ${y}px`).join(',')},${w}px ${h}px,0 ${h}px)`;
   }
-  // Las curvas son las del terreno que queda justo debajo, con la misma cámara: se rehacen al moverla o acercarse
   function follow() {
     watch = requestAnimationFrame(follow);
     const w = box.clientWidth, h = box.clientHeight, key = `${scene.contoursKey},${w},${h}`;
@@ -66,15 +59,13 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
   const text = (g, str, x, y, { size: px = 13, bold = false, italic = false, color = INK, align = 'left', max = 0, tail = '' } = {}) => {
     g.font = `${italic ? 'italic ' : ''}${bold ? 700 : 500} ${px}px ${SERIF}`; g.textAlign = align; g.textBaseline = 'middle';
     let s = String(str);
-    if (max && g.measureText(s).width > max) { // `tail` es un final que no se recorta
+    if (max && g.measureText(s).width > max) {
       s = s.slice(0, s.length - tail.length);
       while (s.length > 1 && g.measureText(`${s}…${tail}`).width > max) s = s.slice(0, -1);
       s = `${s.trimEnd()}…${tail}`;
     }
     g.fillStyle = color; g.fillText(s, x, y);
   };
-  /* ── Caudal ── */
-  // Una cinta de aguada húmeda, con grano y curvas de nivel por dentro: cuanto más ancha, más curvas
   const outline = (x0, y0, h0, x1, y1, h1, q = () => 0, p = new Path2D()) => {
     const mid = (x0 + x1) / 2;
     p.moveTo(x0, y0); p.bezierCurveTo(mid + q() * 4, y0 + q(), mid + q() * 4, y1 + q(), x1, y1);
@@ -86,7 +77,6 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     const r = rngf(seed), mid = (x0 + x1) / 2;
     h0 = Math.max(1.6, h0); h1 = Math.max(1.6, h1);
     const cols = [].concat(color);
-    // paradas de opacidad y de color en un mismo degradado
     const along = (stops, tone = (c) => c) => {
       const f = g.createLinearGradient(x0, 0, x1, 0);
       const alpha = (p) => {
@@ -97,7 +87,6 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       for (const p of [...where].sort((a, b) => a - b)) f.addColorStop(p, rgba(tone(at(cols, p)), alpha(p)));
       return f;
     };
-    // la aguada entra y sale de cada nodo poco a poco, sin canto
     const lip = Math.min(0.2, 16 / Math.max(1, x1 - x0));
     g.fillStyle = along([[0, 0.012], [lip, 0.055], [1 - lip, 0.055], [1, 0.012]]);
     const jitter = Math.min(3, 1 + (h0 + h1) * 0.02);
@@ -117,11 +106,8 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       g.strokeStyle = fade(rim ? 0.5 : k % 4 ? 0.22 : 0.42); g.lineWidth = rim ? 1.2 : 0.8; g.stroke();
     }
   }
-  // Un nodo es un huso de pigmento, sin canto; si junta varias herramientas, cada una ocupa su parte
-  // `segs` son sus colores de arriba abajo: { color, v }. `lit`, los tramos encendidos (de 0 a 1); sin él, entero
   function node(g, x, y, h, segs, lit = null) {
     const ry = Math.max(4, h / 2), all = segs.reduce((n, q) => n + q.v, 0), stops = [];
-    // de un color a otro se pasa poco a poco, también en las partes pequeñas
     let start = 0;
     segs.forEach((q, i) => {
       const share = q.v / all, end = start + share;
@@ -152,19 +138,15 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
   }
 
   const toolSegs = (n, order) => order.filter((t) => n.by[t]).map((t) => ({ color: official(t)[0], v: n.by[t] }));
-  // en su propio nodo la herramienta luce todos sus colores, de arriba abajo
   const ownSegs = (tool) => official(tool).map((color) => ({ color, v: 1 }));
-  // lo que una conversación (o un grupo) gasta de una herramienta, repartido por el color que tiene cada una ahora
   const states = (members, tool) => {
     const sum = new Map();
     for (const m of members) if (m.tool === tool) { const c = colorOf(m.id); sum.set(c, (sum.get(c) || 0) + m.v); }
     return [...sum].sort((a, b) => b[1] - a[1]).map(([color, v]) => ({ color, v }));
   };
 
-  // Lo señalado: una herramienta, un proyecto o una conversación. Las tres se miran igual
   const same = (a, b) => a?.kind === b?.kind && a?.id === b?.id;
   const inRibbon = (rb, s) => (s.kind === 'tool' ? rb.tool === s.id : s.kind === 'project' ? rb.project === s.id : rb.side ? rb.talk === s.id : rb.parts.some((q) => q.talk === s.id));
-  // Los tramos encendidos de un nodo, en la parte de su alto por la que pasa lo señalado
   function spans(kind, n) {
     const out = [], add = (y, h) => out.push([(y - n.y) / n.h, (y - n.y + h) / n.h]);
     for (const rb of flow.L.ribbons) {
@@ -173,7 +155,6 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       const parts = lit.kind === 'talk' ? rb.parts.filter((q) => q.talk === lit.id) : [rb];
       for (const q of parts) add(kind === 'tool' ? q.y0 : q.y1, kind === 'tool' ? q.h0 : q.h1);
     }
-    // los que se tocan son uno solo
     return out.sort((a, b) => a[0] - b[0]).reduce((list, [a, b]) => {
       const last = list.at(-1);
       if (last && a <= last[1] + 0.001) last[1] = Math.max(last[1], b); else list.push([a, b]);
@@ -205,7 +186,6 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     if (!flow) return;
     const { L, W, H, x0, x1, x2, Y, base } = flow, g = size(canvas, W, H), hits = flow.hits = [];
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = lit ? 0.1 : 1; g.drawImage(base, 0, 0); g.restore();
-    // encima, solo lo señalado y en sus mismos colores; de una conversación, a la izquierda solo su tramo
     const figures = [];
     if (lit) for (const rb of L.ribbons) {
       if (!inRibbon(rb, lit)) continue;
@@ -215,7 +195,6 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
         figures.push(q);
       }
     }
-    // pinta el nodo (solo encendido el tramo señalado) y deja el rótulo encendido o apagado
     const pin = (kind, n, x, segs) => {
       const on = lit && spans(kind, n);
       g.globalAlpha = 1; node(g, x, Y + n.y, n.h, segs, on);
@@ -230,7 +209,6 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     for (const p of L.projects) {
       pin('project', p, x1, toolSegs(p, L.order));
       const y = Y + p.y + Math.min(p.h / 2, 18), str = `${p.name}, ${fmtTok(p.v)}`;
-      // entero si cabe; si no, se recorta el nombre y la cifra se queda
       const room = x2 - x1 - 34;
       text(g, str, x1 + 20, y, { size: 14, bold: true, max: room, tail: `, ${fmtTok(p.v)}` });
       const sel = { kind: 'project', id: p.name };
@@ -240,15 +218,13 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       const rest = c.id.startsWith('rest:'), y = Y + c.y + c.h / 2, sel = { kind: 'talk', id: c.id }, open = rest ? null : c.id;
       pin('talk', c, x2, L.order.flatMap((tool) => states(c.members, tool)));
       const title = rest ? `${c.n} ${c.n === 1 ? 'agente' : 'agentes'}${c.more ? ' más' : ''}` : c.title;
-      // si es todo lo de su proyecto, la cifra ya está junto al nombre del proyecto
       const amount = c.alone ? '' : fmtTok(c.v);
       const indent = Math.min(3, c.depth) * 16, tx = x2 + 22 + indent;
-      if (indent) { // el codo que lo cuelga de su padre
+      if (indent) {
         g.beginPath(); g.moveTo(tx - 12, y - 7); g.lineTo(tx - 12, y); g.lineTo(tx - 4, y);
         g.strokeStyle = rgba(DIM, 0.7); g.lineWidth = 1; g.stroke();
       }
       g.font = `italic 500 12px ${SERIF}`;
-      // hasta el borde de la pantalla: el nombre se recorta para que la cifra entre entera
       const room = W - 10 - tx - (amount ? g.measureText(amount).width + 8 : 0);
       text(g, title, tx, y, { max: room });
       g.font = `500 13px ${SERIF}`;
@@ -256,12 +232,10 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       hits.push({ x: x2 - 10, y: y - 8.5, w: W - x2 + 10, h: 17, sel, open });
     }
     g.globalAlpha = 1;
-    // de un proyecto, lo que ha puesto cada herramienta; si es una sola, ya lo dice su rótulo
     if (lit?.kind === 'project') {
       const into = L.ribbons.filter((rb) => !rb.side && rb.project === lit.id);
       if (into.length > 1) figures.push(...into);
     }
-    // las cifras de lo señalado, escalonadas a lo ancho y cada una sobre su tramo
     figures.forEach((q, i) => {
       const t = figures.length > 1 ? 0.3 + 0.4 * (i / (figures.length - 1)) : 0.5, u = 1 - t;
       const a = u * u * u + 3 * u * u * t, b = 1 - a, mid = (x0 + x1) / 2;
@@ -269,7 +243,6 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       text(g, fmtTok(q.v), x, h >= 20 ? top + h / 2 : top - 9, { size: 13, bold: true, align: 'center' });
     });
 
-    // señalar el nodo o el rótulo manda; si no, la cinta: a la izquierda su herramienta, a la derecha su conversación
     for (const t of L.tools) hits.push({ x: 0, y: Y + t.y - 4, w: x0 + 14, h: Math.max(36, t.h + 8), sel: { kind: 'tool', id: t.name } });
     for (const rb of [...L.ribbons].sort((a, b) => a.h0 - b.h0)) {
       const path = outline(rb.side ? x1 : x0, Y + rb.y0, rb.h0, rb.side ? x2 : x1, Y + rb.y1, rb.h1);
@@ -281,12 +254,10 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     if (!open) return;
     box.querySelectorAll('[data-win]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.win === win)));
     lit = null;
-    // el alto lo dicta el periodo que más pide, hasta tres cuartos de la pantalla; lo que no quepa se desplaza
     const rows = data?.rows || [], need = Math.max(440, naturalHeight(rows, 'h5'), naturalHeight(rows, 'd7'));
     const tall = `${Math.min(Math.floor(innerHeight * 0.75), stage.offsetTop + need)}px`;
     if (box.style.height !== tall) box.style.height = tall;
     paper();
-    // la lámina mide lo mismo en los dos periodos; lo de dentro, lo suyo
     const W = stage.clientWidth, H = Math.max(stage.clientHeight, naturalHeight(rows, win));
     flow = data && build(W, H);
     if (flow) draw();
@@ -294,7 +265,6 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     edges();
   }
 
-  // sin barra de desplazamiento, lo que sigue se adivina porque el borde se desvanece
   const edges = () => {
     const more = stage.scrollHeight - stage.clientHeight - stage.scrollTop;
     stage.style.setProperty('--above', stage.scrollTop > 1 ? '26px' : '0px');
@@ -311,7 +281,7 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
       const next = await r.json(), mark = JSON.stringify([next, (next.rows || []).map((row) => colorOf(row.id))]);
       if (mine !== ticket || !open || mark === sig) return;
       data = next; sig = mark; paint();
-    } catch { /* se queda lo que hubiera y se vuelve a pedir */ }
+    } catch { }
   }
 
   function show(on) {
@@ -319,17 +289,17 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     open = on; sig = '';
     clearInterval(timer); clearTimeout(leaving); cancelAnimationFrame(watch);
     onToggle(on);
-    if (!on) { // baja con lo que tenía pintado
+    if (!on) {
       box.classList.remove('up');
-      follow(); // mientras baja, las curvas siguen quietas sobre su sitio
+      follow();
       leaving = setTimeout(() => { box.hidden = true; cancelAnimationFrame(watch); }, 420);
       return;
     }
-    document.activeElement?.blur?.(); // lo que se teclee ya es para la lámina
+    document.activeElement?.blur?.();
     box.hidden = false;
     stage.scrollTop = 0;
     paint(); drawn = ''; follow(); load();
-    box.offsetHeight; // para que la subida arranque desde abajo
+    box.offsetHeight;
     box.classList.add('up');
     timer = setInterval(() => { if (!document.hidden) load(); }, 10_000);
   }
@@ -338,7 +308,7 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, g = canvas.getContext('2d');
     return flow?.hits.find((h) => {
       if (!h.path) return x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h;
-      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.lineWidth = 6; // las cintas finas, con algo de margen
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.lineWidth = 6;
       const on = g.isPointInPath(h.path, x, y) || g.isPointInStroke(h.path, x, y);
       g.restore();
       return on;
@@ -352,20 +322,18 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
   });
   canvas.addEventListener('pointerleave', () => light(null));
   canvas.addEventListener('click', (e) => { const id = hitAt(e)?.open; if (id) { show(false); onPick(id); } });
-  // la rueda desplaza desde cualquier punto de la lámina, también sobre el título y los botones
   box.addEventListener('wheel', (e) => {
     if (stage.contains(e.target) || e.ctrlKey) return;
     stage.scrollTop += e.deltaY * [1, 33, 400][e.deltaMode];
     e.preventDefault();
   }, { passive: false });
   box.addEventListener('click', (e) => {
-    e.stopPropagation(); // que no cierre el menú que hay debajo
+    e.stopPropagation();
     const period = e.target.closest('[data-win]');
     if (period) { win = period.dataset.win; paint(); }
   });
   let resizing = 0;
   addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (open) paint(); }, 150); });
-  // pulsar fuera de la lámina solo la baja: nada de lo que hay debajo, menú incluido, se entera
   document.addEventListener('click', (e) => { if (open && !e.composedPath().includes(box)) { e.stopPropagation(); e.preventDefault(); show(false); } }, true);
 
   return { show, toggle: () => show(!open), get open() { return open; } };

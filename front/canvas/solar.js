@@ -1,4 +1,3 @@
-// Solar: cielo diurno de acuarela y tinta, sol con ensō, órbitas a plumilla y cometa. Cada agente es un planeta.
 import { TAU, clamp, lerp, frac, hexLum, rgba, mix, hashStr, rngf, smoothClosedPath, BRUSH, wc as wash, stamp, filmGrain, basinMetrics, clusterVariation } from './math-art.js';
 import { solarOrbitPoint, solveSolarOrbits } from './item-layout.js';
 import { SOLAR_COLOR } from '../../shared/palette.js';
@@ -364,7 +363,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile, edt }) {
   const sy = clamp(edt.pole[1] * R, by - ry * 0.35, by + ry * 0.35);
   const lw = Math.max(0.85, refR * 0.0029);
 
-  // Daytime mineral celadon-turquoise sky warming into honey-apricot dawn (cohesive per-cluster shift).
   const gradTilt = v.gradTilt * rx;
   const skyGrad = x.createLinearGradient(bx - gradTilt, by - ry * r.U(1.06, 1.24), bx + gradTilt, by + ry * r.U(1.04, 1.20));
   skyGrad.addColorStop(0, rgba('#468a96', Math.min(1, 0.96 * op)));
@@ -375,7 +373,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile, edt }) {
   x.fillRect(-size / 2, -size / 2, size, size);
 
   yield;
-  // Organic watercolor sky washes + luminous apricot-ivory aura behind the sun.
   wc(x, r, bx - rx * r.U(0.32, 0.58), by - ry * r.U(0.28, 0.52), refR * r.U(0.74, 0.96), '#3d7f8d', { layers: 10, alpha: 0.066 * op, ir: 0.44, jitter: 0.24 });
   wc(x, r, bx + rx * r.U(0.32, 0.60), by - ry * r.U(0.22, 0.48), refR * r.U(0.70, 0.92), '#589b9f', { layers: 9, alpha: 0.060 * op, ir: 0.44, jitter: 0.22 });
   wc(x, r, bx - rx * r.U(0.10, 0.36), by + ry * r.U(0.26, 0.48), refR * r.U(0.68, 0.88), '#e2bd8c', { layers: 9, alpha: 0.064 * op, ir: 0.42, jitter: 0.22 });
@@ -385,7 +382,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile, edt }) {
   drawSunRays(x, r, sx, sy, refR * r.U(0.92, 1.12), '#fffaf0', r.U(0.15, 0.25) * gOp, v.scaleCount(18, 12, 24));
 
   yield;
-  // Airy white daytime cloud-scrolls flanking the lower horizon (varied count & placement).
   const cloudCount = v.scaleCount(3, 2, 4);
   for (let i = 0; i < cloudCount; i++) {
     const side = i % 2 === 0 ? -v.lightSide : v.lightSide;
@@ -395,7 +391,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile, edt }) {
   }
 
   yield;
-  // Subtle white astrolabe arc with ticks + dashed ecliptic wave.
   drawArcWithTicks(
     x,
     sx,
@@ -430,7 +425,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile, edt }) {
   x.restore();
 
   yield;
-  // Shooting stars (variable count & positions) + crescent moon (cohesive light side) + alchemy glyphs.
   const shootCount = v.scaleCount(2, 1, 3);
   for (let i = 0; i < shootCount; i++) {
     const side = i % 2 === 0 ? -v.lightSide : v.lightSide;
@@ -467,7 +461,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile, edt }) {
   }
 
   yield;
-  // Esoteric constellation figures (variable count, sectors, and vertex counts).
   const constCount = v.scaleCount(3, 2, 4);
   const constBase = v.phase;
   for (let ci = 0; ci < constCount; ci++) {
@@ -491,7 +484,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile, edt }) {
   }
 
   yield;
-  // Hero white gouache stars scattered organically per cluster.
   const heroCount = v.scaleCount(11, 8, 15);
   for (let i = 0; i < heroCount; i++) {
     const ha = (i / heroCount) * TAU + r.U(-0.32, 0.32);
@@ -510,7 +502,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile, edt }) {
 }
 
 function paintSun(g, r, sunR) {
-  // Golden-amber watercolor wash + calligraphic sumi-e enso with continuous per-cluster variation.
   const bodyRot = r.U(0, TAU);
   const bodySx = r.U(0.92, 1.10);
   const bodySy = 1 / bodySx;
@@ -555,7 +546,6 @@ function paintSun(g, r, sunR) {
     edgeW: Math.max(1.0, sunR * r.U(0.018, 0.032)),
   });
 
-  // Clipped internal pooling wash, warm highlight pocket, and mineral granulation.
   g.save();
   g.rotate(bodyRot);
   g.scale(bodySx, bodySy);
@@ -603,7 +593,6 @@ function paintSun(g, r, sunR) {
     bristles: Math.round(r.U(6, 10)),
     alpha: r.U(0.80, 0.94),
   });
-  // Delicate echoing brush flick across the enso gap or rim.
   const flickA0 = ensoA0 + ensoSpan + r.U(0.08, 0.55);
   nibEllipseArc(
     g,
@@ -645,11 +634,9 @@ function paintSun(g, r, sunR) {
 function paintPlanet(g, r, rad, baseCol, featured) {
   const isLight = hexLum(baseCol) > 0.78;
   const isDark = hexLum(baseCol) < 0.20;
-  // Subtle pigment pooling shadow keeps the configured hue intact across all styles.
   const shadowCol = isLight ? '#4b5058' : isDark ? '#141517' : mix(baseCol, '#1c1816', 0.36);
   const paperLight = mix(baseCol, '#f7f3ea', isLight ? 0.18 : 0.30);
 
-  // Continuous per-planet blot geometry (no discrete variants/templates).
   const bodyRot = r.U(0, TAU);
   const bodySx = r.U(0.90, 1.12);
   const bodySy = 1 / bodySx;
@@ -657,7 +644,6 @@ function paintPlanet(g, r, rad, baseCol, featured) {
   const bodyJitter = r.U(0.15, 0.28);
   const bodyIr = r.U(0.28, 0.42);
 
-  // Outer bleeding watercolor halos shifted along unique continuous wash directions.
   const bleedAng = r.U(0, TAU);
   const bleedDist = r.U(0.06, 0.24) * rad;
   wc(g, r, Math.cos(bleedAng) * bleedDist, Math.sin(bleedAng) * bleedDist, rad * r.U(1.44, 1.66), baseCol, {
@@ -683,7 +669,6 @@ function paintPlanet(g, r, rad, baseCol, featured) {
     rot: midAng,
   });
 
-  // Core torn watercolor blot + dried backrun rim (light-angle-independent so orbiting never flickers or snaps).
   const corePts = wc(g, r, 0, 0, rad * r.U(0.91, 1.01), baseCol, {
     layers: 11,
     alpha: (isLight ? 0.24 : 0.19) * r.U(0.90, 1.10),
@@ -698,7 +683,6 @@ function paintPlanet(g, r, rad, baseCol, featured) {
     edgeW: Math.max(0.85, rad * r.U(0.036, 0.060)),
   });
 
-  // Internal uneven water-flow pooling & mineral granulation clipped inside the planet blot.
   const poolAng = r.U(0, TAU);
   const poolDist = r.U(0.14, 0.42) * rad;
   g.save();
@@ -738,7 +722,6 @@ function paintPlanet(g, r, rad, baseCol, featured) {
   );
   g.restore();
 
-  // Unique sumi-e ink strokes per planet (continuous angle, span, wobble, weight, and dry-brush breaks).
   if (featured) {
     dryEnso(g, r, 0, 0, rad * r.U(1.03, 1.11), '#1c1917', {
       a0: r.U(-Math.PI, Math.PI),
@@ -789,7 +772,6 @@ function paintPlanet(g, r, rad, baseCol, featured) {
     );
   }
 
-  // Feather mask guarantees ragged watercolor lobes never hit a hard sprite edge.
   const maxR = rad * 2.9;
   g.save();
   g.globalCompositeOperation = 'destination-in';
@@ -810,7 +792,6 @@ function paintShadow(g, r, rad, baseCol) {
   g.beginPath();
   g.arc(0, 0, rad * 0.92, 0, TAU);
   g.clip();
-  // Local +X points away from the central sun when rotated by darkAng.
   wc(g, r, rad * 0.46, 0, rad * 0.72, shadowCol, {
     layers: 6,
     alpha: isLight ? 0.068 : 0.105,
@@ -819,8 +800,6 @@ function paintShadow(g, r, rad, baseCol) {
   });
   g.restore();
 }
-
-/* ───────── anillos y órbitas, a plumilla ───────── */
 
 function drawRingHalf(x, rad, col, tilt, seed, back) {
   const f1 = frac(seed * 7.31), f2 = frac(seed * 11.17), f3 = frac(seed * 5.93), f4 = frac(seed * 17.41);
@@ -837,7 +816,6 @@ function drawRingHalf(x, rad, col, tilt, seed, back) {
 }
 
 const orbitsId = (s) => (s.id ??= s.rings.map((o) => Math.round(o.rx * 1e4)).join());
-// Media vuelta de todas las órbitas de un proyecto: la de detrás del sol o la de delante
 function paintOrbits(x, { rings, tilt }, R, seed, back, thinnest) {
   const base = (seed % 1000) / 1000, a0 = back ? Math.PI : 0;
   rings.forEach((o, i) => {
@@ -853,8 +831,6 @@ function drawOrbits({ ctx, sprite, dpr }, c, back) {
   const s = sprite(`solar:orbits:${c.seed}:${orbitsId(c.solar)}:${Rt}:${back}`, box, box, (x, q) => paintOrbits(x, c.solar, Rt, hashStr(c.seed), back, (1.15 * dpr) / q), 1.6, R / Rt, true);
   if (s) stamp(ctx, s, c.x + sunX * R, c.y + sunY * R, 1, R / Rt);
 }
-
-/* ───────── cometa: una pincelada seca con la punta ocre ───────── */
 
 function paintComet(x, [p0, p1, p2], R, seed) {
   const N = 64, maxW = R * (0.024 + frac(seed * 7.3) * 0.010), bristles = 4 + Math.floor(frac(seed * 11.1) * 3), pts = [];
@@ -895,8 +871,6 @@ function drawComet({ ctx, t, sprite }, c) {
   stamp(ctx, s, c.x + breath * 0.5 * R, c.y + breath * 0.3 * R, 1, R / Rt, breath * 0.4);
 }
 
-/* ───────── estrellas y polvo que derivan por delante ───────── */
-
 function dustOf(c) {
   if (c.dust) return c.dust;
   const v = clusterVariation(c.seed), r = rngf(hashStr('solfg:' + c.seed));
@@ -912,7 +886,7 @@ function paintGlow(x, col) {
   x.fillStyle = g; x.fillRect(-1, -1, 2, 2);
 }
 function drawDust({ ctx, t, px, sprite }, c) {
-  const { R } = c, phase = clusterVariation(c.seed).phase, near = clamp(R * px / 60 - 0.5, 0, 1); // de lejos no llega a un píxel
+  const { R } = c, phase = clusterVariation(c.seed).phase, near = clamp(R * px / 60 - 0.5, 0, 1);
   if (!near) return;
   ctx.save();
   dustOf(c).forEach((m, i) => {
@@ -934,14 +908,11 @@ function drawDust({ ctx, t, px, sprite }, c) {
   ctx.restore();
 }
 
-/* ───────── planeta y escena ───────── */
-
-const isMajor = (e) => e.level === 0 || hashStr(e.id) % 3 === 0; // los agentes y uno de cada tres hilos: más grandes y con anillo
+const isMajor = (e) => e.level === 0 || hashStr(e.id) % 3 === 0;
 function drawPlanet(view, e, u, a) {
   const { ctx, sprite } = view, c = e.cluster, tint = SOLAR_COLOR[e.paint], rad = c.solar.orbits.get(e.id).rNorm * c.R;
   const bin = Math.round(Math.log2(rad) * 4), r0 = 2 ** (bin / 4), k = rad / r0;
   e.hit = [0, 0, rad * 1.12, rad * 1.12];
-  // anillo por detrás, planeta y anillo por delante, en un solo dibujo
   const body = sprite(`solar:planet:${e.id}:${e.paint}:${bin}`, r0 * 6, r0 * 6, (x) => {
     const h = hashStr(e.id), ringed = isMajor(e), tilt = -0.14 - (h % 32) / 100;
     if (ringed) drawRingHalf(x, r0, tint, tilt, e.hid, true);
@@ -951,7 +922,6 @@ function drawPlanet(view, e, u, a) {
   }, 6, k);
   if (!body) return false;
   stamp(ctx, body, e.x, e.y, a, k);
-  // la cara contraria al sol, en sombra
   const shade = sprite(`solar:shade:${e.paint}:${bin}`, r0 * 2.2, r0 * 2.2, (x) => paintShadow(x, rngf(hashStr(e.paint) + 89), r0, tint), 6, k);
   if (shade) stamp(ctx, shade, e.x, e.y, a, k, Math.atan2(e.y - (c.y + c.solar.sunY * c.R), e.x - (c.x + c.solar.sunX * c.R)));
   return true;
@@ -962,7 +932,6 @@ function drawSun({ ctx, sprite }, c) {
   if (sun) stamp(ctx, sun, c.x + s.sunX * R, c.y + s.sunY * R, 1, R / Rt);
 }
 
-// Un planeta que deja su órbita a plumilla hacia donde está su proyecto
 function paintNotice(x, r, col) {
   x.lineCap = 'round';
   for (const [y, far, w] of [[-4.5, 33, 0.9], [0, 40, 1.3], [4.5, 31, 0.8]]) {
@@ -987,13 +956,12 @@ export const solar = {
   },
   place(e, t) {
     const o = e.cluster.solar.orbits.get(e.id), a = o.ang0 + t * o.omega;
-    e.depth = Math.sin(a); // por detrás o por delante del sol
+    e.depth = Math.sin(a);
     return solarOrbitPoint(o.sunX, o.sunY, o.rx, o.ry, o.tilt, a);
   },
   reach: (e) => e.cluster.solar.orbits.get(e.id).rNorm * e.cluster.R * 3,
   paintStain,
   drawItem: drawPlanet,
-  // aviso del borde, apuntando a la derecha: al estamparlo se gira hacia su proyecto
   paintNotice,
   drawScene(view, c, item) {
     const items = c.items.slice().sort((a, b) => a.depth - b.depth);

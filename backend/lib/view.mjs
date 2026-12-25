@@ -1,9 +1,6 @@
-// Construye la vista embebida: la misma interfaz de front/canvas en un único HTML, sin red.
-// Los datos no llegan por localhost sino por el propio anfitrión (MCP Apps: tools/call), así funciona dentro de un iframe aislado.
 import fs from 'node:fs';
 import path from 'node:path';
 
-// Orden de dependencia sacado de los propios import: un módulo nuevo entra solo, esté en la carpeta de la vista o en shared/.
 const nameOf = (spec) => spec.split('/').pop();
 function modules(read, file, seen = new Set(), out = []) {
   if (seen.has(file)) return out; seen.add(file);
@@ -20,7 +17,6 @@ function wrap(name, src) {
   return `__m['${name}'] = (() => {\n${body}\nreturn { ${names.join(', ')} };\n})();`;
 }
 
-// Puente con el anfitrión. Se ejecuta antes que la app: sustituye fetch('/api/…') y EventSource('/events').
 const BRIDGE = `
 const __wait = new Map(); let __id = 0, __patience = 15000;
 const __post = (msg) => window.parent.postMessage({ jsonrpc: '2.0', ...msg }, '*');
@@ -36,7 +32,7 @@ const __setFocus = (f) => {
 addEventListener('message', (ev) => {
   if (ev.source !== window.parent) return;
   const m = ev.data; if (!m || m.jsonrpc !== '2.0') return;
-  if (m.method && m.id !== undefined) return __post({ id: m.id, result: {} }); // ping, resource-teardown
+  if (m.method && m.id !== undefined) return __post({ id: m.id, result: {} });
   if (m.method === 'ui/notifications/tool-input') {
     const a = m.params && m.params.arguments;
     if (a && (a.project || a.cwd)) __setFocus({ project: a.project || '', cwd: a.cwd || '' });
@@ -89,7 +85,6 @@ const BOOT = `
 })();
 `;
 
-// En la tarjeta del chat la altura la pone el programa.
 const INLINE_CSS = `html.inline, html.inline body { height: 100%; overflow: hidden; }
 html.inline-auto, html.inline-auto body { height: 600px; min-height: 600px; }`;
 

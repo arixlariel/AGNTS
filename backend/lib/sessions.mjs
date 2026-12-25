@@ -1,4 +1,3 @@
-// Todas las conversaciones de proyecto, con la misma forma vengan de donde vengan.
 import { collectAntigravity } from './antigravity.mjs';
 import { collectClaude } from './claude.mjs';
 import { collectCodex } from './codex.mjs';
@@ -8,13 +7,12 @@ import { usageOf } from './logs.mjs';
 import { DAY, base, clip, isProjectDir } from './util.mjs';
 
 const MAX_AGE = 60 * DAY;
-const MAX_SHOWN = 1500; // acciones que se mandan a la ficha
+const MAX_SHOWN = 1500;
 const READERS = { claude: collectClaude, codex: collectCodex, antigravity: collectAntigravity };
-const books = new Map(); // id -> libro
-const dirs = new Map();  // carpeta -> ¿es de proyecto?
+const books = new Map();
+const dirs = new Map();
 const inProject = (cwd) => { if (!dirs.has(cwd)) dirs.set(cwd, isProjectDir(cwd)); return dirs.get(cwd); };
 
-/** { sessions, found: { claude, codex, antigravity } }, con detalles internos que `snapshot` quita al enviarlas. */
 export function collectSessions(now = Date.now()) {
   const found = {}, sessions = [];
   books.clear();
@@ -35,11 +33,10 @@ export function collectSessions(now = Date.now()) {
   return { found, sessions };
 }
 
-/** Todo lo que se recuerda de un agente: sus últimas 24 h, o sus últimas 100 acciones si hizo menos. */
 export const eventsOf = (s) => books.get(s.id)?.events || s.events || [];
 
 export function sessionDetail(id, session) {
-  const all = eventsOf(session || { id }), since = (all.at(-1)?.t || 0) - DAY; // sus últimas 24 h, aunque lleve días parado
+  const all = eventsOf(session || { id }), since = (all.at(-1)?.t || 0) - DAY;
   const events = all.slice(Math.max(all.length - MAX_SHOWN, all.findIndex((e) => e.t >= since)));
   return { id, events: publicEvents(events, MAX_SHOWN, 140), files: filesIn(events) };
 }

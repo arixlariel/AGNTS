@@ -1,4 +1,3 @@
-// Lo que te avisa: las gotas del borde y el resumen de «mientras no estabas».
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { placeNotices } from '../../front/canvas/edges.js';
@@ -60,7 +59,7 @@ test('mientras no estabas: primero quien te espera, luego lo terminado, y nada d
 test('mientras no estabas: solo avisa tras una ausencia larga, y cada mirada vuelve a contar desde cero', (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1_800_000_000_000 });
   let look; const returns = [];
-  const pass = (ms) => { for (let k = 0; k < ms; k += 30_000) t.mock.timers.tick(30_000); }; // a pasos: el reloj simulado salta de golpe
+  const pass = (ms) => { for (let k = 0; k < ms; k += 30_000) t.mock.timers.tick(30_000); };
   globalThis.document = { hidden: false, addEventListener: (_, f) => { look = f; } };
   watchReturn((since, until) => returns.push(until - since));
   assert.equal(returns.length, 0, 'la primera visita no resume nada');

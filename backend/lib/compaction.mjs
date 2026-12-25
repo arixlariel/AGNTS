@@ -1,20 +1,18 @@
-// A cuántos tokens compactará cada conversación, según los ajustes de Claude Code y de Codex.
 import path from 'node:path';
 import { claudeDirs, isClaude1MModel } from './claude.mjs';
 import { codexDirs } from './codex.mjs';
 import { readCached, readJsonCached } from './storage.mjs';
 import { HOME, SEC, pathKey, stat } from './util.mjs';
 
-const BUFFER = 33_000;        // Claude Code compacta a falta de esto…
-const WINDOW_1M = 400_000;    // …y en los modelos de un millón, como si la ventana fuera de 400k
-const EVERY = 10 * SEC;       // cada cuánto se vuelven a mirar los ajustes
+const BUFFER = 33_000;
+const WINDOW_1M = 400_000;
+const EVERY = 10 * SEC;
 
 function parseTokens(v) {
   const m = String(v ?? '').trim().match(/^(\d+(?:\.\d+)?)\s*([km]?)$/i);
   return m ? Math.round(m[1] * ({ k: 1e3, m: 1e6 }[m[2].toLowerCase()] || 1)) : 0;
 }
 
-/** `model_auto_compact_token_limit` de un config.toml: el del perfil activo o el general. */
 function codexLimit(text) {
   let table = '', profile = '';
   const found = {};
@@ -32,7 +30,6 @@ export function createCompaction({ home = HOME, env = process.env, platform = pr
     : platform === 'win32' ? path.win32.join(env.ProgramFiles || 'C:\\Program Files', 'ClaudeCode', 'managed-settings.json') : '/etc/claude-code/managed-settings.json';
   const userClaude = claudeDirs({ home, env }), userCodex = codexDirs({ home, env });
   const short = (file) => (pathKey(file).startsWith(pathKey(home)) ? `~${file.slice(home.length)}` : file);
-  /** La carpeta y las de encima, hasta la raíz del repositorio. */
   const upTo = (cwd) => {
     const out = [];
     for (let d = cwd; d && out.length < 6; d = path.dirname(d)) { out.push(d); if (d === home || d === path.dirname(d) || stat(path.join(d, '.git'))) break; }
@@ -42,7 +39,6 @@ export function createCompaction({ home = HOME, env = process.env, platform = pr
   function claude({ cwd, model, ctx }) {
     const dirs = upTo(cwd), files = [managed, ...dirs.map((d) => path.join(d, '.claude', 'settings.local.json')), ...dirs.map((d) => path.join(d, '.claude', 'settings.json')), ...userClaude.map((d) => path.join(d, 'settings.json'))];
     const settings = files.map((file) => ({ file, data: readJsonCached(file, null) })).filter((s) => s.data && typeof s.data === 'object');
-    // manda el primero que lo diga
     const pick = (get) => { for (const { file, data } of settings) { const v = get(data); if (v != null) return { v, file }; } return null; };
     const big = isClaude1MModel(model), no1m = String(pick((d) => d.env?.CLAUDE_CODE_DISABLE_1M_CONTEXT)?.v) === '1';
     const max = big && no1m ? 200_000 : ctx.max;
@@ -71,7 +67,6 @@ export function createCompaction({ home = HOME, env = process.env, platform = pr
       const key = `${s.tool}|${s.model}|${s.ctx.max}|${s.cwd}`;
       let m = memo.get(key);
       if (!m || now - m.t > EVERY) memo.set(key, m = { t: now, compact: read(s) });
-      // lo que hizo de verdad la última vez manda si se aleja de lo previsto
       const seen = s.compacted?.at, off = m.compact ? Math.abs(seen - m.compact.at) / m.compact.at : 1;
       const compact = seen && off > 0.1 ? { at: seen, label: 'donde compactó la última vez' } : m.compact;
       return compact ? { ...s, compact } : s;

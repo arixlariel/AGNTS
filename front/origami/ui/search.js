@@ -1,10 +1,8 @@
-// ⌘K / Ctrl K or «/»: find a project, an agent or what it did in the last 24 hours.
 import { statusPhrase } from '../../../shared/status.js';
 import { config, searchActivity } from './source.js';
 import { h } from './dom.js';
 
 export const plain = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-/** Agents whose name, project or branch has every word, then those whose activity does. */
 export function matches(sessions, q, hits = {}) {
   const words = plain(q).split(/\s+/).filter(Boolean);
   const named = sessions.filter((s) => { const text = plain(`${s.title} ${s.project} ${s.branch || ''}`); return words.every((w) => text.includes(w)); });

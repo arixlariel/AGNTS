@@ -1,13 +1,11 @@
-// Tinta: aguada cálida sobre papel, y cada agente una gota de tinta que se abre en el agua.
 import { TAU, clamp, hashStr, mix, rngf, rgba, sstep, wc, stamp } from './math-art.js';
 import { COLORS, INK_STYLE, ITEM_OPACITY } from '../../shared/palette.js';
 
-// Contorno de la silueta, en radios: se rodea por fuera, celda a celda, y se suaviza el escalón de la rejilla
 const AROUND = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
 export function contour(alpha, side, solid = 150, soft = 9) {
   const at = (i, j) => i >= 0 && j >= 0 && i < side && j < side && alpha[j * side + i] >= solid, seen = new Set();
   let best = [];
-  for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) { // si hay motas sueltas, vale el contorno más largo
+  for (let j = 0; j < side; j++) for (let i = 0; i < side; i++) {
     if (!at(i, j) || at(i - 1, j) || seen.has(j * side + i)) continue;
     const out = [];
     let x = i, y = j, d = 0;
@@ -36,17 +34,14 @@ function* paintStain(x, r, R, size, op, q, c) {
   const path = contour(c.alpha, Math.sqrt(c.alpha.length)), n = path.length;
   if (!n) return;
   const wave = (i, f, p) => Math.sin((i / n) * TAU * f + p), spot = (k) => path[Math.floor(r.R() * n)].map((v) => v * R * k);
-  // zonas más cargadas y más lavadas de la misma tierra
   for (let i = 0; i < 7; i++) wc(x, r, ...spot(r.U(0.35, 0.95)), R * r.U(0.22, 0.46), ['#a98a62', '#c9a878', '#8f8a78', '#b7936a'][i % 4], { layers: 9, alpha: 0.017 * op, ir: 0.42 });
   yield;
-  // florecidas: donde el agua empujó el pigmento, claro por dentro y con el borde rizado
   for (let i = 0; i < 4; i++) {
     const [bx, by] = spot(r.U(0.5, 0.86)), br = R * r.U(0.12, 0.27);
     x.save(); x.globalCompositeOperation = 'destination-out'; wc(x, r, bx, by, br, '#000000', { layers: 10, alpha: 0.03, ir: 0.44, verts: 18 }); x.restore();
     for (let j = 0; j < 3; j++) wc(x, r, bx, by, br * (1 + j * 0.035), '#8a6f4c', { layers: 6, alpha: 0.0012, ir: 0.44, verts: 18, edge: 0.13 - j * 0.03, edgeCol: '#7d6242', edgeW: R * 0.0032 });
   }
   yield;
-  // la marea: al secarse, el pigmento se queda en el borde, más en unos tramos que en otros
   const tide = (inset, width, alpha, col) => {
     const [a, b, d] = [r.U(0, TAU), r.U(0, TAU), r.U(0, TAU)];
     const rim = (i) => inset + 0.006 * wave(i, 11, b) + 0.003 * wave(i, 37, d);
@@ -61,17 +56,15 @@ function* paintStain(x, r, R, size, op, q, c) {
   for (let i = 0; i < 5; i++) tide(1, 0.24 - i * 0.03, 0.03, '#a5855a');
   for (let i = 0; i < 4; i++) tide(0.995, 0.085 - i * 0.014, 0.055, '#94734a');
   tide(0.985, 0.02, 0.16, '#80623c'); tide(0.985, 0.0085, 0.3, '#6b4f2e');
-  tide(0.9, 0.006, 0.16, '#80623c'); // una marea anterior, más adentro
+  tide(0.9, 0.006, 0.16, '#80623c');
   x.restore();
 }
 
-/* ───────── corriente que siguen los filamentos ─────────
-   En unidades de la gota (radio 170). La dirección en cada punto se tabula una vez por gota: recorrerla es solo consultar la tabla. */
 const UNIT = 170, STEP = 2.1, REACH = 2.24;
 const SPAN = 400, CELL = 5, N = (SPAN * 2) / CELL;
 const TURN = 1024, COS = new Float32Array(TURN), SIN = new Float32Array(TURN);
 for (let i = 0; i < TURN; i++) { COS[i] = Math.cos((i / TURN) * TAU) * STEP; SIN[i] = Math.sin((i / TURN) * TAU) * STEP; }
-const outward = new Float32Array(N * N); // tendencia a alejarse del centro
+const outward = new Float32Array(N * N);
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) outward[j * N + i] = Math.atan2((j + 0.5) * CELL - SPAN, (i + 0.5) * CELL - SPAN) * 0.6;
 
 function tabulate(ox, oy) {
@@ -87,7 +80,6 @@ function tabulate(ox, oy) {
   return current;
 }
 
-// El filamento se afina y se aclara al final. El último tramo, en más pasos si se va a ver de cerca
 const taper = (steps) => [[0, 0.5, 1, 1], ...Array.from({ length: steps }, (_, i) => {
   const from = 0.5 + (i / steps) * 0.5, to = 0.5 + ((i + 1) / steps) * 0.5, left = 1 - Math.max(0, (from + to) / 2 - 0.55) / 0.45;
   return [from, to, Math.max(0.06, left ** 1.45), left ** 1.2];
@@ -95,7 +87,6 @@ const taper = (steps) => [[0, 0.5, 1, 1], ...Array.from({ length: steps }, (_, i
 const FAR = taper(3), NEAR = taper(5);
 const px = new Float32Array(260), py = new Float32Array(260);
 
-// Gota centrada en el origen: halo de acuarela y 1300 filamentos. `q`: píxeles por unidad. Cede el paso cada pocos filamentos
 function* paintDrop(x, r, rad, q, { col, lineCol, innerCol, blend = 'multiply', washMul, innerMul, lineMul, lwMul, dotMul }) {
   const s = rad / UNIT, ox = r.U(0, 1500), oy = r.U(0, 1200), maxR = rad * REACH;
   const halo = wc(x, r, 0, 0, rad * 1.4, col, { layers: 22, alpha: Math.min(0.55, 0.02 * ITEM_OPACITY * washMul), ir: 0.5 });
@@ -103,7 +94,7 @@ function* paintDrop(x, r, rad, q, { col, lineCol, innerCol, blend = 'multiply', 
   yield;
   const current = tabulate(ox, oy);
   const parts = q * rad > 180 ? NEAR : FAR;
-  const skip = Math.max(1, Math.round(5 / (STEP * s * q))); // de un punto al siguiente, unos cinco píxeles
+  const skip = Math.max(1, Math.round(5 / (STEP * s * q)));
   const limit = (REACH * UNIT * 0.9) ** 2;
   x.save();
   x.globalCompositeOperation = blend; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = lineCol; x.scale(s, s);
@@ -132,7 +123,6 @@ function* paintDrop(x, r, rad, q, { col, lineCol, innerCol, blend = 'multiply', 
     if (i % 80 === 79) yield;
   }
   x.restore();
-  // el borde se pierde en el agua
   x.save();
   x.globalCompositeOperation = 'destination-in';
   const mask = x.createRadialGradient(0, 0, maxR * 0.68, 0, 0, maxR * 0.96);
@@ -143,7 +133,6 @@ function* paintDrop(x, r, rad, q, { col, lineCol, innerCol, blend = 'multiply', 
     x.fillStyle = rgba(lineCol, Math.min(1, r.U(0.2, 0.55) * ITEM_OPACITY * dotMul));
     x.beginPath(); x.arc(r.G() * rad * 1.04, r.G() * rad * 1.04, r.U(0.6, 2.6), 0, TAU); x.fill();
   }
-  // lo que se puede pulsar es la mancha del halo
   const xs = halo.map((p) => p[0]), ys = halo.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   x.canvas.hit = [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2];
@@ -164,22 +153,19 @@ function drawDrop({ ctx, t, sprite }, e, u, a) {
   return true;
 }
 
-// Reguero: la tinta de un agente corre por el papel mojado hasta los que ha lanzado, ancha al salir y afilada en punta por los dos cabos.
-// Son tres cintas, de la aguada al nervio, y unas gotas. El trazado se guarda mientras nada se mueva
-const RUN = 72, COATS = [[2.1, 0.17], [1.35, 0.2], [0.5, 0.42]]; // tramos del trazado; anchura y opacidad de cada cinta
-// cuánto queda del ancho en el punto f del trazado: a cero en los cabos, un pico corto al salir y uno largo al llegar
+const RUN = 72, COATS = [[2.1, 0.17], [1.35, 0.2], [0.5, 0.42]];
 export const tipOf = (f) => Math.min(1, f / 0.14) ** 0.8 * Math.min(1, (1 - f) / 0.45) ** 1.15;
 function runOf(e, p, px) {
   const dx = Math.round((e.x - p.x) * 32) / 32, dy = Math.round((e.y - p.y) * 32) / 32, grown = sstep(e.vis), was = e.run;
-  const thin = 1.3 / 2 ** (Math.round(Math.log2(px) * 3) / 3); // de lejos no baja de un píxel; a saltos, para no rehacerlo en cada paso del zoom
+  const thin = 1.3 / 2 ** (Math.round(Math.log2(px) * 3) / 3);
   if (was && was.dx === dx && was.dy === dy && was.u === p.u && was.thin === thin && was.grown === grown) return was;
   const seed = hashStr(e.id), r = rngf(seed), ph = r.U(0, 6), bend = seed % 2 ? 0.16 : -0.16;
   const ax = dx * 0.3 - dy * bend, ay = dy * 0.3 + dx * bend, bx = dx * 0.72 - dy * bend * 0.7, by = dy * 0.72 + dx * bend * 0.7;
   const at = (f) => { const m = 1 - f, a = 3 * m * m * f, b = 3 * m * f * f, c = f * f * f; return [a * ax + b * bx + c * dx, a * ay + b * by + c * dy]; };
   const pts = Array.from({ length: RUN + 1 }, (_, i) => at(i / RUN * grown));
-  const half = pts.map((_, i) => { // medio ancho en cada punto, con su dirección
+  const half = pts.map((_, i) => {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(RUN, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = i / RUN, g = f * grown;
-    const w = p.u * 0.36 * (0.95 * (1 - f) ** 1.5 + 0.13) * (1 + 0.22 * Math.sin(g * 19 + ph) + 0.12 * Math.sin(g * 43 + ph * 2)), k = Math.max(thin / 2, w) * tipOf(f) / l; // el pico va después del mínimo, para que de lejos tampoco se corte
+    const w = p.u * 0.36 * (0.95 * (1 - f) ** 1.5 + 0.13) * (1 + 0.22 * Math.sin(g * 19 + ph) + 0.12 * Math.sin(g * 43 + ph * 2)), k = Math.max(thin / 2, w) * tipOf(f) / l;
     return [(a[1] - b[1]) * k, (b[0] - a[0]) * k];
   });
   const coats = COATS.map(([k]) => {
@@ -215,9 +201,7 @@ export const ink = {
   reach: (e) => e.u * ITEM_SCALE * 2.9,
   paintStain,
   drawItem: drawDrop,
-  // aviso del borde, apuntando a la derecha: al estamparlo se gira hacia su proyecto
   paintNotice,
-  // lleva el color del padre y cambia con él; sale cuando los dos están pintados
   drawLink({ ctx, px }, e, p, importance, colors = COLORS) {
     if (!e.vis || !p.vis) return;
     const { coats, drops } = runOf(e, p, px), shown = sstep(p.vis), fill = (path, a) => { ctx.globalAlpha = a * shown; ctx.fill(path); };

@@ -1,4 +1,3 @@
-// Jardín: cielo de hora dorada, tres colinas y dientes de león. Cada agente es una mata en flor y un sendero de musgo la une a sus hilos.
 import { gardenHillY, gardenStemHeightFactor, sampleDist, solveGardenItems } from './item-layout.js';
 import { FLORA_META, drawSpeciesHead, drawBaseLeaf } from './flora.js';
 import { TAU, clamp, lerp, sstep, hexLum, rgba, mix, hashStr, rngf, mkCanvas, wc, wcBlob as bloom, stamp, softly, lightShaft, clusterVariation } from './math-art.js';
@@ -7,7 +6,6 @@ import { GARDEN_COLOR, ITEM_OPACITY } from '../../shared/palette.js';
 const MEADOW = [0.035, 0.045, 0.34, 0.26, 0.14];
 const wcBlob = (x, r, cx, cy, rx, ry, col, layers, alpha, ir) => bloom(x, r, cx, cy, rx, ry, col, layers, alpha, ir, MEADOW);
 
-// feather: cuánto se funde la cresta con lo de detrás, en píxeles
 function drawMeadowRidge(x, r, R, yFn, colTop, colBot, rimCol, rimAlpha, blurPx, feather) {
   x.save();
   const xMin = -R * 1.65, xMax = R * 1.65, yMax = R * 1.65;
@@ -17,7 +15,6 @@ function drawMeadowRidge(x, r, R, yFn, colTop, colBot, rimCol, rimAlpha, blurPx,
   const rg = x.createLinearGradient(0, yFn(0) - R * 0.08, 0, yFn(0) + R * 0.85);
   rg.addColorStop(0, colTop);
   rg.addColorStop(1, colBot);
-  // los mismos puntos ya sorteados: el fundido no cambia la forma
   softly(x, feather, (g) => {
     g.fillStyle = rg;
     g.beginPath();
@@ -101,8 +98,6 @@ function drawGracefulReed(x, bx, by, h, lean, col, tipCol, alpha) {
   x.restore();
 }
 
-// Deterministic dandelion seed variants: A (gossamer backlit), C (golden-hour silk), D (cupped botanical pappus).
-// Each seed draws from its own key-derived PRNG so appearance is 100% invariant across frames, reloads, and views.
 function drawDandelionGossamer(ctx, r, rk, alpha, windDir) {
   const rays = Math.round(r.U(13, 18));
   const haloR = rk * r.U(1.32, 1.56);
@@ -280,7 +275,6 @@ function paintSeed(x, kind, windDir) {
 function* paintStain(x, r, R, size, op, q) {
   const pxR = R * q;
 
-  // 1. Luminous Golden Hour sky wash
   const sky = x.createLinearGradient(-R * 0.50, -R * 1.18, R * 0.48, R * 0.44);
   sky.addColorStop(0, '#9fc4cb');
   sky.addColorStop(0.28, '#c2dbd9');
@@ -289,7 +283,6 @@ function* paintStain(x, r, R, size, op, q) {
   x.fillStyle = sky;
   x.fillRect(-size / 2, -size / 2, size, size);
 
-  // 2. Warm morning sun clearing pool (upper-right focal key light)
   const sg = x.createRadialGradient(R * 0.36, -R * 0.72, R * 0.04, R * 0.20, -R * 0.34, R * 1.22);
   sg.addColorStop(0, 'rgba(255,250,224,0.92)');
   sg.addColorStop(0.32, 'rgba(254,234,180,0.58)');
@@ -299,7 +292,6 @@ function* paintStain(x, r, R, size, op, q) {
   x.fillRect(-size / 2, -size / 2, size, size);
 
   yield;
-  // 3. Soft sky pigment blooms and sunlit cumulus wisps
   wcBlob(x, r, -R * 0.48, -R * 0.58, R * 0.62, R * 0.42, '#82b1be', 9, 0.044 * op, 0.45);
   wcBlob(x, r, -R * 0.50, -R * 0.06, R * 0.54, R * 0.34, '#e6b8a6', 8, 0.043 * op, 0.45);
   wcBlob(x, r, R * 0.46, -R * 0.34, R * 0.58, R * 0.44, '#f5d08e', 8, 0.052 * op, 0.44);
@@ -308,7 +300,6 @@ function* paintStain(x, r, R, size, op, q) {
   wcBlob(x, r, -R * 0.58, -R * 0.22, R * 0.32, R * 0.12, '#fff5e4', 6, 0.050 * op, 0.42);
 
   yield;
-  // 4. Volumetric converging morning sunbeams (soft halo + core shafts)
   x.save();
   x.globalCompositeOperation = 'screen';
   const rays = [
@@ -338,7 +329,6 @@ function* paintStain(x, r, R, size, op, q) {
   x.restore();
 
   yield;
-  // 5. Three sculpted rolling watercolor hills (midground locked to exact gardenHillY horizon)
   const ridgeBlur = clamp(pxR * 0.009, 1.2, 6);
   drawMeadowRidge(
     x, r, R,
@@ -357,13 +347,11 @@ function* paintStain(x, r, R, size, op, q) {
   );
 
   yield;
-  // 6. Sun-dappled watercolor pools on meadow slope
   wcBlob(x, r, R * 0.24, R * 0.44, R * 0.58, R * 0.26, '#cde088', 7, 0.054 * op, 0.42);
   wcBlob(x, r, -R * 0.44, R * 0.62, R * 0.52, R * 0.28, '#54754c', 7, 0.054 * op, 0.40);
   wcBlob(x, r, R * 0.05, R * 0.84, R * 0.64, R * 0.28, '#4a6b44', 6, 0.048 * op, 0.40);
 
   yield;
-  // 7. Flank ferns, feathered reeds, meadow grass sweep, and distant cream flecks
   for (const [bx, hF, arch] of [[-0.74, 0.36, 0.48], [-0.62, 0.42, 0.34], [0.64, 0.40, -0.38], [0.76, 0.32, -0.48]]) {
     drawArchedFern(x, bx * R, (gardenHillY(bx) + 0.22) * R, R * hF, arch, '#55784e', '#adc47c', 0.44);
   }
@@ -390,7 +378,6 @@ function* paintStain(x, r, R, size, op, q) {
   x.restore();
 
   yield;
-  // 8. Sunlit golden pollen bokeh and beam motes
   x.save();
   x.globalCompositeOperation = 'screen';
   for (let i = 0; i < 20; i++) {
@@ -412,7 +399,6 @@ function* paintStain(x, r, R, size, op, q) {
   x.restore();
 
   yield;
-  // 9. Fine watercolor paper granulation
   const grainSz = Math.max(1.2, R * 0.0028);
   for (let i = 0; i < 720; i++) {
     x.fillStyle = r.R() < 0.5
@@ -422,14 +408,11 @@ function* paintStain(x, r, R, size, op, q) {
   }
 }
 
-/* ───────── semillas de diente de león ─────────
-   Todo en radios de la mancha. Cada semilla cae lo más lejos posible de las demás: reparto parejo, sin grupos ni huecos. */
-
-const SEED_R = 0.021, SEED_ROOM = 0.084; // radio de una semilla y cielo que le toca a cada una
+const SEED_R = 0.021, SEED_ROOM = 0.084;
 function seedsOf(c) {
   const grown = c.items.reduce((n, e) => n + growthStep(e), 0);
   if (c.sky && c.sky.meadow === c.meadow && c.sky.grown === grown) return c.sky;
-  const pad = SEED_R * 1.15 + 0.012, edge = SEED_R * 2.3 + 0.02 + 0.019, top = c.profile.minTopY + SEED_R * 8; // arriba va el nombre
+  const pad = SEED_R * 1.15 + 0.012, edge = SEED_R * 2.3 + 0.02 + 0.019, top = c.profile.minTopY + SEED_R * 8;
   const flora = c.items.map((e) => { const [hw, h] = reachOf(e, c.Rt); return [e.lg[0], e.lg[1] - h / 2, hw * 0.92 + pad, h * 0.46 + pad]; });
   const free = (x, y) => y > top && y < gardenHillY(x) - SEED_R * 2.2 && sampleDist(c.edt, x, y) >= edge
     && flora.every(([fx, fy, rx, ry]) => ((x - fx) / rx) ** 2 + ((y - fy) / ry) ** 2 >= 1);
@@ -458,7 +441,7 @@ function seedsOf(c) {
 function drawSeeds({ ctx, t, sprite }, c) {
   const sky = seedsOf(c), v = clusterVariation(c.seed);
   sky.born ??= t;
-  const shown = sstep(clamp((t - sky.born) / 1.6, 0, 1)); // si cambia el reparto, unas se van mientras llegan las otras
+  const shown = sstep(clamp((t - sky.born) / 1.6, 0, 1));
   if (shown === 1) sky.before = null;
   const draw = (m, i, alpha) => {
     const scale = c.R * m.size / SEED_RK, s = sprite(`garden:seed:${m.kind}:${v.driftDir}`, SEED_BOX, SEED_BOX, (x) => paintSeed(x, m.kind, v.driftDir), 16, scale);
@@ -467,8 +450,6 @@ function drawSeeds({ ctx, t, sprite }, c) {
   sky.before?.forEach((m, i) => draw(m, i, 1 - shown));
   sky.seeds.forEach((m, i) => draw(m, i, shown));
 }
-
-/* ───────── sendero de musgo: matas sueltas, tréboles y rocío sobre una sombra muy leve ───────── */
 
 function paintMoss(x, dx, dy, R, seed) {
   const dist = Math.hypot(dx, dy), r = rngf(seed), sag = clamp(dist * 0.15, R * 0.032, R * 0.13), wobble = r.U(-0.28, 0.28) * sag;
@@ -511,12 +492,9 @@ function drawMoss({ ctx, sprite }, x1, y1, x2, y2, e, importance) {
   if (s) stamp(ctx, s, (x1 + x2) / 2, (y1 + y2) / 2, 0.86 + 0.14 * importance, R / Rt);
 }
 
-/* ───────── mata ───────── */
-
-const ITEM_SCALE = 1.28, U0 = 192; // hojas y flores se pintan a tamaño de agente y luego se escalan
+const ITEM_SCALE = 1.28, U0 = 192;
 const HEAD_BOX = U0 * 4.4;
 
-// Lo que distingue a cada mata: tallos, hojas y briznas, en unidades de su tamaño
 function plantOf(e) {
   const { Rt } = e.cluster, was = e.plant;
   if (was && was.species === e.species && was.lg === e.lg && was.Rt === Rt) return was;
@@ -535,7 +513,6 @@ function plantOf(e) {
 }
 const nearness = (e) => lerp(0.88, 1.05, clamp(0.32 + (e.lg[1] - gardenHillY(e.lg[0])) * 1.12, 0.32, 1));
 const stemHeight = (e, s, g) => Math.min(s.top, gardenStemHeightFactor(g, FLORA_META[e.species].heightMul) * s.tall * nearness(e));
-// Hasta dónde puede subir un tallo sin que su flor asome fuera de la mancha
 const CROWN = [[0, -1], [-0.7, -0.7], [0.7, -0.7], [-1, 0], [1, 0]];
 function roofOf(e, s) {
   const { edt, Rt } = e.cluster, u = e.u * ITEM_SCALE / Rt, f = s.open * nearness(e), [bx, by, hw, hh] = headBox(e.species, s.head, s.solid).map((v) => v * f);
@@ -547,7 +524,6 @@ function roofOf(e, s) {
   }
   return full * k;
 }
-// Sitio que llega a ocupar, en radios de la mancha: medio ancho y alto. Crece a saltos para que el cielo no baile
 const growthStep = (e) => Math.ceil(e.g * 4);
 function reachOf(e, Rt) {
   const u = e.u * ITEM_SCALE / Rt, near = nearness(e);
@@ -563,7 +539,6 @@ function paintHead(x, species, kind, solid, tint) {
   if (hexLum(tint) > 0.78) wc(x, r, 0, 0, U0 * 1.22, '#8b9db4', { layers: 5, alpha: 0.055, ir: 0.26 });
   drawSpeciesHead(x, r, U0, species, { tint, solid });
 }
-// Lo que ocupa cada flor, para saber dónde se puede pulsar. Se mide una vez en un lienzo diminuto
 const headBoxes = new Map();
 function headBox(species, kind, solid) {
   const key = `${species}:${kind}:${solid}`;
@@ -639,7 +614,6 @@ function paintShade(x) {
   g.addColorStop(0, 'rgba(46,66,40,0.36)'); g.addColorStop(0.55, 'rgba(70,94,56,0.14)'); g.addColorStop(1, 'rgba(70,94,56,0)');
   x.fillStyle = g; x.fillRect(-1, -1, 2, 2);
 }
-// Todos los tallos de la mata de una vez, oscuros al pie y claros arriba; de lejos basta una línea
 function drawStems(ctx, stems, y, tall, w, a, px) {
   const g = ctx.createLinearGradient(0, y, 0, y - tall);
   g.addColorStop(0, '#2e4730'); g.addColorStop(0.5, '#4d6c4d'); g.addColorStop(1, '#6f8e6f');
@@ -666,9 +640,6 @@ function drawStems(ctx, stems, y, tall, w, a, px) {
   ctx.restore();
 }
 
-/* ───────── escena ───────── */
-
-// Hierba alta del primer plano y un velo de sol
 const GRASS = ['#8eb064', '#4d7044', '#3d5e38'];
 const grassOf = (c) => {
   if (c.grass) return c.grass;
@@ -681,7 +652,7 @@ const grassOf = (c) => {
 function drawForeground({ ctx, t, px }, c) {
   const { x, y, R } = c;
   ctx.save();
-  ctx.lineCap = 'round'; ctx.globalAlpha = 0.58 * clamp(R * px / 60 - 0.5, 0, 1); // de lejos no llega a un píxel
+  ctx.lineCap = 'round'; ctx.globalAlpha = 0.58 * clamp(R * px / 60 - 0.5, 0, 1);
   if (ctx.globalAlpha > 0) grassOf(c).forEach((b, i) => {
     const gx = x + b.x * R, gy = y + b.y * R, h = b.h * R, lean = (b.lean + Math.sin(t * 0.65 + i * 0.7) * 0.05) * h;
     ctx.strokeStyle = GRASS[b.col]; ctx.lineWidth = Math.max(1.1, R * b.w);
@@ -694,7 +665,6 @@ function drawForeground({ ctx, t, px }, c) {
   ctx.restore();
 }
 
-// Una flor cuyo tallo sale hacia donde está su proyecto
 function paintNotice(x, r, col) {
   x.lineCap = 'round';
   for (let i = 0; i < 5; i++) {
@@ -712,7 +682,7 @@ export const garden = {
   rim: 'rgba(122,144,104,0.28)',
   fallback: 'rgba(130,174,116,0.22)',
   clip: true,
-  flat: 0.52, // las ondas caen sobre el prado, visto en escorzo
+  flat: 0.52,
   spot: 'lg',
   arrange(c, saved) {
     const items = c.items.map((e) => ({ id: e.id, u: e.u, heightMul: FLORA_META[e.species].heightMul, ltX: e.lt[0] }));
@@ -722,7 +692,6 @@ export const garden = {
   reach: (e) => Math.max(...reachOf(e, 1)),
   paintStain,
   drawItem: drawPlant,
-  // aviso del borde, apuntando a la derecha: al estamparlo se gira hacia su proyecto
   paintNotice,
   drawLink(view, e, parent, importance) {
     const foot = (k) => k.y + k.u * 0.06;

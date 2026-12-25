@@ -1,4 +1,3 @@
-// Rutas de las dos vistas, iguales en el servidor web (server.mjs) y en la vista embebida (mcp.mjs).
 import { searchActivity } from './activity.mjs';
 import { release } from './claims.mjs';
 import { openInEditor, openPlan } from './editor.mjs';
@@ -11,7 +10,6 @@ import { HOUR, isVirtualCwd, pathKey } from './util.mjs';
 
 export class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
-/** Lo de las últimas 24 horas de las conversaciones más recientes, en orden. */
 function recentHistory(sessions, now = Date.now()) {
   const since = now - 24 * HOUR, events = [];
   for (const s of sessions.filter((x) => x.lastActive >= since).slice(0, 150)) {
@@ -46,15 +44,13 @@ export function createApi({ dir, config, getState, getFocus = () => null, onChan
       return out;
     } },
     '/api/open-editor': { POST: (_, { cwd = '', file = '' }) => {
-      // solo carpetas que ya se ven en el lienzo
       if (!cwd || isVirtualCwd(cwd) || !getState().sessions.some((s) => s.cwd && pathKey(s.cwd) === pathKey(cwd))) throw new ApiError(403, 'esa carpeta no es de ningún agente del lienzo');
-      const out = openInEditor(String(cwd), config.get().editor, folders.now(String(file))); // el archivo se apuntó con la ruta que tenía entonces
+      const out = openInEditor(String(cwd), config.get().editor, folders.now(String(file)));
       if (!out.ok) throw new ApiError(400, out.error);
       return out;
     } },
   };
 
-  /** { status, data } */
   return function api({ route, method = 'GET', body = null }) {
     try {
       const url = new URL(String(route), 'http://x'), found = Object.hasOwn(routes, url.pathname) && routes[url.pathname];

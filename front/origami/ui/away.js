@@ -1,4 +1,3 @@
-// "Mientras no estabas": coming back after a while, what stopped to wait for you and what finished. Agent Canvas decides which.
 import { awayNews, watchReturn } from '../../../shared/away.js';
 import { agoText, lasting } from '../../../shared/format.js';
 import { isAlertStatus, pigmentOf } from '../../../shared/palette.js';

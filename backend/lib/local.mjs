@@ -1,4 +1,3 @@
-// Modelos locales cargados en Ollama y LM Studio. Solo se pregunta a esta misma máquina.
 import { SEC } from './util.mjs';
 
 const EVERY = 4 * SEC;
@@ -9,7 +8,7 @@ export function normalizeLocalUrl(raw, fallback) {
   try {
     const u = new URL(whole ? s : `http://${s}`);
     if (!whole && !/:\d+(\/|$)/.test(s)) u.port = new URL(fallback).port;
-    if (/^(0\.0\.0\.0|\[::\])$/.test(u.hostname)) u.hostname = '127.0.0.1'; // escucha en todas las direcciones, también en esta
+    if (/^(0\.0\.0\.0|\[::\])$/.test(u.hostname)) u.hostname = '127.0.0.1';
     return /^https?:$/.test(u.protocol) && LOOPBACK.has(u.hostname) ? u.origin : null;
   } catch { return null; }
 }
@@ -23,7 +22,7 @@ const SERVERS = {
 };
 
 let list = [], asked = 0;
-const since = new Map(); // id -> cuándo se vio cargado
+const since = new Map();
 async function poll(now) {
   const urls = localUrls(), out = [];
   await Promise.all(Object.entries(SERVERS).map(async ([id, server]) => {
@@ -31,7 +30,7 @@ async function poll(now) {
     try {
       const r = await fetch(urls[id] + server.path, { signal: AbortSignal.timeout(700), redirect: 'error' });
       for (const model of r.ok ? server.models(await r.json()) : []) out.push({ id: `local:${id}:${model}`, title: `${server.label} · ${model}`, model });
-    } catch { /* no está en marcha */ }
+    } catch { }
   }));
   for (const id of since.keys()) if (!out.some((m) => m.id === id)) since.delete(id);
   list = out.sort((a, b) => (a.id < b.id ? -1 : 1)).map((m) => {
@@ -39,7 +38,6 @@ async function poll(now) {
     return { ...m, kind: 'local', tool: 'local', project: 'Local', cwd: 'local:ias', state: 'working', steps: 0, events: [], firstActive: since.get(m.id), lastActive: since.get(m.id) };
   });
 }
-/** Los que estaban cargados la última vez que se preguntó; se vuelve a preguntar en segundo plano. */
 export function localModels(now = Date.now()) {
   if (now - asked > EVERY) { asked = now; poll(now); }
   return list;

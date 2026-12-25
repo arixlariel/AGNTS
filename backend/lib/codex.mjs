@@ -1,4 +1,3 @@
-// Codex: registros en ~/.codex/sessions y nombres de las conversaciones en session_index.jsonl.
 import path from 'node:path';
 import { asks, commandLine, event, isNoise, plain, toolEvent } from './events.mjs';
 import { closeCalls, createLogReader, listFiles } from './logs.mjs';
@@ -8,8 +7,6 @@ import { MIN, base, clip, fromFileUri, stat, toolDirs } from './util.mjs';
 export const codexDirs = (opts) => toolDirs('codex', 'CODEX_HOME', opts);
 export const codexRoots = (opts) => codexDirs(opts).filter((d) => stat(path.join(d, 'sessions'))?.isDirectory());
 
-/* ───────── registro ───────── */
-// Lo que interesa se reconoce en la cabecera; el resto (salidas de comandos, imágenes, razonamiento) son cientos de MB
 const WANTED = /"type":"(session_meta|turn_context|compacted)"|"type":"event_msg","payload":\{"type":"(task_started|task_complete|turn_aborted|token_count|item_completed|thread_settings_applied)"|"type":"response_item","payload":\{"type":"(message|function_call|custom_tool_call|local_shell_call)"/;
 const UNWANTED_ITEM = /"item":\{"type":"(Extension|UserMessage|AgentMessage|Reasoning)"/;
 const ANSWER = /"type":"(?:custom_tool|function)_call_output"[^{}]*?"call_id":"([^"]+)"/;
@@ -20,7 +17,7 @@ function skip(head, b) {
   const done = head.match(ANSWER);
   if (done) { const e = b.calls.get(done[1]); if (e) { delete e.open; b.calls.delete(done[1]); } b.last = Date.parse(head.match(STAMP)?.[1]) || b.last; return true; }
   const ext = head.match(EXTENSION);
-  if (ext) { // búsquedas en internet e imágenes: basta con la cabecera
+  if (ext) {
     const image = /image/i.test(ext[1]);
     act(b, toolEvent(Date.parse(head.match(STAMP)?.[1]) || b.last, image ? 'image_generation' : 'web_search', { query: ext[2] ? JSON.parse(Buffer.from(ext[2], 'latin1').toString()) : '' }));
     return true;
@@ -28,7 +25,6 @@ function skip(head, b) {
   return !WANTED.test(head) || UNWANTED_ITEM.test(head);
 }
 
-/** Una llamada «exec» es un programa que usa otras herramientas: lo que hace de verdad la sustituye en cuanto se sabe. */
 function act(b, e) {
   if (!b.open) return;
   const i = b.events.length - 1, prev = b.events[i];
@@ -39,7 +35,6 @@ function act(b, e) {
   } else b.events.push(e);
 }
 
-// al cerrar el turno se matan los servidores que dejó abiertos: eso no es un error
 const fail = (b, t, text) => { if (b.open) b.events.push(event(t, 'err', text, { of: b.events.at(-1)?.text })); };
 
 const LIMIT = { h5: 'Límite de 5h', week: 'Límite semanal' };
@@ -89,7 +84,7 @@ function take(b, j) {
       } else if (p.error) b.events.push(event(t, 'err', p.error.message || 'El turno acabó con un error', { end: true }));
       else {
         const last = b.events.at(-1), end = { end: true, ask: asks(text.trim()) };
-        if (text && last?.kind === 'say') Object.assign(last, end); // el mensaje final ya está apuntado
+        if (text && last?.kind === 'say') Object.assign(last, end);
         else b.events.push(event(t, 'done', p.type === 'turn_aborted' ? 'Interrumpido' : text || 'Turno completado', end));
       }
       return;
@@ -104,12 +99,11 @@ function take(b, j) {
       }
       if (!sum) return;
       const now = [sum.total_tokens || 0, sum.cached_input_tokens || 0, sum.input_tokens || 0], was = b.sum && b.sum[0] <= now[0] ? b.sum : [0, 0, 0];
-      // antes del primer turno, el acumulado es el de la conversación de la que se bifurcó
       if (b.begun && now[0] > was[0]) b.usage.push([t, ...now.map((v, i) => v - was[i])]);
       b.sum = now;
       return;
     }
-    case 'thread_settings_applied': { // al cambiar de modelo o de esfuerzo, sin esperar al siguiente turno
+    case 'thread_settings_applied': {
       const { model, reasoning_effort: effort } = p.thread_settings || {};
       b.model = model || b.model; b.effort = effort || b.effort;
       return;
@@ -121,7 +115,7 @@ function take(b, j) {
       else if (p.role === 'user' && !isNoise(text)) { b.events.push(event(t, 'user', text)); b.asked ||= clip(text, 70); }
       return;
     }
-    default: { // function_call, custom_tool_call, local_shell_call
+    default: {
       b.steps++;
       let input = p.action || p.input;
       if (p.arguments != null) { try { input = JSON.parse(p.arguments); } catch { input = String(p.arguments); } }
@@ -137,10 +131,9 @@ function take(b, j) {
 
 const logs = createLogReader({ skip, take });
 
-/* ───────── conversaciones ───────── */
 const names = (dir) => readCached(path.join(dir, 'session_index.jsonl'), new Map(), (text) => {
   const out = new Map();
-  for (const l of text.split('\n')) { try { const j = JSON.parse(l); out.set(j.id, j.thread_name); } catch { /* línea a medio escribir */ } }
+  for (const l of text.split('\n')) { try { const j = JSON.parse(l); out.set(j.id, j.thread_name); } catch { } }
   return out;
 });
 
@@ -153,13 +146,11 @@ export function collectCodex(now, since) {
     all.push(...files);
     for (const f of files) {
       const b = logs.read(f, now), m = b.meta;
-      // «guardian» son las revisiones internas que Codex se hace a sí mismo
       if (!m || /guardian/i.test(m.kind)) continue;
       const quiet = now - f.mtime, last = b.events.at(-1), waitingFor = last?.kind === 'ask' && last.open ? 'answer' : '';
       out.push({
         b, id: `codex:${m.id}`, tool: 'codex', cwd: b.cwd, model: b.model,
         title: title.get(m.id) || b.asked || base(b.cwd), lastActive: b.last || f.mtime,
-        // Codex no avisa si se cierra a medias: un turno abierto se da por parado tras 10 min callado, o una hora si hay un comando en marcha
         waitingFor, working: b.open && !waitingFor && quiet < (b.calls.size ? 60 : 10) * MIN,
         ...(m.parent && { parentId: `codex:${m.parent}` }),
       });

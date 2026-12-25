@@ -1,4 +1,3 @@
-// APIs de modelos: las que tienen clave en el entorno (se mira solo si existe, nunca su valor) y las que llama un agente desde la terminal.
 import { actOf, splitTool } from '../../shared/tools.js';
 import { MIN } from './util.mjs';
 
@@ -17,7 +16,6 @@ const APIS = [
 ];
 const START = Date.now();
 
-/** Nombre de cada variable con clave de API que hay en el entorno. */
 export const apiKeyNames = (env = process.env) => APIS.flatMap(([id, label, vars]) => {
   const name = vars.find((v) => env[v]?.trim());
   return name ? [{ id, label, name }] : [];
@@ -28,7 +26,6 @@ export const configuredApis = (env) => apiKeyNames(env).map(({ id, label, name }
   model: name, state: 'idle', steps: 0, events: [], firstActive: START, lastActive: START,
 }));
 
-/** Una por cada API a la que un agente ha llamado en los últimos 15 min. */
 export function calledApis(sessions, now = Date.now()) {
   return sessions.flatMap((s) => {
     if (s.kind === 'api' || s.kind === 'local') return [];

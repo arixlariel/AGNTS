@@ -1,4 +1,3 @@
-// Ajustes del usuario: umbral del aviso de contexto y editor preferido. Se guardan en canvas.config.json.
 import path from 'node:path';
 import { DEFAULT_CONTEXT_WARN_TOKENS } from '../../shared/status.js';
 import { readJsonCached, writeJsonAtomic } from './storage.mjs';

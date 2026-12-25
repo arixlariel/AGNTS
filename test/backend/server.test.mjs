@@ -1,4 +1,3 @@
-// El servidor de verdad, en un puerto al azar: seguridad y flujos completos.
 import { HOME, ROOT, iso, jsonl, project, put, run } from './home.mjs';
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,7 +45,6 @@ test('no sale de public/ y ninguna dirección rara lo tumba', async () => {
   for (const [p, status] of [['/%E0%A4%A', 400], ['//', 400], ['/..%2fpackage.json', 404], ['/%2e%2e/%2e%2e/package.json', 404], ['/..%5cpackage.json', 404], ['/server.mjs', 404], ['/app.js%00.html', 404], ['/index.html::$DATA', 404], ['/api/', 404], ['/api/__proto__', 404], ['/api/session', 400]]) {
     assert.equal((await call(p)).status, status, p);
   }
-  // sin las comodidades de un cliente HTTP
   const raw = (text) => new Promise((resolve) => { const s = net.connect(PORT, '127.0.0.1', () => s.end(text)); let out = ''; s.on('data', (c) => { out += c; }); s.on('close', () => resolve(out)); s.on('error', () => resolve(out)); });
   assert.match(await raw('GET /../../package.json HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n'), /^HTTP\/1\.1 404/);
   assert.match(await raw('GET http://[ HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n'), /^HTTP\/1\.1 400/);
@@ -59,7 +57,6 @@ test('ninguna web abierta en el navegador puede leer, mandar ni enmarcar nada', 
     for (const p of ['/', '/api/state', '/events', '/api/config']) assert.equal((await call(p, { headers })).status, 403, `${p} ${JSON.stringify(headers)}`);
   }
   assert.equal((await call('/api/state', { headers: { host: `localhost:${PORT}`, origin: `http://localhost:${PORT}`, 'sec-fetch-site': 'same-origin' } })).status, 200);
-  // un enlace de otra web sí abre la página, pero no los datos
   const link = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' };
   assert.deepEqual(await Promise.all(['/', '/api/state', '/%61pi/state', '/events'].map(async (p) => (await call(p, { headers: link })).status)), [200, 403, 403, 403]);
   const { headers } = await call('/');

@@ -14,7 +14,7 @@ test('Caudal: las tres columnas suman lo mismo y caben en el alto, con todos los
   assert.equal(sum(L.talks), L.total);
   assert.equal(L.projects.length, 9);
   assert.ok(L.talks.every((c) => c.y >= -0.01 && c.y + c.h <= 800.01));
-  assert.equal(layoutFlow(rows, 800, { window: 'h5' }), null); // nada en 5 h
+  assert.equal(layoutFlow(rows, 800, { window: 'h5' }), null);
 });
 
 test('Caudal: las tres columnas van de arriba abajo, también si tienen un solo nodo', () => {
@@ -33,11 +33,10 @@ test('Caudal: cada herramienta de un proyecto enseña a quien más gasta, el res
   const big = Array.from({ length: 6 }, (_, i) => row(`a${i}`, 'antigravity', 'p', 1000 - i));
   const small = [row('c0', 'claude', 'p', 300), ...Array.from({ length: 30 }, (_, i) => row(`x${i}`, 'claude', 'p', 1))];
   const L = layoutFlow([...big, ...small], 800);
-  assert.ok(L.talks.some((c) => c.id === 'c0')); // aunque todo lo de Antigravity gaste más
-  assert.equal(L.talks.length, big.length + 2); // los seis y c0 pasan del 2 % de su proyecto
+  assert.ok(L.talks.some((c) => c.id === 'c0'));
+  assert.equal(L.talks.length, big.length + 2);
   const rest = L.talks.find((c) => c.id === 'rest:p');
   assert.equal(rest.n, small.length - 1);
-  // cada conversación suma lo mismo a los dos lados y en su herramienta
   const parts = L.ribbons.filter((r) => !r.side).flatMap((r) => r.parts.map((q) => ({ ...q, tool: r.tool })));
   for (const c of L.talks) for (const list of [parts, L.ribbons.filter((r) => r.side)]) assert.equal(list.filter((q) => q.talk === c.id).reduce((n, q) => n + q.v, 0), c.v);
   assert.deepEqual(parts.filter((q) => q.talk === 'c0').map((q) => q.tool), ['claude']);
@@ -46,10 +45,10 @@ test('Caudal: cada herramienta de un proyecto enseña a quien más gasta, el res
 test('Caudal: sale con su nombre todo el que gasta un 2 % de su proyecto, sin tope', () => {
   const rows = [...Array.from({ length: 40 }, (_, i) => row(`m${i}`, 'antigravity', 'p', 100)), ...Array.from({ length: 30 }, (_, i) => row(`n${i}`, 'antigravity', 'p', 5)), row('solo', 'claude', 'otro', 3)];
   const L = layoutFlow(rows, 900);
-  assert.equal(L.talks.filter((c) => c.project === 'p' && !c.id.startsWith('rest:')).length, 40); // 100 de 4150 es un 2,4 %
+  assert.equal(L.talks.filter((c) => c.project === 'p' && !c.id.startsWith('rest:')).length, 40);
   assert.equal(L.talks.find((c) => c.id === 'rest:p').n, 30);
   assert.ok(L.talks.find((c) => c.id === 'rest:p').more);
-  assert.ok(naturalHeight(rows) > 900); // no cabe en una pantalla: se desplaza
+  assert.ok(naturalHeight(rows) > 900);
 });
 
 test('Caudal: un subagente va detrás de su padre, con sangría, y arrastra a su padre aunque gaste poco', () => {

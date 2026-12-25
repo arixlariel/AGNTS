@@ -1,4 +1,3 @@
-// Consultas para agentes: qué hacen los demás, ficha de un proyecto y relevo de una conversación. Las usan cli.mjs y mcp.mjs.
 import { isAlertStatus } from '../../shared/palette.js';
 import { claim, claimIsFor, listClaims, moveClaims, release } from './claims.mjs';
 import { createFolders } from './folders.mjs';
@@ -39,7 +38,6 @@ function status(snap, { tool = '', project = '', onlyActive = false } = {}) {
   };
 }
 
-/** Conversaciones de un proyecto, la más reciente primero: por su ruta, por su nombre o por parte de él. */
 function inProject(snap, { cwd, project }) {
   const all = agents(snap), hint = String(cwd || project || '').trim();
   if (!hint) return [];
@@ -71,7 +69,6 @@ function handoff(snap, { id = '', project, cwd, limit = 25 } = {}) {
   };
 }
 
-/** Conversaciones sin un nombre de verdad, con lo que se pidió en ellas, para que un agente se lo ponga. */
 function unnamed(snap) {
   const list = agents(snap).filter((s) => s.kind === 'agent' && isRaw(s.title));
   return { ok: true, sessions: list.map((s) => ({ ...pick(s, ['id', 'project', 'title']), asked: eventsOf(s).filter((e) => e.kind === 'user').slice(0, 5).map((e) => clip(e.text, 300)) })) };
@@ -81,7 +78,6 @@ function rename(snap, { id = '', name = '' }) {
   return s ? setName(id, name, s.title) : { ok: false, error: `sesión no encontrada: ${id}` };
 }
 
-/** Operaciones disponibles, iguales desde la terminal y desde MCP. */
 export function createOffice({ dir, snapshot }) {
   const folders = createFolders(dir);
   const today = (a = {}) => ({ ...a, ...(a.cwd && { cwd: folders.now(a.cwd) }), ...(a.project && { project: folders.now(a.project) }) });

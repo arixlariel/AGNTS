@@ -1,8 +1,5 @@
-// Piezas del lienzo que se pueden probar sin navegador: el guardado de posiciones y el motor de dibujos.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-
-/* ───── guardado ───── */
 
 const memory = new Map();
 globalThis.localStorage = { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v) };
@@ -81,8 +78,6 @@ test('si el servidor se cae mientras guarda, lo pendiente va con lo siguiente', 
   store.flush();
   assert.deepEqual(posts, [{ 'pos2:dir:/b': [3, 3], 'pos2:dir:/a': [1, 1] }]);
 });
-
-/* ───── motor de dibujos ───── */
 
 let alive = 0;
 globalThis.document = { createElement() {

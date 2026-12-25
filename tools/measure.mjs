@@ -1,4 +1,3 @@
-// Image metrics that run inside the browser: PSNR, SSIM, mean colour error (CIE76 ΔE), edge correlation and histogram overlap.
 export async function measureInPage({ a, b, regions, W, H }) {
   const load = async (url) => { const i = new Image(); i.src = url; await i.decode(); const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0, W, H); return g.getImageData(0, 0, W, H).data; };
   const [A, B] = [await load(a), await load(b)];

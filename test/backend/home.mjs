@@ -1,4 +1,3 @@
-// Carpeta de usuario falsa. Hay que importarla antes que nada de lib/: así ninguna prueba lee ni escribe nada de verdad.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,17 +14,14 @@ process.on('exit', () => fs.rmSync(HOME, { recursive: true, force: true, maxRetr
 
 export const iso = (t) => new Date(t).toISOString();
 export const jsonl = (list) => list.map((x) => `${JSON.stringify(x)}\n`).join('');
-/** Escribe un archivo en la carpeta falsa y devuelve su ruta. */
 export function put(rel, content) {
   const file = path.join(HOME, ...rel.split('/'));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, content);
   return file;
 }
-/** Carpeta de proyecto dentro de la falsa. */
 export const project = (name) => { const dir = path.join(HOME, 'code', name); fs.mkdirSync(dir, { recursive: true }); return dir; };
 
-/** Lanza un programa del repositorio y espera a que acabe. */
 export const run = (args) => new Promise((resolve) => {
   const p = spawn(process.execPath, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] }), out = { stdout: '', stderr: '' };
   for (const k of ['stdout', 'stderr']) p[k].on('data', (c) => { out[k] += c; });

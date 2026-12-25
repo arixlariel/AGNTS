@@ -1,20 +1,18 @@
-// The tracer, its noise filter and the developing of the picture, in WGSL.
-
-const FRAME = /* wgsl */ `
+const FRAME = `
 struct Frame {
-  eye: vec4f,      // xyz, lens radius
-  ahead: vec4f,    // xyz, focus distance
-  right: vec4f,    // xyz scaled by the half width of the view
-  up: vec4f,       // xyz scaled by the half height of the view
-  sun: vec4f,      // direction, cosine of its half angle
-  sunLight: vec4f, // irradiance, floor height
-  sky: vec4f,      // radiance, total light power
-  ground: vec4f,   // colour of the sheet, unused
-  size: vec4u,     // width, height, pass, lights
-  band: vec4u,     // first row, step of the filter, samples so far, unused
+  eye: vec4f,
+  ahead: vec4f,
+  right: vec4f,
+  up: vec4f,
+  sun: vec4f,
+  sunLight: vec4f,
+  sky: vec4f,
+  ground: vec4f,
+  size: vec4u,
+  band: vec4u,
 };`;
 
-export const TRACE = /* wgsl */ `${FRAME}
+export const TRACE = `${FRAME}
 struct Node { lo: vec3f, first: u32, hi: vec3f, count: u32 };
 struct Tri { a: vec4f, e1: vec4f, e2: vec4f };
 struct Attr { n0: vec4f, n1: vec4f, n2: vec4f, v: vec4f };
@@ -104,7 +102,6 @@ fn basis(n: vec3f) -> mat3x3f {
   return mat3x3f(vec3f(1.0 + s * n.x * n.x * a, s * b, -s * n.x), vec3f(b, s + n.y * n.y * a, -n.y), n);
 }
 
-/** Slow unevenness, so that nothing has one tone or one shine all over. */
 fn mottle(p: vec3f) -> f32 {
   return sin(p.x * 1.7 + sin(p.z * 2.3)) * sin(p.z * 1.3 + sin(p.y * 2.9)) * sin(p.y * 2.1 + sin(p.x * 1.1));
 }
@@ -169,7 +166,6 @@ fn sheet(o: vec3f, d: vec3f, t: f32) -> Surface {
 fn fresnel(f0: vec3f, c: f32) -> vec3f { return f0 + (1.0 - f0) * pow(1.0 - clamp(c, 0.0, 1.0), 5.0); }
 fn lambda(c: f32, a2: f32) -> f32 { return (sqrt(1.0 + a2 * (1.0 - c * c) / max(c * c, 1e-6)) - 1.0) * 0.5; }
 
-/** What a surface sends towards v of light coming from l, times the cosine of l. */
 fn brdf(s: Surface, v: vec3f, l: vec3f) -> vec3f {
   let nl = dot(s.n, l);
   let nv = max(dot(s.n, v), 1e-3);
@@ -244,7 +240,6 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   let ndc = (vec2f(px) + jitter) / vec2f(F.size.xy) * 2.0 - 1.0;
   var d = normalize(F.ahead.xyz + F.right.xyz * ndc.x - F.up.xyz * ndc.y);
   var o = F.eye.xyz;
-  // a lens with a size: what lies off the focus plane softens, as in a photograph of something small
   let focus = o + d * (F.ahead.w / dot(d, F.ahead.xyz));
   let lr = sqrt(rnd()) * F.eye.w;
   let lp = 2.0 * PI * rnd();
@@ -280,7 +275,6 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let pSpec = mix(clamp(dot(fresnel(f0, nv), vec3f(0.333)) * (1.5 - s.rough), 0.06, 0.5), 1.0, s.metal);
     var l: vec3f;
     if (rnd() < pSpec) {
-      // a half vector among those that can be seen
       let a = max(s.rough * s.rough, 0.02);
       let m = basis(s.n);
       let ve = normalize((transpose(m) * v) * vec3f(a, a, 1.0));
@@ -330,7 +324,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   }
 }`;
 
-export const DENOISE = /* wgsl */ `${FRAME}
+export const DENOISE = `${FRAME}
 @group(0) @binding(0) var<uniform> F: Frame;
 @group(0) @binding(1) var<storage, read> noisy: array<vec4f>;
 @group(0) @binding(2) var<storage, read> paint: array<vec4f>;
@@ -339,7 +333,6 @@ export const DENOISE = /* wgsl */ `${FRAME}
 
 fn lit(i: u32) -> vec3f { return noisy[i].rgb / noisy[i].w / (paint[i].rgb + 0.02); }
 
-// An a-trous pass over the light alone (the grain of each material is divided out and put back after).
 @compute @workgroup_size(8, 8)
 fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2i(F.size.xy);
@@ -370,7 +363,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   into[i] = vec4f(out * (paint[i].rgb + 0.02), 1.0);
 }`;
 
-export const PRESENT = /* wgsl */ `${FRAME}
+export const PRESENT = `${FRAME}
 @group(0) @binding(0) var<uniform> F: Frame;
 @group(0) @binding(1) var<storage, read> sum: array<vec4f>;
 @group(0) @binding(2) var<storage, read> clean: array<vec4f>;
@@ -382,11 +375,9 @@ export const PRESENT = /* wgsl */ `${FRAME}
 fn at(p: vec2i) -> vec3f {
   let q = clamp(p, vec2i(0), vec2i(F.size.xy) - 1);
   let i = u32(q.y) * F.size.x + u32(q.x);
-  // the filter gives way to what was really seen as samples add up
   return mix(clean[i].rgb, sum[i].rgb / sum[i].w, smoothstep(24.0, 300.0, sum[i].w));
 }
 
-/** Khronos PBR neutral, as Blender's view of the same name. */
 fn develop(c: vec3f) -> vec3f {
   let x = min(c.r, min(c.g, c.b));
   let offset = select(0.04, x - 6.25 * x * x, x < 0.08);
@@ -403,7 +394,6 @@ fn develop(c: vec3f) -> vec3f {
 @fragment fn fs(@builtin(position) xy: vec4f) -> @location(0) vec4f {
   let p = vec2i(xy.xy);
   var c = at(p);
-  // the narrow plane of focus of a photograph of something small: sharp across the middle, soft above and below
   let band = smoothstep(0.24, 0.55, abs(xy.y / f32(F.size.y) - 0.53));
   if (band > 0.0) {
     let reach = band * f32(F.size.y) * 0.0062;
@@ -415,7 +405,6 @@ fn develop(c: vec3f) -> vec3f {
     }
     c = soft / 19.0;
   }
-  // a little light spills around what is brighter than paper
   var glow = vec3f(0.0);
   let r = i32(max(3.0, f32(F.size.y) / 150.0));
   for (var k = 0; k < 8; k++) {
@@ -427,17 +416,15 @@ fn develop(c: vec3f) -> vec3f {
   let uv = xy.xy / vec2f(F.size.xy);
   c *= mix(1.04, 0.84, smoothstep(0.25, 1.15, distance(uv, vec2f(0.32, 0.22))));
   c = develop(max(c, vec3f(0.0)));
-  // the colours of painted card, a touch richer
   c = clamp(mix(vec3f(dot(c, vec3f(0.21, 0.72, 0.07))), c, 1.12), vec3f(0.0), vec3f(1.0));
   var out = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
-  // film grain, fixed in place so that the picture rests
   let h = fract(sin(dot(xy.xy, vec2f(12.9898, 78.233))) * 43758.5453);
   let h2 = fract(sin(dot(xy.xy, vec2f(39.3468, 11.135))) * 24634.6345);
   out += (h + h2 - 1.0) * 0.012;
   return vec4f(out, 1.0);
 }`;
 
-export const LIVELY = /* wgsl */ `${FRAME}
+export const LIVELY = `${FRAME}
 struct Body { model: mat4x4f, color: vec4f, emit: vec4f };
 @group(0) @binding(0) var<uniform> F: Frame;
 @group(0) @binding(1) var<storage, read> paint: array<vec4f>;

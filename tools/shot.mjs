@@ -1,4 +1,3 @@
-// node tools/shot.mjs <url> <out.png> [width height]: one capture, printing any error of the page.
 import { chromium } from 'playwright';
 import { launchArgs } from './browser.mjs';
 const [url, out, w = 1344, height = 756] = process.argv.slice(2);

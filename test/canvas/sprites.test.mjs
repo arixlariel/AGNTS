@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSprites } from '../../front/canvas/sprites.js';
 
-// Lo justo de un navegador para que se pueda «pintar» sin él
 const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
 

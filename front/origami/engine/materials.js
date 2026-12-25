@@ -1,15 +1,11 @@
-// Paper, concrete, wood, brass, copper, wax and lamp light. What stands still is lit by the lightmaps baked in
-// Blender (tools/origami); what moves or changes is lit by an even sky. The sun is live for both.
 import * as THREE from 'three/webgpu';
 import { float, mix, normalWorld, texture, uv, vec3 } from 'three/tsl';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { BAKED, COLORS, LAMP, RANGE, SKY } from '../data/look.js';
 
 const ASSETS = new URL('../assets/', import.meta.url);
-/** What an even sky above and the lit paper below send to a face, by how much it looks up. */
 const ambient = () => mix(vec3(0.49, 0.47, 0.43), vec3(...SKY), normalWorld.y.mul(0.5).add(0.5)).mul(Math.PI);
 
-/** Washi stretched on a frame of thin slats. */
 function washi() {
   const el = document.createElement('canvas'); el.width = el.height = 128;
   const g = el.getContext('2d'), glow = g.createRadialGradient(64, 70, 4, 64, 64, 96);
@@ -20,7 +16,6 @@ function washi() {
   return t;
 }
 
-/** Loads the grain, the lightmaps and where each corner lands on them. Without them the page still draws, unbaked. */
 export async function createMaterials(renderer) {
   const loader = new THREE.TextureLoader(), at = (name) => new URL(name, ASSETS).href;
   const load = async (name, { colour = false, repeat = false } = {}) => {
@@ -57,7 +52,6 @@ export async function createMaterials(renderer) {
   const grained = (name, extra) => {
     const [map, normalMap, depth] = grain[name], paper = name.startsWith('paper');
     const made = std(COLORS[name], { map, normalMap, normalScale: new THREE.Vector2(depth, depth), flatShading: false, side: paper ? THREE.DoubleSide : THREE.FrontSide, roughness: name === 'wood' ? 0.5 : 0.85, ...extra });
-    // which layers of the tracer's textures hold the same grain
     const tex = name === 'wood' ? 2 : name.startsWith('concrete') ? 1 : 0;
     made.userData.photo = { tex, normals: tex === 2 ? -1 : tex, depth: tex === 1 ? 1 : depth * 2.8 };
     return made;
@@ -81,7 +75,6 @@ export async function createMaterials(renderer) {
   all.lantern.userData.photo = { tex: 3 };
   all.images = { colours: [paperMap?.image, stoneMap?.image, woodMap?.image, lanternMap.image], reliefs: [paperN?.image, stoneN?.image] };
   const sets = new Map();
-  /** The materials of the still part of one kind of cluster, with its lamps on or off. */
   all.arch = (variant, lit) => {
     const key = `${variant} ${lit}`;
     if (sets.has(key)) return sets.get(key);
@@ -97,7 +90,6 @@ export async function createMaterials(renderer) {
   };
 
   const shades = new Map();
-  /** How much of the sky the floor under a slab still sees, to multiply the sheet with. */
   all.shade = (variant) => {
     const map = kinds[variant].floor;
     if (!map) return null;
@@ -111,7 +103,6 @@ export async function createMaterials(renderer) {
   };
 
   const toys = new Map();
-  /** Painted card for the small things of the model. */
   all.toy = (hex, roughness = 0.9) => {
     const key = `${hex} ${roughness}`;
     if (!toys.has(key)) { const m = std(hex, { roughness, flatShading: true }); m.name = 'toy'; toys.set(key, m); }
@@ -119,7 +110,6 @@ export async function createMaterials(renderer) {
   };
 
   const tinted = new Map();
-  /** Paper dyed with a status colour: `strength` of the colour over cream. */
   all.dye = (hex, strength = 0.85) => {
     const key = `${hex} ${strength}`;
     if (!tinted.has(key)) { const m = grained('paper', { color: new THREE.Color(COLORS.paper).lerp(new THREE.Color(hex), strength), flatShading: true }); m.name = 'dye'; tinted.set(key, m); }

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Agent Canvas CLI: zero-dependency agent-facing office queries and ephemeral claims.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';

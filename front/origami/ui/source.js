@@ -1,4 +1,3 @@
-// Where snapshots come from: the common backend through this server (stream), or a demo. Plus the few things asked of it.
 import { DEFAULT_CONTEXT_WARN_TOKENS } from '../../../shared/status.js';
 
 export const config = { contextWarnTokens: DEFAULT_CONTEXT_WARN_TOKENS };
@@ -8,7 +7,6 @@ const json = async (url, init) => {
   return data;
 };
 
-/** Calls `onData(snapshot)` on every change and `onLink(false)` when the backend has been gone for a moment. `demo` makes a made-up snapshot instead. */
 export function connect({ demo, onData, onLink }) {
   if (demo) { onData(demo()); return; }
   let es, lost;
@@ -16,8 +14,7 @@ export function connect({ demo, onData, onLink }) {
   const open = () => {
     json('/api/config').then((c) => Object.assign(config, c)).catch(() => {});
     es = new EventSource('/events');
-    es.onmessage = (e) => { try { heard(JSON.parse(e.data)); } catch { /* broken frame */ } };
-    // a restart of the backend is not worth a warning; a few seconds of silence are
+    es.onmessage = (e) => { try { heard(JSON.parse(e.data)); } catch { } };
     es.onerror = () => { es.close(); lost ||= setTimeout(() => onLink(false), 4000); setTimeout(open, 1500); };
   };
   open();

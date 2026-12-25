@@ -1,4 +1,3 @@
-// A stand-in for the backend with awkward data: many projects, hostile strings, missing fields.
 export function fixture(now = Date.now(), projects = 14) {
   const sessions = [];
   const add = (project, extra) => sessions.push({ id: `claude:${sessions.length}`, tool: 'claude', kind: 'agent', title: `Task ${sessions.length}`, project, cwd: `/x/${project}`, state: 'idle', lastActive: now - sessions.length * 1000, events: [], ...extra });

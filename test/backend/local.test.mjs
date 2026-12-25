@@ -1,4 +1,3 @@
-// Rutas, proyectos, modelos locales, API, git, ajustes, disposición y compactación. Pasan igual en Windows, macOS y Linux.
 import { DATA, HOME, project, put } from './home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -73,12 +72,10 @@ test('modelos locales solo en esta máquina, y API sin enseñar nunca una clave'
 test('abrir en editor: el elegido, el primero que haya o el explorador, y nunca ejecuta un archivo', () => {
   const home = at('editor'), touch = (...p) => { const f = path.join(home, ...p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, ''); return f; };
   const bin = path.join(home, 'bin'), plan = (platform, pref, file) => openPlan('/r', pref, file, { platform, home, env: { PATH: bin } });
-  // sin ningún editor: la carpeta en el explorador, y de un archivo solo se enseña dónde está
   assert.deepEqual(plan('linux', 'auto', '/r/a/x.sh'), { name: 'el gestor de archivos', cmd: ['xdg-open', '/r/a'] });
   assert.deepEqual(plan('win32', 'cursor', 'C:\\r\\x y.bat').cmd, ['explorer.exe', '/select,"C:\\r\\x y.bat"']);
-  touch('Applications', 'Antigravity.app', 'Contents', 'Resources', 'app.asar'); // la versión 2 no lleva editor
+  touch('Applications', 'Antigravity.app', 'Contents', 'Resources', 'app.asar');
   assert.deepEqual(plan('darwin', 'antigravity', '/r/x.command').cmd.slice(0, 2), ['open', '-R']);
-  // con editores
   touch('Applications', 'Antigravity IDE.app', 'x'); touch('Applications', 'Cursor.app', 'x');
   const mac = (pref) => plan('darwin', pref, '/r/x.js');
   assert.deepEqual([mac('auto').name, mac('cursor').name, mac('system').name], ['Antigravity IDE', 'Cursor', 'el Finder']);
@@ -98,7 +95,6 @@ test('git: lee el estado, también sin rama y en carpetas con espacios', async (
   const repo = project('repo con espacios'), plain = project('sin-repo'), poll = createGitMonitor();
   spawnSync('git', ['init', '-b', 'main'], { cwd: repo });
   fs.writeFileSync(path.join(repo, 'a.txt'), 'a');
-  // un repositorio ajeno no puede hacer que se ejecute nada
   const trap = path.join(repo, 'trampa');
   spawnSync('git', ['config', 'core.fsmonitor', `touch "${trap}"; false`], { cwd: repo });
   let out = {};

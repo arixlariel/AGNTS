@@ -1,6 +1,3 @@
-# Lights each kind of cluster once, in Cycles. Two lightmaps per kind: what the sky and the bouncing sun leave on it,
-# and what its lamps do. The page adds the direct sun live, so what moves can still throw shadows on it.
-#   node tools/origami/export.mjs <dir> && blender --background --python tools/origami/bake.py -- <dir> [samples] [size]
 import json, os, sys, time, bpy, numpy as np
 
 sys.dont_write_bytecode = True
@@ -42,7 +39,6 @@ def bake(objects, size, passes, label):
     return a.reshape(size, size, 4)
 
 def denoise(a, covered):
-    """Takes the grain out of a lightmap: neighbours of the same chart and a similar tone are averaged."""
     out, weight = np.zeros_like(a), np.zeros(a.shape[:2] + (1,), np.float32)
     lum = a @ np.array([0.2126, 0.7152, 0.0722], np.float32)
     for dy in range(-3, 4):
@@ -54,7 +50,6 @@ def denoise(a, covered):
     return np.where(weight > 1e-6, out / np.maximum(weight, 1e-6), a)
 
 def save(name, a, top):
-    """Square root of radiance over `top`, eight bits, with a little dither against banding."""
     size = a.shape[0]
     v = np.sqrt(np.clip(a / top, 0, 1))
     v += (np.random.default_rng(3).random(v.shape[:2] + (1,)) - 0.5) / 255
@@ -87,7 +82,6 @@ for variant in (0, 1, 2):
     s, y = FLOOR_SPAN / 2, look['FLOOR']
     floor, _ = mesh('floor', [-s, y, -s, -s, y, s, s, y, s, -s, y, -s, s, y, s, s, y, -s], [0, 1, 0] * 6, [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], ground)
 
-    # one shared atlas for everything that gets a lightmap
     bpy.ops.object.select_all(action='DESELECT')
     for o in baked:
         o.data.uv_layers.new(name='lm')
@@ -100,7 +94,6 @@ for variant in (0, 1, 2):
     bpy.ops.uv.average_islands_scale()
     bpy.ops.uv.pack_islands(margin=0.003, rotate=True)
     bpy.ops.object.mode_set(mode='OBJECT')
-    # the floor keeps its own square
     floor.data.uv_layers.active = floor.data.uv_layers['uv']
 
     glow = [(m.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'], look['LAMP'][n][3]) for n, m in mats.items() if n in look['LAMP']]
@@ -126,7 +119,6 @@ for variant in (0, 1, 2):
     lamps = bake(baked, SIZE, {'DIRECT', 'INDIRECT'}, 'lamps')
     save(f'{variant}-lamps', denoise(lamps[..., :3], covered), look['RANGE']['lamps'])
 
-    # where each corner of each triangle landed in the atlas, in the order the page builds them
     blob, order = [], []
     for name, (o, kept) in kept_of.items():
         uv = np.empty(len(o.data.loops) * 2, np.float32)

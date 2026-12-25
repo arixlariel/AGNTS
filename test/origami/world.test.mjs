@@ -22,7 +22,6 @@ test('place and architecture are for life; newcomers take a free place and the n
   for (const [key, place] of first.places) assert.deepEqual(later.places.get(key), place);
   assert.deepEqual(later.places.get('/x/zero'), { slot: 2, variant: 2 });
   assert.deepEqual(Object.keys(later.changes), ['origami1:dir:/x/zero']);
-  // a saved place of a project that is not here now is not handed out again
   assert.equal(arrange(projects([talk('d', 'new')]), saved).places.get('/x/new').slot, 2);
 });
 

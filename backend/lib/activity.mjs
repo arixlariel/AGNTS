@@ -1,18 +1,15 @@
-// Buscador de lo que ha hecho cada agente en las últimas 24 h. Todo sigue en memoria: nada se escribe ni sale de la máquina.
 import { actOf, describe, splitTool } from '../../shared/tools.js';
 import { eventsOf } from './sessions.mjs';
 import { HOUR, base, clip } from './util.mjs';
 
-/** Sin mayúsculas ni acentos y con / en las rutas; conserva la longitud para poder recortar alrededor de lo encontrado. */
 const norm = (s) => String(s ?? '').normalize('NFC').replace(/[^\x00-\x7f]/g, (c) => c.normalize('NFD')[0]).toLowerCase().replace(/\\/g, '/');
 
-const haystacks = new WeakMap(); // acción -> texto donde se busca
+const haystacks = new WeakMap();
 function haystack(e, child) {
   if (!haystacks.has(e)) haystacks.set(e, norm([...describe(e, child), ...(e.files || []), e.more || ''].join('\n')));
   return haystacks.get(e);
 }
 
-/** Una línea que empieza cerca de lo encontrado, para que se vea aunque la fila sea corta. */
 function line(e, child, words) {
   const [verb, text] = describe(e, child);
   const file = e.files?.find((f) => words.some((w) => norm(f).includes(w)));
@@ -24,7 +21,6 @@ function line(e, child, words) {
   return `${verb} ${from ? '…' : ''}${clip(text.slice(from), 90)}`.trim();
 }
 
-/** Agentes cuya actividad contiene todas las palabras: { id: { t, n, text } }. */
 export function searchActivity(sessions, q, now = Date.now()) {
   const since = now - 24 * HOUR, words = norm(q).split(/\s+/).filter(Boolean), hits = {};
   if (!words.length) return hits;
@@ -37,7 +33,6 @@ export function searchActivity(sessions, q, now = Date.now()) {
       const hay = haystack(e, child);
       if (!words.every((w) => hay.includes(w))) continue;
       n++;
-      // quien edita un archivo cuenta más que quien solo lo nombra; a igualdad, lo último
       const r = e.files && actOf(splitTool(e.text)[0]) === 'edit' && e.files.some((f) => words.some((w) => norm(f).includes(w))) ? 1 : 0;
       if (r >= rank) { best = e; rank = r; }
     }

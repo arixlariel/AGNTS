@@ -1,4 +1,3 @@
-// Starts the backend's server for a view on a free port, over a given (usually fake) source of data.
 import { createServer } from '../backend/http.mjs';
 
 export function serve(id, backend) {

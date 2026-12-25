@@ -13,13 +13,12 @@ beforeEach(() => {
   const clear = () => { for (const d of ['.claude', '.codex', '.gemini']) fs.rmSync(path.join(HOME, d), { recursive: true, force: true }); };
   clear();
   for (const d of ['.claude/projects', '.codex/sessions']) fs.mkdirSync(path.join(HOME, d), { recursive: true });
-  read(); // que olvide los archivos de la prueba anterior: Linux da a los nuevos el mismo número interno
+  read();
   clear();
 });
 const read = (t = now) => collectSessions(t).sessions;
 const kinds = (s) => eventsOf(s).map((e) => e.kind);
 
-/* ───────── Claude Code ───────── */
 let n = 0;
 const claude = (name, lines) => put(`.claude/projects/-p/${name}.jsonl`, jsonl(lines));
 const says = (t, content, more = {}) => ({ type: 'assistant', cwd: app, timestamp: iso(t), message: { id: `m${++n}`, model: 'claude-opus-5-5', content, stop_reason: 'end_turn', ...more } });
@@ -111,10 +110,9 @@ test('Claude: la ficha de cada sesión abierta dice si trabaja, y una cerrada ya
   for (const id of ['ocupada', 'parada', 'cerrada', 'espera']) claude(id, open);
   const card = (name, sessionId, status, more) => put(`.claude/sessions/${name}.json`, JSON.stringify({ pid: process.pid, sessionId, status, updatedAt: Date.now(), ...more }));
   card(1, 'ocupada', 'busy'); card(2, 'parada', 'idle'); card(4, 'espera', 'busy', { waitingFor: 'permission' });
-  card(3, 'cerrada', 'busy', { pid: 2 ** 22 + 1 }); // proceso que ya no existe
+  card(3, 'cerrada', 'busy', { pid: 2 ** 22 + 1 });
   put('.claude/sessions/1.key', 'secreto');
   const by = Object.fromEntries(read().map((s) => [s.id.slice(7), [s.state, s.waitingFor, s.closed]]));
-  // ocupada: lleva más de 150 s sin empezar la acción que pidió
   assert.deepEqual(by, { ocupada: ['idle', 'approval', false], parada: ['idle', '', false], cerrada: ['idle', '', true], espera: ['idle', 'approval', false] });
   claude('otra', [uses(now - MIN, 'a', 'Bash', { command: 'rm x' })]); card(5, 'otra', 'busy');
   assert.equal(read().find((s) => s.id === 'claude:otra').state, 'working');
@@ -179,7 +177,6 @@ test('registros: CRLF, líneas dañadas, una línea a medias, archivo recortado 
   assert.equal(read()[0].events.at(-2).text, 'Write a.js');
 });
 
-/* ───────── Codex ───────── */
 const codex = (name, lines) => put(`.codex/sessions/2026/12/20/rollout-${name}.jsonl`, jsonl(lines.map(([t, type, payload]) => ({ timestamp: iso(t), type, payload }))));
 const meta = (id, more) => [now - HOUR, 'session_meta', { id, cwd: app, ...more }];
 const ev = (t, type, more) => [t, 'event_msg', { type, ...more }];
@@ -226,9 +223,7 @@ test('Codex: límite agotado, pregunta pendiente, revisiones internas y carpetas
   assert.deepEqual([by['codex:pregunta'].waitingFor, by['codex:pregunta'].state], ['answer', 'idle']);
 });
 
-/* ───────── Antigravity ───────── */
 const varint = (v) => { const out = []; do { out.push((v % 128) + (v >= 128 ? 128 : 0)); v = Math.floor(v / 128); } while (v); return out; };
-/** Mensaje protobuf a partir de { campo: número | texto | { … } }. */
 const proto = (o) => Buffer.concat(Object.entries(o).map(([f, v]) => {
   if (typeof v === 'number') return Buffer.from([...varint(f * 8), ...varint(v)]);
   const b = typeof v === 'string' ? Buffer.from(v) : proto(v);

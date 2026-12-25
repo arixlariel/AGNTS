@@ -1,5 +1,3 @@
-// Interfaz pintada: cuadrante del menú, pinceladas de cada fila, panel de detalle, muestras de estilo y el hilo de tinta
-// que une el panel con su agente. Todo va en un único lienzo por debajo de los textos.
 import { TAU, hexLum, hexv, mix, rgba, rngf, smoothClosedPath } from './math-art.js';
 
 function paintBrushStroke(ctx, x0, y0, x1, y1, width, color, opts = {}) {
@@ -14,7 +12,6 @@ function paintBrushStroke(ctx, x0, y0, x1, y1, width, color, opts = {}) {
   const bow = opts.bow ?? (r.U(-0.032, 0.032) * len);
   const steps = Math.max(18, Math.min(46, Math.round(len / 9)));
 
-  // un color liso o varios repartidos a lo largo de la pincelada
   const tint = (c, alpha) => {
     if (!Array.isArray(c)) return rgba(c, alpha);
     const g = ctx.createLinearGradient(x0, y0, x1, y1);
@@ -144,8 +141,6 @@ function inkLine(ctx, x0, y0, x1, y1, color = '#2a241e', alpha = 0.36, lw = 0.85
   ctx.restore();
 }
 
-// Icono del menú: un proyecto en miniatura, tres agentes de tinta unidos por su hilo sobre una mancha de papel.
-// `turn` (0..1) lo hace girar al abrirse; los colores no cambian nunca.
 function paintMenuIcon(ctx, cx, cy, R, { urgent }, turn = 0) {
   paintStain(ctx, cx, cy + 1, R * 1.12, R * 1.02, '#cfae86', { seed: 12, alpha: 0.075, layers: 10, edge: true, edgeCol: '#a8845a' });
   ctx.save();
@@ -173,7 +168,7 @@ function paintMenuIcon(ctx, cx, cy, R, { urgent }, turn = 0) {
   ctx.stroke();
   ctx.restore();
 
-  if (urgent) { // cuántos avisos hay
+  if (urgent) {
     const label = String(urgent), x = R * 0.64, y = -R * 0.64;
     paintStain(ctx, x, y, 10 * (1.05 + (label.length - 1) * 0.26), 10, '#c2241c', { seed: 91, alpha: 0.14, layers: 9 });
     ctx.fillStyle = '#f8f4ec';
@@ -185,7 +180,6 @@ function paintMenuIcon(ctx, cx, cy, R, { urgent }, turn = 0) {
   ctx.restore();
 }
 
-// Velo de papel del cuadrante: el lienzo se intuye por detrás de las pinceladas
 function paintQuadrantVeil(ctx, ox, oy, R) {
   ctx.save();
   ctx.beginPath();
@@ -205,7 +199,6 @@ function paintQuadrantVeil(ctx, ox, oy, R) {
   ctx.restore();
 }
 
-// Arcos y marcas de astrolabio. `t` (0..1) los va trazando, del interior al limbo.
 function paintQuadrantEngraving(ctx, ox, oy, R, t = 1) {
   const A0 = -Math.PI * 0.52;
   const A1 = 0.04;
@@ -223,7 +216,6 @@ function paintQuadrantEngraving(ctx, ox, oy, R, t = 1) {
   });
   ctx.setLineDash([]);
 
-  // cada 5°, más larga cada 15°; cada marca brota cuando la pluma ya ha pasado por ella
   const pen = A0 + (A1 - A0) * drawn(3);
   for (let deg = 0; deg <= 90; deg += 5) {
     const a = -(deg * Math.PI) / 180;
@@ -241,7 +233,6 @@ function paintQuadrantEngraving(ctx, ox, oy, R, t = 1) {
   ctx.restore();
 }
 
-// Pincelada propia de una fila o de un bloque pequeño
 function paintDistinctStroke(ctx, rect, color, edgeCol, seed, alpha = 0.075, tilt = -1.8) {
   const w = rect.width;
   const h = rect.height;
@@ -258,15 +249,12 @@ function paintDistinctStroke(ctx, rect, color, edgeCol, seed, alpha = 0.075, til
   });
 }
 
-// ── Ritmo y agua del menú ──
-const span = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a))); // también al revés, con a > b
+const span = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
 const easeOut = (k) => 1 - (1 - k) ** 3;
 const easeInOut = (k) => k * k * (3 - 2 * k);
 
-// Avance de la aguada: la gota se hincha despacio, corre y se va frenando en el papel
 const washRadius = (u) => (1 - (1 - u) ** 2.4) * (0.35 + 0.65 * easeInOut(span(u, 0, 0.3)));
 
-// Ruido de papel (value noise, varias octavas) sobre una rejilla w×h; `px` = píxeles CSS por celda
 function paperNoise(w, h, px, seed, scales) {
   const out = new Float32Array(w * h);
   let total = 0;
@@ -295,15 +283,13 @@ function paperNoise(w, h, px, seed, scales) {
   return out;
 }
 
-// Pigmento de cada harness, tomado de su marca: aguada, borde y carga
 export const HARNESS_PIGMENT = {
   claude: ['#d97757', '#a84f32', 0.045],
   codex: [['#b1a7ff', '#a293ff', '#7f86ff'], '#6a5fd0', 0.05],
   antigravity: [['#3186ff', '#00b95c', '#fbbc04', '#fc413d'], ['#2466c4', '#0a8a49', '#b98a08', '#bd322f'], 0.034],
-  local: ['#3f66fe', '#2340b8', 0.034], // azul DeepSeek / Qwen
+  local: ['#3f66fe', '#2340b8', 0.034],
 };
 
-// Carga de una pincelada del color exacto de su agente: toda la que deja leer el texto que lleva encima
 const light = (c) => c.reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i] * ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), 0);
 const PAPER = hexv('#ebe7dc'), TEXT = light(hexv('#2a241e')) + 0.05, LAYERS = 11;
 const loads = new Map();
@@ -311,20 +297,18 @@ function loadOf(col) {
   if (!loads.has(col)) {
     const reach = (contrast, k) => {
       while (k > 0.1 && (light(hexv(col).map((v, i) => PAPER[i] + (v - PAPER[i]) * k)) + 0.05) / TEXT < contrast) k -= 0.01;
-      return 1 - (1 - k) ** (1 / LAYERS); // lo que pone cada capa
+      return 1 - (1 - k) ** (1 / LAYERS);
     };
     loads.set(col, { base: reach(5, 0.6), max: reach(4, 0.8), edge: mix(col, hexLum(col) > 0.85 ? '#5b6b82' : '#1c1410', hexLum(col) > 0.85 ? 0.75 : 0.32) });
   }
   return loads.get(col);
 }
 
-// Pincelada de una fila con el color de su agente; las de los hijos son más finas
 function paintStateStroke(ctx, el, r, seed, tilt, strength = 1) {
   const col = el.dataset.c, { base, max, edge } = loadOf(col);
   const box = el.classList.contains('kid') ? { left: r.left, right: r.right, width: r.width, top: r.top + r.height * 0.14, height: r.height * 0.7 } : r;
   paintDistinctStroke(ctx, box, col, edge, seed, Math.min(max, base * strength), tilt);
   if (!el.classList.contains('sel')) return;
-  // la elegida lleva el mismo punto de tinta que el hilo de su ficha, y va subrayada
   const y = box.top + box.height * 0.52, words = document.createRange(), alpha = Math.min(1, strength);
   words.selectNodeContents(el.querySelector('b'));
   const name = words.getBoundingClientRect();
@@ -333,7 +317,6 @@ function paintStateStroke(ctx, el, r, seed, tilt, strength = 1) {
   inkLine(ctx, name.left, name.bottom - 0.5, Math.min(name.right, box.right - 14), name.bottom - 0.5, '#2a241e', 0.75 * alpha, 1.2, seed + 3);
 }
 
-// La misma entrada del menú, suelta sobre el lienzo: papel debajo y la pincelada de su estado encima
 export function paintEntry(canvas, el, id) {
   const M = [16, 12];
   const w = el.offsetWidth;
@@ -354,7 +337,6 @@ export function paintEntry(canvas, el, id) {
   paintStateStroke(g, el, r, seed + 7, seed % 2 ? 1.2 : -1.2, el.classList.contains('lit') ? 1.5 : 1);
 }
 
-// Fila señalada, enfocada o elegida: la misma pincelada con más carga de pigmento
 function inkLoad(el) {
   if (el.matches(':hover, :focus-visible') || el.querySelector(':focus-visible')) return 2.3;
   return el.classList.contains('sel') ? 1.9 : 1;
@@ -384,7 +366,6 @@ function inkPlateEdge(ctx, { left: x, top: y, width: w, height: h }, seed) {
   inkLine(ctx, x + 2, y + 14, x + 22, y + 14, '#2a241e', 0.28, 0.85, seed + 23);
 }
 
-// `k`: qué parte de la curva está ya tendida desde el panel
 function inkCalloutCurve(ctx, x0, y0, x1, y1, color, k = 1) {
   if (k <= 0) return;
   ctx.save();
@@ -439,14 +420,12 @@ export function createWatercolorUI() {
   let rafPending = false;
   const state = { urgent: 0, selectedPt: null };
 
-  // Reloj de cada panel: `v` recorre 0→1 una coreografía única (aguada, grabado, pinceladas, texto) y la desanda al cerrar.
-  // Se puede invertir a mitad de camino.
   const OPEN_MS = 480;
   const CLOSE_MS = 230;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   const newClock = () => ({ v: 0, from: 0, to: 0, p: 1, last: 0, scene: null, paper: null });
   const menu = newClock();
-  const panel = newClock(); // el de detalle, a la derecha
+  const panel = newClock();
 
   function turn(clock, open) {
     const to = open ? 1 : 0;
@@ -461,7 +440,6 @@ export function createWatercolorUI() {
 
   function step(clock) {
     if (clock.p < 1) {
-      // el reloj arranca en el primer cuadro ya pintado y ningún cuadro lento provoca un salto
       const now = performance.now();
       const dt = clock.last ? Math.min(34, now - clock.last) : 0;
       clock.last = now;
@@ -475,10 +453,9 @@ export function createWatercolorUI() {
     if (turn(menu, open)) document.body.classList.toggle('office-closing', !open);
   }
 
-  // Al cerrar, el panel conserva su último contenido hasta que se ha recogido
   function setPanel(open) {
     if (!turn(panel, open)) return;
-    panel.scene = null; // el contenido puede ser ya otro
+    panel.scene = null;
     document.getElementById('detail').classList.toggle('leaving', !open);
   }
 
@@ -492,7 +469,6 @@ export function createWatercolorUI() {
     cv.style.height = `${H}px`;
   }
 
-  // Cuadrante del menú: arco con centro en su botón
   function quadrant() {
     const r = document.getElementById('officeBtn')?.getBoundingClientRect();
     const on = r && r.width > 0 && r.height > 0;
@@ -504,9 +480,8 @@ export function createWatercolorUI() {
     };
   }
 
-  // Cada fila termina en el arco del cuadrante y, cerca del botón, deja sitio para el icono
-  const KID_INDENT = 26; // sangría de los subagentes; en móvil la pone .orow.kid
-  const ICON_ROOM = 78;  // y la que deja libre el botón
+  const KID_INDENT = 26;
+  const ICON_ROOM = 78;
   function shapeCircularRows(office, ox, oy, R) {
     if (W <= 700) {
       office.querySelectorAll('.c-arc').forEach((el) => {
@@ -522,7 +497,6 @@ export function createWatercolorUI() {
       if (r.height <= 0) return;
       const cy = r.top + r.height * 0.5;
       const dy = Math.max(0, oy - cy);
-      // Indentation near bottom to wrap smoothly around the Compass Rose
       const indent = Math.round(ICON_ROOM * span(dy, 104, 66)) + (el.classList.contains('kid') ? KID_INDENT : 0);
       const radAvail = dy < R - 18 ? Math.sqrt(Math.max(0, (R - 18) ** 2 - dy * dy)) : 160;
       const leftEdge = oRect.left + 12 + indent;
@@ -532,13 +506,11 @@ export function createWatercolorUI() {
     });
   }
 
-  // Hilo de tinta que sale de la pincelada del proyecto elegido y va enhebrando las de sus agentes. Cerca del botón
-  // se aparta igual que las filas, para no pasarle por encima
   function paintProjectThread(ctx, row, group, oy) {
     const aside = (y) => (W > 700 ? ICON_ROOM * easeInOut(span(oy - y, 112, 62)) : 0);
     const tip = (el) => {
       const r = el.getBoundingClientRect(), y = r.top + r.height * 0.52;
-      return { x: r.left - 2, y, base: r.left - 2 - aside(y) }; // base: dónde caería sin el botón
+      return { x: r.left - 2, y, base: r.left - 2 - aside(y) };
     };
     const tips = [...group.querySelectorAll('.orow')].map(tip);
     if (!tips.length) return;
@@ -564,10 +536,8 @@ export function createWatercolorUI() {
     ctx.restore();
   }
 
-  // Momento en que llega el pincel a una altura: primero lo cercano a la rosa
   const brushAt = (dist) => 0.14 + 0.34 * Math.min(1, Math.max(0, dist)) ** 0.85;
 
-  // Bloques de texto del menú que aparecen por separado
   const menuTexts = (office) => [...office.querySelectorAll('.c-arc')];
 
   const layer = (cssW, cssH, k) => {
@@ -577,14 +547,12 @@ export function createWatercolorUI() {
     return c;
   };
 
-  // Inversa del avance de la aguada: cuándo llega el agua a una distancia 0…1
   const washTime = new Float32Array(513);
   for (let i = 0, u = 0; i <= 512; i++) {
     while (u < 1 && washRadius(u) < i / 512) u += 0.001;
     washTime[i] = Math.min(1, u);
   }
 
-  // Lienzos y ruido de papel de una zona de la pantalla, en celdas de PX píxeles
   const PX = 3;
   function newScene(clock, x0, y0, cw, ch) {
     const w = cw * PX;
@@ -612,7 +580,6 @@ export function createWatercolorUI() {
       fn(g);
       return c;
     };
-    // pigmento del frente: ocre que vira a azul grisáceo según el papel
     const px = sc.bloom.img.data;
     for (let i = 0; i < flow.length; i++) {
       const m = Math.min(1, Math.max(0, 0.5 + flow[i] * 1.5));
@@ -623,10 +590,8 @@ export function createWatercolorUI() {
     return sc;
   }
   const washAt = (sc, n, d) => Math.min(0.82, Math.max(0, washTime[Math.round(d * 512)] * 0.74 + sc.flow[n] * (0.03 + 0.15 * d)));
-  // cada cerda avanza a su paso
   const hairAt = (y) => Math.sin(y * 2.1) * 0.012 + Math.sin(y * 0.83 + 1) * 0.016;
 
-  // Todo lo que no cambia mientras el menú se mueve: pinturas ya hechas y, por celda, cuándo las alcanza el agua
   function buildMenuScene(office, ox, oy, R) {
     const b = office.getBoundingClientRect();
     const wide = W > 700;
@@ -666,9 +631,8 @@ export function createWatercolorUI() {
     return Object.assign(sc, { scroll: office.scrollTop, reach, veil, strokes });
   }
 
-  // ── Panel de detalle: la misma agua, que entra por el borde derecho de la pantalla ──
   const panelTexts = (el) => [...[...el.firstElementChild.children].map((c) => (c.matches('.phrase') ? c.lastElementChild : c)), el.children[1]];
-  const panelAt = (y, dr) => 0.14 + 0.3 * Math.min(1, Math.max(0, (y - dr.top) / dr.height)); // el pincel baja por el panel
+  const panelAt = (y, dr) => 0.14 + 0.3 * Math.min(1, Math.max(0, (y - dr.top) / dr.height));
 
   function buildPanelScene(dr) {
     const x0 = Math.floor(dr.left - 48);
@@ -698,9 +662,8 @@ export function createWatercolorUI() {
 
   const calloutY = (dr) => Math.max(dr.top + 36, Math.min(dr.bottom - 36, dr.top + 112));
 
-  // La pincelada del estado va dentro de su frase, así que se desplaza, se recorta y cambia con ella. Se pinta solo si cambia
   const brush = document.createElement('canvas');
-  const BLEED = [16, 13]; // lo que rebasa la frase por los lados y por arriba y abajo
+  const BLEED = [16, 13];
   function dressPhrase(detail) {
     const el = detail.querySelector('.phrase'), w = el?.offsetWidth, h = el?.offsetHeight;
     if (!w || !h) return;
@@ -714,7 +677,6 @@ export function createWatercolorUI() {
     g.setTransform(DPR, 0, 0, DPR, mx * DPR, my * DPR);
     paintBrushStroke(g, -4, h * 0.52 + 1.5, w + 4, h * 0.52 - 1.5, Math.max(24, h * 0.92), col, { seed: 640, alpha: base, edgeCol: edge, layers: LAYERS, bristles: 6, splats: 3, bow: 0 });
   }
-  // Al abrir el panel la va extendiendo el pincel, de derecha a izquierda, por delante de su texto
   function sweepPhrase(dr, t) {
     const r = brush.getBoundingClientRect(), p = t === null ? 1 : easeOut(span(t, panelAt(r.top + r.height / 2, dr), panelAt(r.top + r.height / 2, dr) + 0.3)) * 1.2;
     brush.style.maskImage = p >= 1 ? '' : `linear-gradient(to left, #000 ${((p - 0.2) * 100).toFixed(1)}%, transparent ${(p * 100).toFixed(1)}%)`;
@@ -722,10 +684,9 @@ export function createWatercolorUI() {
 
   function paintPanel(detail) {
     const dr = detail.getBoundingClientRect();
-    if (dr.width <= 0 || dr.height <= 0) { panel.p = 1; return; } // tapado por el menú en pantallas estrechas
+    if (dr.width <= 0 || dr.height <= 0) { panel.p = 1; return; }
     dressPhrase(detail);
     if (panel.p < 1) {
-      // las medidas se toman con el texto en su sitio
       if (!panel.scene) { settle(panelTexts(detail), null); panel.scene = buildPanelScene(dr); }
       const sc = panel.scene;
       const t = panel.v;
@@ -739,7 +700,6 @@ export function createWatercolorUI() {
       paintPaperPlate(ctx, dr, 601);
     }
 
-    // El hilo que lo une a su agente se tiende al final; al cerrar se recoge hacia el panel
     if (state.selectedPt) panel.pt = state.selectedPt;
     const pt = panel.to ? state.selectedPt : panel.pt;
     if (pt && W > 700) {
@@ -750,7 +710,6 @@ export function createWatercolorUI() {
     }
   }
 
-  // Deja ver una pintura solo donde ya ha llegado el agua (o el pincel)
   function drawArrived(sc, art, arrival, soft, t) {
     const { img, g, c } = sc.mask;
     const a = img.data;
@@ -768,7 +727,6 @@ export function createWatercolorUI() {
     ctx.drawImage(sc.tmp, sc.x0, sc.y0, sc.w, sc.h);
   }
 
-  // Pigmento que arrastra el frente: se acumula en el borde, granula y se seca por detrás
   function drawBloom(sc, t) {
     const dry = 1 - easeInOut(span(t, 0.5, 0.96));
     if (dry <= 0) return;
@@ -790,7 +748,6 @@ export function createWatercolorUI() {
     ctx.restore();
   }
 
-  // El texto se posa sobre su pincelada cuando esta ya ha pasado; `from` es de qué lado llega
   function settle(els, t, brushTime, from) {
     for (const el of els) {
       if (t === null) {
@@ -805,7 +762,6 @@ export function createWatercolorUI() {
   }
   const settleTexts = (office, t, oy, reach) => settle(menuTexts(office), t, (r) => brushAt((oy - r.top - r.height / 2) / reach), -9);
 
-  // Contenido pintado del menú abierto: cuadrante, pinceladas de cada bloque e hilo entre proyectos
   function paintMenu(ctx, office, ox, oy, quadR) {
     if (W > 700) {
       paintQuadrantVeil(ctx, ox, oy, quadR);
@@ -821,7 +777,6 @@ export function createWatercolorUI() {
       if (oRect.width > 0 && oRect.height > 0) {
         ctx.save();
         if (W > 700) {
-          // nada de pigmento fuera del arco
           ctx.beginPath();
           ctx.moveTo(0, H);
           ctx.lineTo(0, oy - quadR - 4);
@@ -835,7 +790,6 @@ export function createWatercolorUI() {
           ctx.clip();
         }
 
-        // Cada bloque con su pincelada, que se seca a medida que sale por un borde. 0: no se ve
         const seen = (r) => {
           const least = Math.min(r.height, 40);
           return easeInOut(span(r.bottom - oRect.top, 4, least)) * easeInOut(span(oRect.bottom - r.top, 4, least));
@@ -859,7 +813,6 @@ export function createWatercolorUI() {
           paintDistinctStroke(ctx, r, col, edge, 435 + i * 17, a * load * k, i % 2 ? 1.6 : -1.6);
         });
 
-        // Una pincelada por proyecto y por agente, del color de su estado
         const itemGrp = office.querySelector('[data-wc-block="items"]');
         const chosenRow = office.querySelector('[data-cluster-key].sel');
         each(all('[data-wc-block="projects"] .orow'), (el, r, k, i) => paintStateStroke(ctx, el, r, 455 + i * 19, i % 2 ? -1.4 : 1.4, k * Math.min(1.5, inkLoad(el)) * (chosenRow && el !== chosenRow ? 0.45 : 1)));
@@ -890,7 +843,6 @@ export function createWatercolorUI() {
     const dockOpen = Math.max(document.body.classList.contains('dock-open') && !panel.to ? 1 : 0, easeInOut(span(panel.v, 0, 0.6)));
 
     if (W <= 700 && (officeOpen || dockOpen)) {
-      // en el móvil el menú ocupa la pantalla; la ficha solo la parte de abajo, y encima queda a la vista su agente
       const top = officeOpen ? -1 : document.getElementById('dock').getBoundingClientRect().top;
       const g = ctx.createLinearGradient(0, top - 46, 0, top + 6), a = 0.92 * Math.max(dockOpen, easeInOut(span(menu.v, 0, 0.6)));
       g.addColorStop(0, 'rgba(233,232,227,0)'); g.addColorStop(1, `rgba(233,232,227,${a})`);
@@ -900,9 +852,7 @@ export function createWatercolorUI() {
 
     const { ox, oy, R: quadR, icon } = quadrant();
 
-    // Mientras se mueve, cada capa entra a su tiempo; quieto, se pinta directamente.
     const office = document.getElementById('office');
-    // si se hace scroll a media apertura, la pintura preparada ya no vale: se da por terminada
     if (menu.scene && menu.to && office.scrollTop !== menu.scene.scroll) menu.v = menu.p = 1;
     const moving = office && menu.p < 1;
     if (moving) {
@@ -925,7 +875,6 @@ export function createWatercolorUI() {
       if (officeOpen) paintMenu(ctx, office, ox, oy, quadR);
     }
 
-    // El icono va encima del origen del cuadrante
     if (icon) paintMenuIcon(ctx, ox, oy, icon, state, easeOut(menu.v));
 
     if (detail && !detail.classList.contains('hidden')) paintPanel(detail);
@@ -950,7 +899,6 @@ export function createWatercolorUI() {
     shapeCircularRows(office, ox, oy, quadR);
   }
 
-  // ¿Cae el punto dentro del cuadrante dibujado? En estrecho el menú no es circular: solo cuentan sus controles.
   function insideMenu(x, y) {
     if (W <= 700) return false;
     const { ox, oy, R } = quadrant();

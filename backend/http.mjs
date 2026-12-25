@@ -1,4 +1,3 @@
-// El servidor web de las dos vistas. Uno solo: cada una es una carpeta de front/ en su propio puerto, con los mismos datos y rutas.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,15 +9,12 @@ import { stat } from './lib/util.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SHARED = path.join(ROOT, 'shared'), THREE = path.join(ROOT, 'node_modules', 'three');
-/** Lo único que distingue a una vista de otra al servirla. */
 export const APPS = {
-  // los editores la abren en un marco propio y sus textos llevan estilos en línea
   canvas: { name: 'Agent Canvas', port: 4747, inlineStyle: true, frames: ' vscode-webview: vscode-file:' },
   origami: { name: 'Agent Origami', port: 4798 },
 };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.png': 'image/png', '.bin': 'application/octet-stream', '.txt': 'text/plain; charset=utf-8' };
 
-/** Cabeceras de una vista. Si su carpeta trae un importmap.json (usa three), se inyecta y la política lo admite a él y a nada más en línea. */
 function headersOf({ inlineStyle, frames }, importMap) {
   const hash = importMap ? ` 'sha256-${createHash('sha256').update(importMap).digest('base64')}'` : '', data = importMap ? ' data: blob:' : '';
   return {
@@ -30,22 +26,17 @@ function headersOf({ inlineStyle, frames }, importMap) {
 }
 
 const isData = (pathname) => pathname === '/events' || pathname.startsWith('/api/');
-/** Una web abierta en el navegador también alcanza 127.0.0.1: solo se atiende a esta página y a programas de esta máquina. */
 function isForeign({ headers }, pathname) {
   const { host = '', origin } = headers, site = headers['sec-fetch-site'];
-  const visit = headers['sec-fetch-mode'] === 'navigate' && !isData(pathname); // un enlace puede traer hasta aquí, pero no pedir datos
+  const visit = headers['sec-fetch-mode'] === 'navigate' && !isData(pathname);
   return !/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) || Boolean(origin && origin !== `http://${host}`) || Boolean(site && !visit && !/^(same-origin|none)$/.test(site));
 }
 
-/**
- * El servidor de la vista `id`. `backend` da los datos: api({ route, method, body }) -> { status, data }, y
- * stream(res, headers), que deja abierta la respuesta de /events.
- */
 export function createServer(id, backend) {
   const app = APPS[id], pub = path.join(ROOT, 'front', id);
   const mapFile = path.join(pub, 'importmap.json');
   const importMap = stat(mapFile) ? JSON.stringify(JSON.parse(fs.readFileSync(mapFile, 'utf8'))) : '';
-  const HEADERS = headersOf(app, importMap), zipped = new Map(); // archivo -> { tag, body }
+  const HEADERS = headersOf(app, importMap), zipped = new Map();
 
   function send(req, res, status, type, body, headers = {}, key) {
     let out = body;
@@ -61,7 +52,6 @@ export function createServer(id, backend) {
   const sendText = (req, res, status, text) => send(req, res, status, TYPES['.txt'], Buffer.from(text));
   const sendJson = (req, res, { status, data }) => send(req, res, status, TYPES['.json'], Buffer.from(JSON.stringify(data)));
 
-  // lo de la vista, los módulos comunes de shared/ y three; nada más del disco sale de aquí
   const MOUNTS = [['/shared/', SHARED], ['/vendor/three/build/', path.join(THREE, 'build')], ['/vendor/three/examples/jsm/', path.join(THREE, 'examples', 'jsm')], ['/', pub]];
   function sendFile(req, res, pathname) {
     const [prefix, root] = MOUNTS.find(([p]) => pathname.startsWith(p)) || [];
@@ -83,9 +73,7 @@ export function createServer(id, backend) {
     if (!isData(pathname)) return reading ? sendFile(req, res, pathname) : sendJson(req, res, { status: 405, data: { error: 'método no permitido' } });
     if (pathname === '/events') return backend.stream(res, HEADERS);
     if (reading) return sendJson(req, res, backend.api({ route: req.url }));
-    // esta cabecera obliga al navegador a pedir permiso antes de mandar nada desde otra web
     if (req.headers['x-agent-canvas'] !== '1') return sendJson(req, res, { status: 405, data: { error: 'método no permitido' } });
-    // solo la disposición del lienzo es grande
     const body = await readJsonBody(req, pathname === '/api/layout' ? 512 * 1024 : 16 * 1024);
     sendJson(req, res, backend.api({ route: req.url, method: req.method, body }));
   }

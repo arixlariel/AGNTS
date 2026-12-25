@@ -1,4 +1,3 @@
-// Registros dañados a propósito: ninguno puede tumbar el programa ni llevarse por delante a las conversaciones sanas.
 import { DATA, HOME, iso, project, put } from './home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';

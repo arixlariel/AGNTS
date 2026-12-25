@@ -1,7 +1,5 @@
-// A bounding volume hierarchy over triangles, split by surface area in bins. Plain numbers in, plain numbers out.
 const BINS = 14, LEAF = 4;
 
-/** `pos` holds nine numbers per triangle. Returns 8 words per node (min, first, max, count) and the triangles' new order. */
 export function buildBVH(pos) {
   const count = pos.length / 9, order = new Uint32Array(count);
   const lo = new Float32Array(count * 3), hi = new Float32Array(count * 3), mid = new Float32Array(count * 3);

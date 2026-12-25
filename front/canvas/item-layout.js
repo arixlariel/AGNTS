@@ -1,5 +1,3 @@
-// Colocación determinista de los agentes dentro de la mancha de su proyecto. Sin DOM: lo usan canvas.js y los tests.
-// Todo se calcula en radios de la mancha (la silueta mide SIL_SIZE de lado); `Rt` es el radio que hace falta para que quepan.
 import { GOLDEN_ANGLE, TAU, clamp, hashStr, rngf } from './math-art.js';
 
 const INF = 1e12;
@@ -10,9 +8,6 @@ export const EDGE_MARGIN = 0.035;
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const bySize = (a, b) => b.u - a.u || byId(a, b);
 
-/* ───── distancia al borde de la silueta ───── */
-
-// Transformada exacta de distancia euclídea al cuadrado en una dimensión (Felzenszwalb y Huttenlocher)
 function edt1d(f, n, d, v, z) {
   let k = -1;
   for (let q = 0; q < n; q++) {
@@ -38,7 +33,6 @@ function edt1d(f, n, d, v, z) {
   }
 }
 
-// Mapa de distancias al borde, con el punto más interior (`pole`) y una muestra de puntos de dentro (`samples`)
 export function buildEDT(alpha, N, size = SIL_SIZE, alphaThr = SIL_ALPHA_THR) {
   const cell = size / N, dist2 = new Float64Array(N * N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -83,7 +77,6 @@ export function sampleDist(edt, x, y) {
   return (d[i] * (1 - fx) + d[i + 1] * fx) * (1 - fy) + (d[i + N] * (1 - fx) + d[i + N + 1] * fx) * fy;
 }
 
-// Hacia dónde queda el interior desde un punto
 function inward(edt, x, y) {
   const h = edt.cell * 0.6;
   const gx = sampleDist(edt, x + h, y) - sampleDist(edt, x - h, y);
@@ -92,13 +85,8 @@ function inward(edt, x, y) {
   return [gx / l, gy / l];
 }
 
-/* ───── piezas comunes: cada estilo aporta su huella ─────
-   Una huella dice cuánto le sobra a un agente hasta el borde (`margin`), lo que ocupa a lo ancho y a lo alto (`w`, `h`, y `foot`
-   como mínimo de alto) y cómo devolver adentro al que se ha salido (`project`). Con eso, probar, relajar y validar es igual para todos. */
-
 const sepX = (s, i, j) => s.w[i] + s.w[j];
 const sepY = (s, i, j) => Math.max(s.h[i] + s.h[j], s.foot[i] + s.foot[j]);
-// Distancia entre dos agentes medida en la mínima permitida: por debajo de 1 se pisan
 function apart(shape, i, j, p, q) {
   const dx = (q[0] - p[0]) / sepX(shape, i, j), dy = (q[1] - p[1]) / sepY(shape, i, j);
   return Math.sqrt(dx * dx + dy * dy);
@@ -117,13 +105,11 @@ function cellsWhere(edt, ok) {
   return out;
 }
 
-// Un lugar al azar, sin quedarse en la rejilla
 const dart = (edt, pool, rnd) => {
   const q = pool[Math.floor(rnd() * pool.length)];
   return [q[0] + (rnd() - 0.5) * edt.cell, q[1] + (rnd() - 0.5) * edt.cell];
 };
 
-// Los puntos se empujan entre sí y vuelven dentro de la mancha hasta que nadie molesta a nadie
 function relax(shape, P, strength, iters) {
   const n = P.length;
   for (let it = 0; it < iters; it++) {
@@ -154,7 +140,6 @@ function fits(shape, P, tol = 1e-4) {
   return true;
 }
 
-// Celdas válidas por agente; los del mismo tamaño comparten lista. Null si alguno no cabe en ningún sitio.
 function poolsFor(edt, shape, n) {
   const cache = new Map(), pools = [];
   for (let i = 0; i < n; i++) {
@@ -168,8 +153,6 @@ function poolsFor(edt, shape, n) {
 
 const toMap = (items, P) => new Map(items.map((it, i) => [it.id, [P[i][0], P[i][1]]]));
 
-/* ───── Tinta y Arrecife ─────
-   En tamaños del agente: el cuerpo abarca la aguada, la campana y los peces; los tentáculos cuelgan por debajo. */
 const BODY_R = 4.35, TENT_DY = 3.05, TENT_R = 1.6, SEP_X = 5.8, SEP_Y = 6.3;
 
 export const itemMargin = (edt, x, y, u) => Math.min(
@@ -196,7 +179,6 @@ const inkShape = (edt, U) => ({
 });
 export const isLayoutValid = (edt, P, U) => fits(inkShape(edt, U), P);
 
-// Colocar uno a uno, probando sitios libres. `sep` por encima de 1 pide aire de más.
 function placeByDarts(edt, shape, pools, seed, sep) {
   const rnd = rngf(seed).R, P = [];
   for (let i = 0; i < pools.length; i++) {
@@ -222,14 +204,12 @@ function placeAlone(edt, shape, seed) {
   return [shape.margin(0, p[0], p[1]) >= 0 ? p : best];
 }
 
-// Distancia de un punto al agente más cercano; `ky` pesa la vertical
 function nearest(P, x, y, ky) {
   let best = Infinity;
   for (const p of P) best = Math.min(best, (x - p[0]) ** 2 + ((y - p[1]) * ky) ** 2);
   return Math.sqrt(best);
 }
 
-// Mejor cuanto más repartidos: que llenen la mancha con distancias parecidas pero no iguales, sin corros ni filas
 function spreadScore(edt, shape, P) {
   const n = P.length, dist = (a, b) => Math.sqrt((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2);
   const mean = (a) => a.reduce((s, v) => s + v, 0) / (a.length || 1);
@@ -248,12 +228,12 @@ function spreadScore(edt, shape, P) {
   const cv = n > 2 ? deviation(near, mean(near)) : 0.22;
   let score = -coverage * 1.55 + Math.min(closest, 1.24) * 0.35;
   score += cv >= 0.14 && cv <= 0.38 ? 0.18 : -Math.min(Math.abs(cv - 0.14), Math.abs(cv - 0.38)) * 1.4;
-  if (n >= 5) { // uno en medio y los demás en corro
+  if (n >= 5) {
     const c = [mean(P.map((p) => p[0])), mean(P.map((p) => p[1]))];
     const rs = P.map((p) => dist(p, c)).sort((a, b) => a - b), outer = rs.slice(1), om = mean(outer);
     if (rs[0] < om * 0.35 && deviation(outer, om) < 0.22) score -= 0.35;
   }
-  if (n === 3) { // tres en fila
+  if (n === 3) {
     const edge = Math.max(dist(P[0], P[1]), dist(P[1], P[2]), dist(P[2], P[0]), 1e-4);
     const area2 = Math.abs((P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) - (P[2][0] - P[0][0]) * (P[1][1] - P[0][1]));
     if (area2 / edge < edge * 0.28) score -= 0.45;
@@ -284,11 +264,10 @@ function solveAtRadius(edt, items, Rt, seed, trials) {
   return best;
 }
 
-// Respeta los sitios guardados que sigan valiendo y busca el hueco más despejado a los demás. Null si alguno no cabe
 function keepSaved(edt, shape, items, saved) {
   const P = [], missing = [];
   items.forEach((it, i) => {
-    const q = saved.get(it.id); // al guardarse se redondea, y eso puede dejarlos una pizca más juntos
+    const q = saved.get(it.id);
     if (q?.every(Number.isFinite) && shape.margin(i, q[0], q[1]) >= -1e-3 && freeFrom(shape, P, i, q, 0.99)) P[i] = [q[0], q[1]]; else missing.push(i);
   });
   if (missing.length === items.length) return null;
@@ -298,7 +277,7 @@ function keepSaved(edt, shape, items, saved) {
     for (let t = 0; t < 600 && found < 12 && pool.length; t++) {
       const p = dart(edt, pool, rnd);
       if (shape.margin(i, p[0], p[1]) < 0) continue;
-      const free = P.reduce((m, q, j) => Math.min(m, apart(shape, i, j, p, q)), Infinity); // reduce salta los que faltan
+      const free = P.reduce((m, q, j) => Math.min(m, apart(shape, i, j, p, q)), Infinity);
       if (free < 1) continue;
       found++;
       if (free > room || !spot) { room = free; spot = p; }
@@ -309,7 +288,6 @@ function keepSaved(edt, shape, items, saved) {
   return P;
 }
 
-// Nadie se mueve de donde estaba: si a uno nuevo no se le encuentra hueco, crece la mancha
 function growAround(edt, shapeAt, items, Rt, saved) {
   if (saved?.size) for (let k = 0; k < 10; k++, Rt = Math.ceil(Rt * 1.07)) {
     const P = keepSaved(edt, shapeAt(Rt), items, saved);
@@ -321,10 +299,9 @@ function growAround(edt, shapeAt, items, Rt, saved) {
 export function solveClusterItems({ edt, items, key = '', minRt = 480, prevRt = 0, saved = null }) {
   if (!items.length) return { Rt: minRt, positions: new Map() };
   const sorted = items.slice().sort(bySize), n = sorted.length;
-  const roomFor = 9.5 * Math.hypot(...sorted.map((it) => it.u)); // si se fueron casi todos y la mancha quedó enorme, se vuelve a ajustar
+  const roomFor = 9.5 * Math.hypot(...sorted.map((it) => it.u));
   const kept = prevRt < roomFor * 1.9 && growAround(edt, (Rt) => inkShape(edt, sorted.map((it) => it.u / Rt)), sorted, Math.max(minRt, prevRt), saved);
   if (kept) return kept;
-  // Radio más pequeño en el que caben, por bisección, y algo de aire de más
   const seed = hashStr(key + '|' + sorted.map((it) => it.id).join(','));
   let lo = Math.max(200, minRt), hi = Math.max(lo * 1.4, Math.sqrt(sorted.reduce((a, it) => a + (it.u * 9.5) ** 2, 0)) * 1.9);
   let P = null, Rt = hi;
@@ -340,12 +317,9 @@ export function solveClusterItems({ edt, items, key = '', minRt = 480, prevRt = 
   return { Rt, positions: toMap(sorted, P || sorted.map(() => edt.pole)) };
 }
 
-/* ───── Jardín: el prado queda por debajo de la colina ───── */
-
 export const gardenHillY = (nx) => 0.28 + Math.sin(nx * 2.1 + 0.5) * 0.055 + Math.sin(nx * 4.7) * 0.015;
-export const gardenStemHeightFactor = (g, heightMul) => (3.8 + 3.6 * g) * heightMul; // g: lo que ha crecido, de 0 a 1
+export const gardenStemHeightFactor = (g, heightMul) => (3.8 + 3.6 * g) * heightMul;
 
-// Lo que ocupará de adulta: así crecer no cambia a nadie de sitio
 export function gardenFootprint(it, Rt, scale) {
   const u = (it.u * scale) / Rt;
   return {
@@ -357,11 +331,10 @@ export function gardenFootprint(it, Rt, scale) {
   };
 }
 
-const GARDEN_EDGE = 0.032, MEADOW_Y = 0.58; // aire hasta el borde, y altura de una mata que está sola
-// Contorno de la mata, en semianchos y alturas: la copa, los dos lados a media altura y el pie
+const GARDEN_EDGE = 0.032, MEADOW_Y = 0.58;
 const CLUMP = [[0, 0, -0.88], [-0.88, 0, -0.52], [0.88, 0, -0.52], [0, 1, 0], [-0.76, 0.45, 0], [0.76, 0.45, 0]];
 export function gardenClumpMargin(edt, x, y, fp) {
-  let m = y - 0.21 - fp.hillClear; // la colina nunca baja de ahí: descarta el cielo sin calcularla
+  let m = y - 0.21 - fp.hillClear;
   for (let k = 0; k < CLUMP.length && m > -0.01; k++) {
     const [kx, kb, kt] = CLUMP[k];
     m = Math.min(m, sampleDist(edt, x + fp.hw * kx, y + fp.hBot * kb + fp.hTop * kt) - GARDEN_EDGE);
@@ -392,7 +365,6 @@ const gardenShape = (edt, F) => ({
   },
 });
 
-// `ltX` es la columna que ocupa en los demás estilos: al cambiar de uno a otro, cada agente cae más o menos donde estaba
 function solveGardenAtRadius(edt, items, Rt, seed, scale, trials) {
   const n = items.length, F = items.map((it) => gardenFootprint(it, Rt, scale)), shape = gardenShape(edt, F);
   const pools = poolsFor(edt, shape, n);
@@ -428,7 +400,6 @@ function solveGardenAtRadius(edt, items, Rt, seed, scale, trials) {
       relax(shape, P, 0.54, 150);
     }
     if (!P || !fits(shape, P)) continue;
-    // que cubran todo el prado, con aire entre ellas y cerca de su columna
     let cover = 0, closest = Infinity, drift = 0;
     for (const q of meadow) cover += nearest(P, q[0], q[1], 1.35);
     for (let i = 0; i < n; i++) {
@@ -452,7 +423,6 @@ export function solveGardenItems({ edt, items, key = '', Rt = 480, scale = 1, sa
     const P = solveGardenAtRadius(edt, sorted, Rt, seed, scale, attempt ? 8 : 14);
     if (P) return done(P, true);
   }
-  // No debería pasar: se reparten por las celdas en las que caben, aunque se pisen
   const shape = gardenShape(edt, sorted.map((it) => gardenFootprint(it, Rt, scale)));
   return done(sorted.map((_, i) => {
     const pool = cellsWhere(edt, (x, y) => shape.margin(i, x, y) >= 0);
@@ -460,19 +430,16 @@ export function solveGardenItems({ edt, items, key = '', Rt = 480, scale = 1, sa
   }), false);
 }
 
-/* ───── Solar: órbitas compartidas alrededor del punto más interior de la mancha ───── */
-
 export const SOLAR_SUN_R = 0.145;
 export const SOLAR_MAX_RINGS = 6;
-const ORBIT_ASPECT = 0.60, CLEAR = 1.2; // separación mínima entre planetas, en diámetros
+const ORBIT_ASPECT = 0.60, CLEAR = 1.2;
 const turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 const sunRadius = (families) => (families <= 8 ? SOLAR_SUN_R : Math.max(0.095, SOLAR_SUN_R - Math.min(0.05, (families - 8) * 0.0022)));
 
-// Radio de un planeta respecto al de la mancha: siempre se ve
 export const solarPlanetRadiusNorm = (u, Rt, isMajor = false) => clamp((u / Math.max(1, Rt)) * (isMajor ? 0.66 : 0.54), 0.032, 0.072);
 
-const PARENT_SIZE = [1.45, 1.32, 1.2, 1.1]; // cuánto más grande es quien tiene hijos: lo más que quepa sin encoger a nadie
+const PARENT_SIZE = [1.45, 1.32, 1.2, 1.1];
 
 export function solarOrbitPoint(sunX, sunY, rx, ry, tilt, ang) {
   const ct = Math.cos(tilt), st = Math.sin(tilt), lx = Math.cos(ang) * rx, ly = Math.sin(ang) * ry;
@@ -485,7 +452,6 @@ function orbitClearance(edt, sunX, sunY, rx, tilt) {
   return min;
 }
 
-// Trayectoria del cometa (curva de Bézier): se encoge hasta que cabe entera en la mancha
 function cometPath(edt, sunX, sunY, rx, tilt) {
   const ry = rx * ORBIT_ASPECT, ct = Math.cos(tilt), st = Math.sin(tilt);
   const at = (lx, ly) => [sunX + lx * ct - ly * st, sunY + lx * st + ly * ct];
@@ -501,14 +467,13 @@ function cometPath(edt, sunX, sunY, rx, tilt) {
   return path(0.5);
 }
 
-// Cada familia (un agente y todos sus descendientes) comparte órbita
 function solarFamilies(items) {
   const known = new Map(items.map((it) => [it.id, it])), families = new Map();
   const rootOf = (it) => {
     const seen = new Set();
     let cur = it;
     while (cur && !seen.has(cur)) { seen.add(cur); cur = known.get(cur.parentId); }
-    return cur ? [...seen].sort(byId)[0] : [...seen].at(-1); // si los padres se muerden la cola, manda el primero
+    return cur ? [...seen].sort(byId)[0] : [...seen].at(-1);
   };
   for (const it of items) {
     const root = rootOf(it);
@@ -518,14 +483,12 @@ function solarFamilies(items) {
   return [...families.values()];
 }
 
-// Los de una misma familia no van seguidos: se alternan con los de las otras que comparten la órbita
 function interleave(families) {
   const queues = families.map((f) => [f.root, ...f.children]), out = [];
   for (let k = 0; queues.some((q) => k < q.length); k++) for (const q of queues) if (k < q.length) out.push(q[k]);
   return out;
 }
 
-// Giro de la órbita que deja a sus planetas lo más lejos posible de los de las dos órbitas anteriores
 function staggeredOffset(count, previous, fallback) {
   if (!previous.length) return fallback;
   const period = TAU / count, [last, before = []] = previous.slice(-2).reverse();
@@ -543,7 +506,6 @@ function staggeredOffset(count, previous, fallback) {
   return best;
 }
 
-// Una velocidad por órbita, más lenta cuanto más lejos y siempre distinta de la de al lado
 function orbitSpeeds(rings, seed) {
   if (rings.length === 1) return [0.068];
   const tempo = [1.28, 0.56, 1.38, 0.64, 1.18, 0.48], speeds = [];
@@ -555,7 +517,6 @@ function orbitSpeeds(rings, seed) {
   return speeds;
 }
 
-// Radios de las órbitas: con un hueco cómodo entre ellas si cabe, y el espacio que sobra repartido de forma desigual
 function orbitRings(count, inner, outer, maxR, h) {
   const ring = (rx) => ({ rx, ry: rx * ORBIT_ASPECT });
   if (count === 1) return [ring(clamp((inner + outer) * 0.62, inner, outer))];
@@ -568,7 +529,6 @@ function orbitRings(count, inner, outer, maxR, h) {
   return rings;
 }
 
-// Con más familias que órbitas, cada una va a la que esté menos cargada para su tamaño
 function shareRings(families, rings) {
   const buckets = rings.map(() => []);
   if (families.length <= rings.length) { families.forEach((f, k) => buckets[k].push(f)); return buckets; }
@@ -583,7 +543,6 @@ function shareRings(families, rings) {
   return buckets;
 }
 
-// Reparto en `count` órbitas con planetas `size` veces su tamaño; null si no caben o si alguna vez podrían tocarse
 function tryOrbits(edt, items, families, Rt, key, count, size, parent = 1) {
   const h = hashStr('solar|' + key), tilt = -0.26 + ((h % 1000) / 1000) * 0.12, [sunX, sunY] = edt.pole;
   const sunR = sunRadius(families.length), r = new Map(items.map((it) => [it.id, solarPlanetRadiusNorm(it.u, Rt, !!it.isMajor) * size])), of = (it) => r.get(it.id);
@@ -591,7 +550,6 @@ function tryOrbits(edt, items, families, Rt, key, count, size, parent = 1) {
   for (const f of families) if (f.children.length) r.set(f.root.id, Math.max(...[f.root, ...f.children].map(of)) * parent);
   const maxR = Math.max(...r.values());
 
-  // La órbita más grande que cabe en la mancha y la más pequeña que libra el sol
   const pad = maxR * 1.32 + EDGE_MARGIN + 0.012;
   let lo = 0.24, hi = 1.42;
   for (let i = 0; i < 20; i++) { const mid = (lo + hi) * 0.5; if (orbitClearance(edt, sunX, sunY, mid, tilt) >= pad) lo = mid; else hi = mid; }
@@ -601,20 +559,18 @@ function tryOrbits(edt, items, families, Rt, key, count, size, parent = 1) {
 
   const rings = orbitRings(count, inner, lo, maxR, h), speeds = orbitSpeeds(rings, h), shared = shareRings(families, rings);
   const biggest = shared.map((fams) => Math.max(...fams.flatMap((f) => [f.root, ...f.children]).map(of)));
-  // Dos órbitas vecinas nunca se acercan más que por su lado estrecho: con ese hueco, sus planetas no se tocan jamás
   if (rings.some((ring, k) => k && (ring.rx - rings[k - 1].rx) * ORBIT_ASPECT < (biggest[k] + biggest[k - 1]) * CLEAR)) return null;
 
   const phase = ((h >>> 8) % 628) / 100, orbits = new Map(), angles = [];
   for (const [k, fams] of shared.entries()) {
     const members = interleave(fams), offset = staggeredOffset(members.length, angles, phase + k * GOLDEN_ANGLE), { rx, ry } = rings[k];
-    if (members.length > 1 && Math.hypot(rx * (1 - Math.cos(TAU / members.length)), ry * Math.sin(TAU / members.length)) < Math.max(...members.map((it, i) => of(it) + of(members[(i + 1) % members.length]))) * CLEAR) return null; // y los de una misma órbita guardan siempre la distancia
+    if (members.length > 1 && Math.hypot(rx * (1 - Math.cos(TAU / members.length)), ry * Math.sin(TAU / members.length)) < Math.max(...members.map((it, i) => of(it) + of(members[(i + 1) % members.length]))) * CLEAR) return null;
     angles.push(members.map((it, i) => offset + (i / members.length) * TAU));
     members.forEach((it, i) => orbits.set(it.id, { ring: k, rx, ry, ang0: angles[k][i], omega: speeds[k], tilt, sunX, sunY, rNorm: of(it) }));
   }
   return { sunX, sunY, sunR, tilt, rings, comet: cometPath(edt, sunX, sunY, lo, tilt), orbits };
 }
 
-/** Órbitas de un proyecto. Si no caben, antes que encoger mucho los planetas hay menos órbitas; la mancha no crece por esto. */
 export function solveSolarOrbits({ edt, items, key = '', Rt = 480 }) {
   const [sunX, sunY] = edt.pole, tilt = -0.22, sorted = items.slice().sort(byId);
   if (!sorted.length) return { sunX, sunY, sunR: SOLAR_SUN_R, tilt, rings: [], comet: null, orbits: new Map() };
@@ -625,7 +581,6 @@ export function solveSolarOrbits({ edt, items, key = '', Rt = 480 }) {
       if (found) return PARENT_SIZE.reduce((best, k) => best || tryOrbits(edt, sorted, families, Rt, key, count, size, k), null) || found;
     }
   }
-  // Siluetas degeneradas: una sola órbita
   const ring = { rx: 0.56, ry: 0.56 * ORBIT_ASPECT }, rNorm = Math.min(0.032, 1.2 / sorted.length);
   const orbits = new Map(sorted.map((it, i) => [it.id, { ring: 0, ...ring, ang0: (i / sorted.length) * TAU, omega: 0.05, tilt, sunX, sunY, rNorm }]));
   return { sunX, sunY, sunR: SOLAR_SUN_R, tilt, rings: [ring], comet: cometPath(edt, sunX, sunY, ring.rx, tilt), orbits };

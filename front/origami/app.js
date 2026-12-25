@@ -1,4 +1,3 @@
-// Wires data → places → stage, and the captions, panel, search and keys around it.
 import { GARDEN_COLOR, pigmentOf } from '../../shared/palette.js';
 import { createAway } from './ui/away.js';
 import { h } from './ui/dom.js';
@@ -23,7 +22,6 @@ const away = createAway($('away'), { sessions: () => sessions, onPick: (id) => p
 const search = createSearch($('search'), { sessions: () => sessions, demo, onPick: (id) => pickAgent(id), colorOf });
 
 const clusterOf = (key) => stage.clusters.find((c) => c.project.key === key);
-/** Puts a point of the floor in the middle of what the side panel leaves free. */
 function reveal(x, z, distance) {
   const { cam } = stage;
   cam.to(x, z, distance);
@@ -44,7 +42,6 @@ function pickAgent(id) {
   if (!s) return;
   const c = clusterOf(keyOf(s)), spot = c?.spot(id);
   panel.show({ agent: id }, sessions, demo);
-  // an agent without a desk of its own is still in its cluster
   if (spot) reveal(spot[0], spot[2], Math.min(stage.cam.td, 54)); else if (c) reveal(c.origin[0], c.origin[2], closeUp());
 }
 
@@ -59,7 +56,6 @@ function counters() {
     : [h('span', { class: 'offline' }, 'Sin conexión')]));
   $('tools').replaceChildren(button('Buscar', () => search.open()), ...(resting.size ? [button('En reposo', () => listOf('En reposo', (s) => resting.has(keyOf(s))))] : []), button('Reservas', () => panel.show({ claims: true }, sessions, demo)), button('Cuota', quotas), button('Ver todo', () => { stage.cam.goHome(); wake(); }));
   document.title = `${alerts.length ? `(${alerts.length}) ` : ''}Agent Origami`;
-  // a screen reader is told only when who waits changes
   const waiting = alerts.map((s) => `${s.title || 'Sin título'}, ${s.project}: te espera`);
   if (waiting.join('\n') !== [...$('a11y').children].map((li) => li.textContent).join('\n')) $('a11y').replaceChildren(...waiting.map((text) => h('li', {}, text)));
   $('empty').hidden = !online || sessions.length > 0;
@@ -81,7 +77,6 @@ function show() {
   sessions = Array.isArray(latest.sessions) ? latest.sessions.filter((s) => s?.id) : [];
   harnesses = latest.harnesses || [];
   claims = Array.isArray(latest.claims) ? latest.claims : [];
-  // the clusters are folded again only when something they show has changed
   const shows = JSON.stringify(sessions.map((s) => [s.id, s.status, s.state, s.project, s.cwd, s.title, s.archived, s.parentId]));
   if (shows !== drawnAs) {
     const first = !drawnAs;
@@ -126,7 +121,6 @@ const stats = { frames: 0, cpu: 0 };
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  // 60 fps while something is being moved, 30 at rest, nothing while the tab is hidden
   const busy = now < busyUntil || keys.size > 0;
   const refining = stage.refining;
   if (!dirty && !busy && !refining && now - last < 32) return;
@@ -147,7 +141,6 @@ async function start() {
   try { stage = await createStage(canvas, { still, forceWebGL: params.has('gl'), photoCanvas: $('photo') }); }
   catch (e) { console.error(e); $('nogl').hidden = false; return; }
   resize();
-  // a graphics card that is reset takes the picture with it: reload, but not in a loop
   stage.onLost(() => { const last = Number(sessionStorage.getItem('origami:lost') || 0); if (Date.now() - last > 60_000) { sessionStorage.setItem('origami:lost', String(Date.now())); location.reload(); } else $('nogl').hidden = false; });
   if (!demo) places = await fetch('/api/layout', { cache: 'no-store' }).then((r) => r.json()).then((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith('origami1:'))), () => ({}));
   attach(canvas, stage.cam, {
@@ -167,7 +160,6 @@ async function start() {
   });
   if (!demo) away.start();
   requestAnimationFrame(frame);
-  // what the tests measure
   window.origami = { stage, stats, wake };
 }
 start();

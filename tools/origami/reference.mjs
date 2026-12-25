@@ -1,7 +1,3 @@
-// Takes the frame the page is showing, saves it, and writes the same scene as plain numbers so that Cycles can render it
-// from the same camera: the two pictures side by side say what the page still gets wrong.
-//   node tools/origami/reference.mjs http://127.0.0.1:4798/?demo=1 <dir>
-//   blender --background --python tools/origami/reference.py -- <dir>
 import fs from 'node:fs';
 import { chromium } from 'playwright';
 import { launchArgs } from '../browser.mjs';

@@ -1,4 +1,3 @@
-// The side panel: one agent in detail, or the list behind a reef or a counter. All data goes in as text.
 import { agoText, clock, dayText, fmtReset, fmtTok, shortPath } from '../../../shared/format.js';
 import { bySalience, isAlertStatus, TOOL_NAME } from '../../../shared/palette.js';
 import { statusPhrase } from '../../../shared/status.js';
@@ -6,7 +5,6 @@ import { describe } from '../../../shared/tools.js';
 import { config, openEditor, releaseClaim, sessionDetail } from './source.js';
 import { h } from './dom.js';
 
-/** A claim on this agent's folder, or on its project's name when either side gives no folder. */
 const claimsFor = (claims, s) => claims.filter((c) => (c.cwd && s.cwd ? c.cwd === s.cwd : String(c.project).toLowerCase() === String(s.project).toLowerCase()));
 const claimRow = (c, release) => h('div', { class: 'claim' }, h('div', {}, h('b', {}, c.agent), h('small', {}, `${c.project}, ${c.scope === '*' ? 'todo el proyecto' : c.scope}${c.note ? `: ${c.note}` : ''}. Quedan ${c.expiresInMin ?? 0} min`)), release);
 
@@ -19,11 +17,9 @@ export function createPanel(root, { onPick, onClose, claims: currentClaims, colo
     h('i'), h('span', {}, h('b', {}, s.title || 'Sin título'), h('small', {}, extra || statusPhrase(s, config).text)));
 
   let painted = '';
-  /** The way back to the list this agent was picked from. */
   const backLink = () => back && h('button', { type: 'button', class: 'back', onclick: () => again(back) }, `← ${back.label}`);
   let again = () => {};
   function agent(s, events) {
-    // unchanged: leave the text where it is, so a selection or the scroll survive the next snapshot
     const sign = JSON.stringify([s.id, s.title, s.status, s.state, s.ctx, s.model, s.effort, s.branch, events.length, events.at(-1)?.t, back?.label, statusPhrase(s, config).text, claimsFor(currentClaims(), s).map((c) => [c.id, c.expiresInMin])]);
     if (sign === painted && root.querySelector('dl')) return;
     painted = sign;
@@ -49,7 +45,6 @@ export function createPanel(root, { onPick, onClose, claims: currentClaims, colo
     body.scrollTop = at0;
   }
 
-  /** Each program's limits and spend, as Agent Canvas reads them; what a program does not report is left as «—». */
   function quotas(harnesses) {
     const limit = (label, q) => h('div', { class: 'ctx' }, h('span', {}, label), h('div', { class: 'bar' }, q && h('i', { style: { width: `${Math.min(100, q.pct)}%`, background: q.pct >= 100 ? '#ff4eb8' : '#38ccff' } })),
       h('span', {}, q ? `${Math.round(q.pct)}%${fmtReset(q.resetsAt) ? `, ${fmtReset(q.resetsAt)}` : ''}` : '—'));
@@ -70,7 +65,6 @@ export function createPanel(root, { onPick, onClose, claims: currentClaims, colo
   return {
     close,
     get open() { return shown; },
-    /** `what` is {agent: id}, {list: title, filter}, {quotas} or {claims}; `sessions` the whole snapshot. */
     async show(what, sessions, demo, harnesses = []) {
       const same = shown?.agent && shown.agent === what.agent;
       again = (to) => this.show(to.what, sessions, demo, harnesses);

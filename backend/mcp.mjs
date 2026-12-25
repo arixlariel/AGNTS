@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Agent Canvas dentro del chat: servidor MCP por stdio con una vista «MCP App». Sin dependencias y sin puertos.
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +15,6 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), DIR = d
 const URI = 'ui://agent-canvas/canvas.html', MIME = 'text/html;profile=mcp-app';
 const UI = { ui: { resourceUri: URI }, 'ui/resourceUri': URI, 'openai/outputTemplate': URI };
 
-/* ───────── herramientas ───────── */
 const text = (description, more) => ({ type: 'string', description, ...more });
 const input = (properties) => ({ type: 'object', properties, additionalProperties: false });
 const PROJECT = { project: text('Nombre del proyecto.'), cwd: text('Ruta absoluta de su carpeta.') };
@@ -44,7 +42,6 @@ const OFFICE_TOOLS = [
 ];
 const TOOLS = process.argv.includes('--with-office') ? [...CANVAS_TOOLS, ...OFFICE_TOOLS] : CANVAS_TOOLS;
 
-/* ───────── datos ───────── */
 const config = createConfig(DIR), read = createSnapshot({ dir: DIR, config, forceDemo: process.argv.includes('--demo') });
 let cached = null, focus = null;
 const snapshot = () => { if (!cached || Date.now() - cached.now > 1200) cached = read(); return cached; };
@@ -63,7 +60,6 @@ const CALL = {
   office_claim: ({ action = 'claim', ...a }) => result(office[action === 'list' ? 'claims' : action === 'release' ? 'release' : 'claim'](a)),
 };
 
-/* ───────── protocolo ───────── */
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
 const METHODS = {
   initialize: ({ protocolVersion = '2025-06-18' }) => ({ protocolVersion, capabilities: { tools: {}, resources: {} }, serverInfo: { name: 'agent-canvas', version: '1.0.0' } }),
@@ -78,6 +74,6 @@ const METHODS = {
 const reply = (msg) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...msg })}\n`);
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
   let m; try { m = JSON.parse(line); } catch { return; }
-  if (m?.id === undefined || !m.method) return; // avisos y respuestas
+  if (m?.id === undefined || !m.method) return;
   try { reply({ id: m.id, result: Object.hasOwn(METHODS, m.method) ? METHODS[m.method](m.params || {}) : fail(-32601, 'método no soportado') }); } catch (e) { reply({ id: m.id, error: { code: e.code || -32603, message: e.message } }); }
 }).on('close', () => process.exit(0));

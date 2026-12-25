@@ -1,4 +1,3 @@
-// Writes the still geometry of each kind of cluster as plain numbers, for Blender to light.
 import fs from 'node:fs';
 import { fingerprint } from './fingerprint.mjs';
 import { architecture, names } from '../../front/origami/engine/cluster.js';

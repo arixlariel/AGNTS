@@ -4,13 +4,11 @@ captures/
 Thumbs.db
 *.log
 *.tmp
-# Datos personales y locales: nunca se suben
 data/
 canvas.config.json
 canvas.layout.json
 canvas.claims.json
 .canvas-folders.json
 aliases.json
-# Imágenes de concepto: nunca se versionan
 docs/concepts/
 __pycache__/

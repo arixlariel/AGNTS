@@ -15,10 +15,8 @@ body.keys :focus-visible { outline: 1px dashed var(--ink); outline-offset: 2px; 
 #sheet.over { cursor: pointer; }
 .ready #sheet { opacity: 1; }
 #photo { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity .45s; }
-/* close up, the maquettes pass under the captions: a wash of paper keeps them readable */
 footer::before { content: ""; position: absolute; z-index: -1; inset: -34px -36px -20px; background: linear-gradient(rgba(236, 232, 224, 0), rgba(236, 232, 224, .92) 62%); }
 #title p { text-shadow: 0 0 6px #f1ede5, 0 0 14px #f1ede5; }
-/* the daylight of the concept, falling from the upper left */
 #light { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(118deg, rgba(255, 252, 244, .34), rgba(255, 252, 244, 0) 42%, rgba(92, 78, 56, .07)); }
 
 #title { position: absolute; left: 36px; top: 30px; pointer-events: none; }
@@ -92,7 +90,6 @@ h3 { font-size: 12px; font-weight: 600; margin: 15px 0 6px; }
 #empty b { display: block; margin-bottom: 6px; font-weight: 600; color: var(--ink); }
 #nogl, noscript p { position: absolute; inset: 40% 10% auto; text-align: center; }
 
-/* mientras no estabas */
 #away { position: absolute; left: 36px; bottom: 70px; width: min(320px, calc(100vw - 24px)); padding: 10px; background: var(--sheet); border: 1px solid var(--line); border-radius: 3px; box-shadow: 0 14px 40px rgba(70, 58, 36, .16); animation: arrive .28s ease-out; }
 #away header { display: flex; justify-content: space-between; gap: 8px; padding: 2px 4px 6px; }
 #away h2 { font-size: 12px; font-weight: 600; }

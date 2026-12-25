@@ -1,4 +1,3 @@
-# The reference: the page's own scene, path traced from the page's own camera.
 import json, os, sys, bpy, numpy as np
 from mathutils import Vector
 

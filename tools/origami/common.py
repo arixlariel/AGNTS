@@ -1,4 +1,3 @@
-# What the bake and the reference render share: the look, the lights and meshes from plain numbers.
 import json, os, bpy, numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,7 +54,6 @@ def texture(mat, node, name, data=False):
 GRAIN = {'paper': 'paper', 'paperShade': 'paper', 'slab': 'paper', 'concrete': 'concrete', 'concreteDark': 'concrete', 'wood': 'wood'}
 
 def material(look, name, color=None):
-    """A material by the name the page gives it."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
@@ -93,7 +91,6 @@ def material(look, name, color=None):
     return mat
 
 def mesh(name, position, normal, uv, mat, weld=True):
-    """A mesh from triangle soup (y up), keeping the order of its corners. Returns it and which triangles it kept."""
     p = np.asarray(position, np.float64).reshape(-1, 3)
     p = np.stack([p[:, 0], -p[:, 2], p[:, 1]], 1)
     n = np.asarray(normal, np.float64).reshape(-1, 3)
@@ -104,7 +101,6 @@ def mesh(name, position, normal, uv, mat, weld=True):
         verts, index = p, np.arange(len(p))
     faces = index.reshape(-1, 3)
     good = (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])
-    # the same three corners twice would be refused
     seen, kept = set(), []
     for i in np.flatnonzero(good):
         key = tuple(sorted(faces[i]))

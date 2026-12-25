@@ -1,5 +1,3 @@
-// The small life of the model, as in a town seen from far above: people, trees, windows, lamps, roof clutter on each
-// cluster, and a paper town with its streets on the table below. None of it is baked: it only has to be folded once.
 import * as THREE from 'three/webgpu';
 import { FLOOR } from '../data/look.js';
 import { Bag } from './kit.js';
@@ -15,11 +13,9 @@ const COATS = ['#c8553d', '#3d6c8f', '#d8a23a', '#4f7a5c', '#8a5a7c', '#e8e2d4',
 const ROOFS = ['#b9573f', '#c9764a', '#5c7183', '#8d8a7c', '#cfa24c'];
 const WALLS = ['#f1ece0', '#e9dfc9', '#dcd8cf', '#efe3d3'];
 
-/** A fixed sequence of numbers, so the same town comes out every time. */
 export function seeded(seed) { let s = (Math.abs(Math.floor(seed)) % 2147483646) + 1; return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646; }
 const pick = (rnd, list) => list[Math.floor(rnd() * list.length)];
 
-/** The little things, each standing on `at`. `k` scales a thing as a whole. */
 function kit(bag, m) {
   const paint = (hex, rough) => m.toy(hex, rough);
   const put = (material, shape, at, size, turn = 0, tilt) => bag.add(material, shape, { at, size, turn, tilt });
@@ -108,7 +104,6 @@ function kit(bag, m) {
   return things;
 }
 
-/** The highest surface of the still pieces over each small square of a slab. */
 export function heights(group, only = () => true) {
   const h = new Float32Array(N * N).fill(-9);
   for (const mesh of group.children) {
@@ -133,12 +128,9 @@ export function heights(group, only = () => true) {
   return h;
 }
 
-/** Fills the free room of one cluster. `seats` are the places desks may take: nothing is put there. */
-/** `built` is the same field over the masonry alone: only those walls have windows. */
 export function decorate(m, field, built, seats, seed) {
   const bag = new Bag(), things = kit(bag, m), rnd = seeded(seed), taken = [];
   const height = (x, z) => { const i = Math.floor((x + REACH) / CELL), j = Math.floor((z + REACH) / CELL); return i < 0 || j < 0 || i >= N || j >= N ? -9 : field[j * N + i]; };
-  /** The floor under a circle, if it is level and nothing is there yet. */
   const room = (x, z, r) => {
     const y = height(x, z);
     if (y < -0.1) return null;
@@ -168,7 +160,6 @@ export function decorate(m, field, built, seats, seed) {
   scatter(4, 0.12, (at) => things.lampPost(at, rnd() > 0.45), floor);
   scatter(9, 0.14, (at) => things.pot(at, rnd));
   scatter(15, 0.14, (at) => things.person(at, rnd, 0.95 + rnd() * 0.15));
-  // flagstones over what is left of the floor, and grass in the joints
   const stone = [things.paint('#d9d3c6'), things.paint('#cfc9bb'), things.paint('#e3ded2')];
   for (let x = -REACH + 0.4; x < REACH - 0.3; x += 0.42) for (let z = -REACH + 0.4; z < REACH - 0.3; z += 0.42) {
     const y = height(x, z);
@@ -177,7 +168,6 @@ export function decorate(m, field, built, seats, seed) {
     things.block(pick(rnd, stone), 0.33 + rnd() * 0.04, 0.016, 0.33 + rnd() * 0.04, [x, y, z], (rnd() - 0.5) * 0.08);
   }
   scatter(42, 0.07, (at) => things.tuft(at, rnd));
-  // windows along every wall that faces the eye (towards +x and +z)
   const frame = things.paint('#6f685c', 0.6), dark = things.paint('#3d4650', 0.15);
   for (const [dx, dz] of [[1, 0], [0, 1]]) {
     for (let line = 0; line < N; line++) for (let k = 2; k < N - 2; k += 6) {
@@ -187,7 +177,6 @@ export function decorate(m, field, built, seats, seed) {
       const foot = Math.max(beyond, -1.3);
       if (here - foot < 0.42) continue;
       const x = (i + 0.5) * CELL - REACH + dx * (CELL / 2 + 0.012), z = (j + 0.5) * CELL - REACH + dz * (CELL / 2 + 0.012);
-      // the wall goes on to both sides
       if (Math.abs(height(x - dx * CELL + dz * 0.14, z - dz * CELL + dx * 0.14) - here) > 0.08 || Math.abs(height(x - dx * CELL - dz * 0.14, z - dz * CELL - dx * 0.14) - here) > 0.08) continue;
       for (let y = here - 0.4; y > foot + 0.1; y -= 0.42) {
         const lit = rnd() < 0.3;
@@ -200,10 +189,6 @@ export function decorate(m, field, built, seats, seed) {
   return bag.build();
 }
 
-/**
- * The town on the table, under and around the floating slabs: streets along the lines between cells, houses, trees,
- * people and parked paper cars. `slabs` are [x, z, half] of every cluster.
- */
 export function town(m, slabs, spacing, seed) {
   const bag = new Bag(), things = kit(bag, m), rnd = seeded(seed), y = FLOOR;
   const cells = slabs.map(([x, z]) => [Math.round(x / spacing), Math.round(z / spacing)]);
@@ -237,7 +222,6 @@ export function town(m, slabs, spacing, seed) {
       if (rnd() < 0.14) car(things, place(across + (rnd() < 0.5 ? -0.62 : 0.62), along + s), flip ? 1.5708 : 0, rnd);
     }
   }
-  // houses and gardens wherever no slab and no street is, fewer the further out
   for (let x = x0 - 6; x <= x1 + 6; x += 1.55) for (let z = z0 - 6; z <= z1 + 6; z += 1.55) {
     const px = x + (rnd() - 0.5) * 0.4, pz = z + (rnd() - 0.5) * 0.4;
     const inside = near(px, pz, 0), edge = !inside && near(px, pz, 6);
@@ -273,7 +257,6 @@ function house(things, m, at, rnd) {
   }
 }
 
-/** A merged piece that will move, one mesh per colour. */
 function mover(build) {
   const bag = new Bag();
   build(bag);
@@ -282,13 +265,8 @@ function mover(build) {
   return group;
 }
 
-/**
- * What goes up and down the streets: cars that keep to their lane and people on the pavements. Returns one entry per
- * thing: its mesh, the two ends of its way, how fast it goes and where it starts.
- */
 export function traffic(m, slabs, spacing, seed) {
   const rnd = seeded(seed), y = FLOOR, half = spacing / 2, out = [];
-  // a way along every unbroken run of street: cars do not cross the bare table
   const lines = new Map();
   for (const [sx, sz] of slabs) {
     const cx = Math.round(sx / spacing), cz = Math.round(sz / spacing);
@@ -319,7 +297,6 @@ export function traffic(m, slabs, spacing, seed) {
         bag.add(body, box, { at: [-0.04, 0.275, 0], size: [0.34, 0.13, 0.29] });
         bag.add(dark, box, { at: [-0.04, 0.28, 0], size: [0.35, 0.07, 0.3] });
         for (const p of [-0.21, 0.21]) for (const q of [-0.15, 0.15]) bag.add(dark, SHAPES.drum10, { at: [p, 0.065, q], size: [0.065, 0.05, 0.065], tilt: [Math.PI / 2, 0] });
-        // its own small shadow, cast away from the sun
         bag.add(m.toy('#6f6a61', 1), box, { at: [0.11, 0.016, -0.05], size: [0.74, 0.004, 0.36] });
       });
       out.push({ kind: 'drive', mesh, from: forth ? from : to, to: forth ? to : from, y, speed: (1.1 + rnd() * 0.7) / length, phase: rnd() });
@@ -337,11 +314,9 @@ export function traffic(m, slabs, spacing, seed) {
   return out;
 }
 
-/** A project at rest: a quiet square of trees and benches around its folded parcel. */
 export function garden(m, seed) {
   const bag = new Bag(), things = kit(bag, m), rnd = seeded(seed);
   for (let i = 0; i < 28; i++) {
-    // round the edge, where the parcel leaves room
     const side = i % 4, along = (rnd() - 0.5) * 6, out = 2.45 + rnd() * 0.65;
     const at = [side < 2 ? along : (side === 2 ? out : -out), 0, side < 2 ? (side ? out : -out) : along], roll = rnd();
     if (roll < 0.3) things.pine(at, rnd, 0.9 + rnd() * 0.5);

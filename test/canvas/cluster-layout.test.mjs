@@ -14,7 +14,6 @@ const place = (c, others) => {
   const [x, y] = placeNewCluster(c, others);
   return Object.assign(c, { x, y, tx: x, ty: y, placed: true });
 };
-// Comprobación aparte del solucionador: dos manchas nunca se acercan a menos de CLUSTER_GAP
 const assertApart = (clusters, msg = '') => {
   for (let i = 0; i < clusters.length; i++) for (let j = i + 1; j < clusters.length; j++) {
     const a = clusters[i], b = clusters[j], d = Math.hypot(b.tx - a.tx, b.ty - a.ty) - (a.Rt + b.Rt) * STAIN_HALF_FACTOR;
@@ -104,12 +103,11 @@ test('los proyectos nuevos rodean lo que ya hay, aunque esté lejos del origen',
   assert.ok(w1 <= w0 * 1.15 && h1 <= h0 * 1.15, 'el lienzo crece solo lo necesario');
 });
 
-// Siluetas de verdad: una con un lóbulo muy alto, otra ancha y otra que cuelga
 const OUTLINES = [{ minX: -1.2, maxX: 1.23, minTopY: -1.38, maxBotY: 1.07 }, { minX: -1.37, maxX: 1.24, minTopY: -1.07, maxBotY: 1.2 }, { minX: -0.87, maxX: 1.09, minTopY: -0.98, maxBotY: 1.38 }];
 
 test('los límites y el encuadre dejan el mismo aire arriba y abajo, y a los lados, sea como sea la mancha', () => {
   for (const profile of OUTLINES) {
-    const c = cluster('a', 600, -500, -300, { R: 420, profile }), name = 0.262 * 600; // lo más alto que se pone el nombre
+    const c = cluster('a', 600, -500, -300, { R: 420, profile }), name = 0.262 * 600;
     const seen = [-500 + profile.minX * 600, -300 + profile.minTopY * 600 - name, -500 + profile.maxX * 600, -300 + profile.maxBotY * 600];
     for (const [what, [x0, y0, x1, y1]] of [['límites', computeBounds([c], true)], ['encuadre', computeFrame(c)]]) {
       const air = [seen[0] - x0, seen[1] - y0, x1 - seen[2], y1 - seen[3]];
@@ -136,7 +134,6 @@ test('clampCameraViewport llega a los bordes de cerca y se queda en el centro de
   for (const v of [[900, -900], [5000, 5000], [-5000, -5000]]) assert.deepEqual(clampCameraViewport(...v, wb, 1000, 600, 0.2), [0, 200]);
 });
 
-// Las cuatro reglas de la cámara: al alejar del todo se ve todo y nada más, sin deriva; de cerca se llega a esos mismos 4 bordes; y cualquier proyecto se centra exacto
 function assertCamera(list, vw, vh, name) {
   const world = computeBounds(list, true), { panBounds: pan, minZoom } = computeCanvasBounds(world, vw, vh);
   const eps = 1e-6 * Math.max(1, ...pan.map(Math.abs)), near = (v, to, msg) => assert.ok(Math.abs(v - to) < eps, `${name}: ${msg} (${v} y ${to})`);
@@ -152,7 +149,7 @@ function assertCamera(list, vw, vh, name) {
   }
   for (const c of list) {
     const cb = computeFrame(c), z = computeFitZoom(cb, vw, vh), at = [(cb[0] + cb[2]) / 2, (cb[1] + cb[3]) / 2];
-    if (z < minZoom * 1.5) continue; // cuando casi se ve todo, manda la vista general
+    if (z < minZoom * 1.5) continue;
     clampCameraViewport(...at, pan, vw, vh, z, computeReach(list)).forEach((v, i) => near(v, at[i], `${c.key} no se puede centrar`));
   }
 }
@@ -171,7 +168,7 @@ test('la cámara: mismos 4 bordes con cualquier zoom, sin lienzo de sobra y cada
 test('lo centrado a propósito deja de contar poco a poco al alejar, sin saltos', () => {
   const pan = [-1000, -600, 1000, 600], aim = [-1000, -600];
   let last = null;
-  for (let z = 1; z >= 0.5; z -= 0.005) { // a 0.5 se ve todo
+  for (let z = 1; z >= 0.5; z -= 0.005) {
     const [x] = clampCameraViewport(...aim, pan, 1000, 600, z, [...aim, ...aim]);
     if (last !== null) assert.ok(Math.abs(x - last) * z < 25, `salto a zoom ${z.toFixed(3)}`);
     last = x;
@@ -224,7 +221,6 @@ test('los estilos se reparten por orden de creación y se conservan', () => {
   assert.equal(assignClusterStyles(list), true);
   const styles = (l) => Object.fromEntries(l.map((c) => [c.key.slice(5), [c.style, c.styleSeq]]));
   assert.deepEqual(styles(list), { a: [0, 0], b: [1, 1], c: [2, 2], d: [0, 3], e: [1, 4] });
-  // Al recargar mandan los guardados, y los nuevos siguen el turno aunque falte alguno de los viejos
   const saved = { [`${STYLE_PREFIX}dir:/b`]: [1, 1], [`${STYLE_PREFIX}dir:/d`]: [3, 5] };
   const next = [{ key: 'dir:/b', firstSeen: 200 }, { key: 'dir:/f', firstSeen: 600 }, { key: 'dir:/d', firstSeen: 400 }];
   assert.equal(assignClusterStyles(next, saved), true);

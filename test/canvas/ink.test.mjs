@@ -1,4 +1,3 @@
-// La línea de Tinta: la tinta del padre corre hasta su agente, ancha al salir y en punta por los dos cabos.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ink } from '../../front/canvas/ink.js';

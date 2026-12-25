@@ -1,4 +1,3 @@
-// Claude Code: registros en ~/.claude/projects, sesiones abiertas en ~/.claude/sessions y nombres de la app de escritorio.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,7 +10,6 @@ import { DAY, HOME, MIN, SEC, base, clip, stat, toolDirs } from './util.mjs';
 export const claudeDirs = (opts) => toolDirs('claude', 'CLAUDE_CONFIG_DIR', opts);
 export const claudeRoots = (opts) => claudeDirs(opts).filter((d) => stat(path.join(d, 'projects'))?.isDirectory());
 
-/** Modelos con ventana de un millón. Los registros no la dicen: se sabe por el nombre del modelo. */
 export function isClaude1MModel(model) {
   const [, kind, a, b] = String(model || '').match(/claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2})(?!\d))?/i) || [];
   const v = +a + (+b || 0) / 100;
@@ -19,11 +17,8 @@ export function isClaude1MModel(model) {
 }
 const windowOf = (model) => (isClaude1MModel(model) || /1m\b/i.test(model) ? 1_000_000 : 200_000);
 
-/* ───────── registro ───────── */
-// Volcados internos y adjuntos: pesan mucho y no dicen nada de lo que hace el agente
 const HEAVY = /^\{"type":"(?!assistant|user|system|call-started|custom-title|ai-title|summary)|^\{"parentUuid":[^{]{0,160}"attachment":\{/;
-// Una respuesta ocupa varias líneas que repiten su consumo, y una conversación bifurcada copia las del original: cuenta una vez
-const counted = new Map(); // id de la respuesta -> { b, u }
+const counted = new Map();
 
 function addUsage(b, t, m) {
   const u = m.usage, read = u.cache_read_input_tokens || 0, write = u.cache_creation_input_tokens || 0, fresh = u.input_tokens || 0;
@@ -47,7 +42,6 @@ function failed(b, t, j, text) {
   if (until) b.limits = { [week ? 'week' : 'h5']: { pct: 100, resetsAt: until }, updatedAt: t };
 }
 
-// En los hilos de un proyecto, lo que escribe la persona llega envuelto: <wake>…<message from="human">texto</message>…
 const ENTITY = { lt: '<', gt: '>', quot: '"', amp: '&' };
 const unwrap = (text) => (!text.startsWith('<wake') ? text
   : [...text.matchAll(/<message\b[^>]{0,600}\bfrom="human"[^>]{0,600}>([\s\S]*?)<\/message>/g)].at(-1)?.[1].replace(/&(lt|gt|quot|amp);/g, (_, e) => ENTITY[e]).trim() || '');
@@ -60,7 +54,7 @@ function take(b, j) {
   b.cwd ||= j.cwd || '';
   b.session ||= j.sessionId || '';
   if (j.gitBranch && j.gitBranch !== 'HEAD') b.branch = j.gitBranch;
-  if (j.type === 'call-started') { // se apunta al empezar de verdad: ya no espera ningún permiso
+  if (j.type === 'call-started') {
     const e = b.calls.get(j.toolUseId);
     if (e) e.started = true; else (b.started ??= new Set()).add(j.toolUseId);
     return;
@@ -69,18 +63,17 @@ function take(b, j) {
     const c = j.subtype === 'compact_boundary' && j.compactMetadata;
     if (!c) return;
     if (c.trigger === 'auto' && c.preTokens > 0) b.compacted = { at: c.preTokens, t };
-    if (b.ctx) b.ctx = { ...b.ctx, used: c.postTokens || 0 }; // hasta la próxima respuesta, que trae la cifra completa
+    if (b.ctx) b.ctx = { ...b.ctx, used: c.postTokens || 0 };
     b.events.push(event(t, 'note', 'Compactó el contexto'));
     return;
   }
-  // versiones antiguas mezclan a los subagentes en el registro de su conversación
   b.side ??= Boolean(j.isSidechain);
   if (Boolean(j.isSidechain) !== b.side) return;
   if (t > b.last) b.last = t;
   if (j.type === 'assistant') {
     const blocks = Array.isArray(m.content) ? m.content : [];
     if (j.isApiErrorMessage || m.model === '<synthetic>') return failed(b, t, j, plain(blocks));
-    if (m.model) b.model = m.model; // el de la última respuesta: se puede cambiar a media conversación
+    if (m.model) b.model = m.model;
     b.effort = j.perTurnEffort || j.effort || b.effort;
     if (m.usage) addUsage(b, t, m);
     const end = m.stop_reason ? m.stop_reason !== 'tool_use' : !blocks.some((c) => c.type === 'tool_use');
@@ -118,9 +111,7 @@ function take(b, j) {
 
 const logs = createLogReader({ skip: (head) => HEAVY.test(head), take });
 
-/* ───────── sesiones abiertas y nombres ───────── */
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-/** id -> busy | idle | waiting, según publica cada proceso de Claude Code. null si esta versión no lo publica. */
 function liveSessions() {
   const out = new Map(), booted = Date.now() - os.uptime() * 1000;
   let known = false;
@@ -129,7 +120,6 @@ function liveSessions() {
     known = true;
     for (const n of names) {
       const s = /^\d+\.json$/.test(n) && readJsonCached(path.join(dir, 'sessions', n), null);
-      // tras un reinicio pueden quedar fichas viejas cuyo número de proceso ya es de otro programa
       if (s?.sessionId && (s.updatedAt || s.startedAt || Infinity) > booted && alive(s.pid)) out.set(s.sessionId, s.waitingFor ? 'waiting' : s.status || 'idle');
     }
   }
@@ -138,7 +128,6 @@ function liveSessions() {
 
 const APP_DATA = process.platform === 'win32' ? process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming')
   : process.platform === 'darwin' ? path.join(HOME, 'Library', 'Application Support') : process.env.XDG_CONFIG_HOME || path.join(HOME, '.config');
-/** Lo que la app de escritorio sabe de cada conversación: su nombre y si está archivada. No está documentado: si falta, o el nombre es el genérico, vale lo primero que se pidió. */
 function appNotes() {
   const out = new Map();
   for (const { file } of listFiles(path.join(APP_DATA, 'Claude', 'claude-code-sessions'), 2, (n) => /^local_.*\.json$/.test(n))) {
@@ -148,18 +137,15 @@ function appNotes() {
   return out;
 }
 
-/** Qué espera de ti: 'answer', 'approval' o nada. */
 function waitsFor(b, live, now) {
-  if (live === 'closed') return ''; // se cerró a medias: ya no hay nada que aprobar
+  if (live === 'closed') return '';
   const open = [...b.calls.values()], acts = open.map((e) => actOf(splitTool(e.text)[0]));
   if (acts.includes('ask')) return 'answer';
   if (acts.includes('approve') || live === 'waiting') return 'approval';
   if (live === 'idle' || open.some((e) => e.started)) return '';
-  // Versiones que no avisan: una acción que sigue sin empezar. Comprobar permisos por su cuenta le lleva hasta 142 s medidos
   return open.some((e, i) => /^(edit|run|web)$/.test(acts[i]) && now - e.t > (live ? 150 : 40) * SEC) ? 'approval' : '';
 }
 
-/* ───────── conversaciones ───────── */
 export function collectClaude(now, since) {
   const roots = claudeRoots();
   if (!roots.length) return null;
@@ -173,7 +159,6 @@ export function collectClaude(now, since) {
     const meta = sub ? readJsonCached(f.file.replace(/\.jsonl$/, '.meta.json'), {}) : {};
     const session = sub ? b.session || f.file.split(/[\\/]/).at(-3) : raw;
     const state = live && (live.get(session) || 'closed');
-    // Un subagente no tiene ficha propia: trabaja mientras su conversación siga abierta y él no haya acabado
     const busy = b.open && !meta.finished && (state ? state !== 'closed' && now - f.mtime < 10 * MIN : now - f.mtime < 90 * SEC);
     const waitingFor = waitsFor(b, state, now), working = !sub && state ? state === 'busy' : busy;
     out.push({

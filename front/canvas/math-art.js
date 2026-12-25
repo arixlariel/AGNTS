@@ -1,4 +1,3 @@
-// Matemáticas, azar determinista, color y técnica de acuarela compartidos por todos los estilos.
 export const TAU = Math.PI * 2;
 export const GOLDEN_ANGLE = 2.399963229728653;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -102,7 +101,6 @@ function deformClamped(r, p, v, cap) {
   return o;
 }
 
-// Aguada: capas translúcidas del mismo borde irregular. El pincel fija el carácter; cada llamada puede ajustar capas, opacidad, giro…
 export const BRUSH = { layers: 24, min: 6, max: 12, alpha: 0.04, maxAlpha: 0.55, ir: 0.25, irMul: 1.25, irMax: 0.44, verts: 14, subdiv: 2, lobe: 0.13, jitter: 0.17, rough: 0.58, fringe: 0.85, spin: 0.2, edgeW: 2 };
 export function wc(x, r, cx, cy, rad, col, o = {}, b = BRUSH) {
   const L0 = o.layers || b.layers, L = Math.max(b.min, Math.min(L0, b.max));
@@ -127,10 +125,9 @@ export function wc(x, r, cx, cy, rad, col, o = {}, b = BRUSH) {
     x.restore();
   }
   x.restore();
-  return p; // contorno de la última capa, por si algo tiene que seguirlo
+  return p;
 }
 
-// Mancha ancha para fondos. `f`: temblor de tamaño y posición, y peso de cada lóbulo
 const BLOOM = [0.03, 0.04, 0.32, 0.28, 0.16];
 export function wcBlob(g, r, cx, cy, rx, ry, col, layers, alpha, ir = 0.28, f = BLOOM) {
   for (let l = 0; l < layers; l++) {
@@ -148,7 +145,6 @@ export function wcBlob(g, r, cx, cy, rx, ry, col, layers, alpha, ir = 0.28, f = 
   }
 }
 
-// Estampa un dibujo de sprites.js centrado en (cx, cy)
 export function stamp(x, s, cx, cy, alpha = 1, scale = 1, rot = 0) {
   const w = s.w * scale, h = s.h * scale;
   x.save();
@@ -158,7 +154,6 @@ export function stamp(x, s, cx, cy, alpha = 1, scale = 1, rot = 0) {
   x.restore();
 }
 
-// Grano de película sobre lo ya pintado: el mismo ruido de 128×128 para todos, con la fuerza que pida cada uno
 let film = null;
 export function filmGrain(x, strength) {
   if (!film) {
@@ -173,8 +168,6 @@ export function filmGrain(x, strength) {
   x.restore();
 }
 
-// Pinta con los bordes difuminados. `blur` va en píxeles del lienzo: ctx.filter no sigue a ctx.scale.
-// Safari no tiene ctx.filter: allí se pinta en pequeño y se amplía, que difumina igual
 const HAS_FILTER = typeof CanvasRenderingContext2D !== 'undefined' && 'filter' in CanvasRenderingContext2D.prototype;
 export function softly(x, blur, paint) {
   x.save();
@@ -189,7 +182,6 @@ export function softly(x, blur, paint) {
   x.restore();
 }
 
-// Haz de luz difuminado que sale de un foco
 export function lightShaft(x, sx, sy, ang, spread, d0, d1, blur, stops) {
   const at = (side, d) => { const a = Math.PI * 0.5 + ang + side * spread * 0.5; return [sx + Math.cos(a) * d, sy + Math.sin(a) * d]; };
   const [ax, ay] = at(-1, d0), [bx, by] = at(1, d0), [cx, cy] = at(1, d1), [dx, dy] = at(-1, d1);
@@ -201,7 +193,6 @@ export function lightShaft(x, sx, sy, ang, spread, d0, d1, blur, stops) {
   });
 }
 
-// Centro y semiejes de la mancha según su silueta; sin ella, una elipse aproximada
 export function basinMetrics(R, profile, rx0 = 1) {
   if (!profile) return { bx: 0, by: 0, rx: R * rx0, ry: R * 0.88 };
   return {
@@ -212,7 +203,6 @@ export function basinMetrics(R, profile, rx0 = 1) {
   };
 }
 
-// Carácter propio de cada proyecto (lado de la luz, densidad, ritmo…): sale de su clave, así que es siempre el mismo
 const variations = new Map();
 export function clusterVariation(key) {
   const k = String(key);

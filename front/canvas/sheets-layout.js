@@ -1,5 +1,3 @@
-// Geometría de la lámina Caudal. Sin DOM.
-
 const TOOLS = ['claude', 'codex', 'antigravity', 'local'];
 const sum = (list) => list.reduce((n, r) => n + r.v, 0);
 const by = (list, key) => {
@@ -8,13 +6,8 @@ const by = (list, key) => {
   return out;
 };
 const read = (rows, window) => rows
-  // una herramienta que no se conozca cuenta como modelo local, en vez de quedarse sin columna
   .map((r) => ({ ...r, tool: TOOLS.includes(r.tool) ? r.tool : 'local', v: r[window] })).filter((r) => r.v > 0);
 
-/**
- * Las conversaciones que salen con su nombre: todas las que se llevan al menos un 2 % de lo de su proyecto, la que más
- * gasta de cada herramienta en él (si ese gasto pesa algo en el total) y los padres de las anteriores, sin tope.
- */
 function relevant(live) {
   const total = sum(live), named = new Set(), byId = new Map(live.map((r) => [r.id, r]));
   for (const list of by(live, (r) => r.project).values()) {
@@ -28,10 +21,8 @@ function relevant(live) {
   return named;
 }
 
-/** Huecos mínimos de una columna a escala `k`: los centros no se acercan más de `pitch`, para que quepan los rótulos. */
 const needs = (list, k, gap, pitch) => list.slice(1).map((n, i) => Math.max(gap, pitch - (n.v + list[i].v) * k / 2));
 
-/** Las conversaciones (o grupos) de la columna derecha: por proyecto, por herramienta y cada subagente bajo su padre. */
 function talksOf(live) {
   const named = relevant(live), right = new Map();
   for (const r of live) {
@@ -39,29 +30,20 @@ function talksOf(live) {
     const node = right.get(id) || { id, project: r.project, title: r.title, parent: r.parent, v: 0, n: 0, only: r.id, by: {}, members: [] };
     node.v += r.v; node.n++; node.members.push({ id: r.id, tool: r.tool, v: r.v }); node.by[r.tool] = (node.by[r.tool] || 0) + r.v; right.set(id, node);
   }
-  // un grupo de uno no es un grupo: sale con su nombre
   for (const node of right.values()) if (node.n === 1) node.id = node.only;
   return [...right.values()];
 }
 
-/** El alto que pide un periodo para que cada rótulo tenga su línea. */
 export function naturalHeight(rows, window = 'd7') {
   const live = read(rows, window);
   if (!live.length) return 0;
   return talksOf(live).length * 19 + new Set(live.map((r) => r.project)).size * 14 + 140;
 }
 
-/**
- * Tres columnas (herramienta, proyecto, conversación) que ocupan las tres todo el alto `h`, a una misma escala.
- * Una columna de un solo nodo se estira hasta llenarlo. Las cintas van por herramienta de punta a punta: a la izquierda
- * una por herramienta y proyecto (con el tramo de cada conversación), a la derecha una por conversación y herramienta.
- * En el nodo de un proyecto lo que entra y lo que sale de cada herramienta ocupan el mismo sitio.
- */
 export function layoutFlow(rows, h, { window = 'd7', gap = 9 } = {}) {
   const live = read(rows, window);
   if (!live.length) return null;
   const total = sum(live), all = talksOf(live);
-  // «más» solo si en ese proyecto ya se ha nombrado a alguno; `alone`: es todo lo de su proyecto
   const spoken = new Set(all.filter((n) => !n.id.startsWith('rest:')).map((n) => n.project));
   for (const node of all) {
     node.more = spoken.has(node.project);
@@ -76,7 +58,6 @@ export function layoutFlow(rows, h, { window = 'd7', gap = 9 } = {}) {
   const P = column(by(live, (r) => r.project)), T = column(by(live, (r) => r.tool));
   const order = T.map((t) => t.name);
 
-  // cada subagente va detrás de su padre, con sangría; las familias, juntas por herramienta y de más a menos
   const byId = new Map(all.map((n) => [n.id, n]));
   const dad = (n) => { const p = byId.get(n.parent); return p && p !== n && p.project === n.project ? p : null; };
   const lead = (n) => Object.keys(n.by).sort((a, b) => n.by[b] - n.by[a])[0];
@@ -94,7 +75,6 @@ export function layoutFlow(rows, h, { window = 'd7', gap = 9 } = {}) {
   }
 
   const columns = [[T, 34], [P, 24], [C, 17]].map(([list, pitch]) => ({ list, pitch: Math.min(pitch, h / list.length) }));
-  // la mayor escala a la que las tres columnas caben
   let lo = 0, hi = h / total;
   for (let i = 0; i < 40; i++) {
     const k = (lo + hi) / 2;
@@ -113,7 +93,6 @@ export function layoutFlow(rows, h, { window = 'd7', gap = 9 } = {}) {
     const v = sum(live.filter((r) => r.project === p.name && r.tool === t.name));
     if (!v) continue;
     const y0 = t.y + t.out, y1 = p.y + p.in, parts = [];
-    // dentro de la cinta, el tramo de cada conversación, en el mismo orden en que salen por la derecha
     let off = 0;
     for (const c of C) {
       const own = c.project === p.name && c.by[t.name];

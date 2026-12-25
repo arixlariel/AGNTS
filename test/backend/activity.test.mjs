@@ -37,7 +37,6 @@ test('encuentra a los agentes y subagentes que han tocado algo en las últimas 2
   assert.ok(find('sintaxis')['claude:main']);
   for (const q of ['antiguo', 'secreto', 'solo-salida', '', '   ']) assert.deepEqual(find(q), {}, q);
 
-  // lo nuevo entra al vuelo, aunque la última línea se escriba en dos veces, y lo viejo caduca
   const line = JSON.stringify({ ...uses(now, 'Write', { file_path: '/r/nuevo.css' }), isSidechain: true });
   fs.appendFileSync(sub, line.slice(0, 40));
   assert.deepEqual(find('nuevo.css'), {});
@@ -48,7 +47,7 @@ test('encuentra a los agentes y subagentes que han tocado algo en las últimas 2
 
 test('un registro de 30 MB se lee en poco tiempo y no pierde nada de las últimas 24 h', () => {
   const now = Date.now(), pad = 'z'.repeat(20_000), list = [];
-  for (let i = 0; i < 1500; i++) { const t = now - 60 * HOUR + i * 144_000; list.push(uses(t, 'Read', { file_path: `/grande/f${i}.js` }), answers(t, pad)); } // 60 h repartidas
+  for (let i = 0; i < 1500; i++) { const t = now - 60 * HOUR + i * 144_000; list.push(uses(t, 'Read', { file_path: `/grande/f${i}.js` }), answers(t, pad)); }
   put('.claude/projects/-p/grande.jsonl', jsonl(list));
   const t0 = performance.now(), { sessions } = collectSessions(now), ms = performance.now() - t0;
   assert.equal(searchActivity(sessions, '/grande/f', now)['claude:grande'].n, 600);

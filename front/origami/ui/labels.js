@@ -1,4 +1,3 @@
-// The captions of the concept: thin leaders from each cluster and from whoever needs you, following the camera.
 import { statusPhrase } from '../../../shared/status.js';
 import { GARDEN_COLOR, pigmentOf } from '../../../shared/palette.js';
 import { h } from './dom.js';
@@ -8,7 +7,6 @@ import { isAlert } from '../data/world.js';
 const KIND = { waiting: 'Aprobación', quota: 'Límite', error: 'Error', loop: 'En bucle', collision: 'Coincide' };
 const kindOf = (s) => (s.status === 'waiting' && s.waitingFor === 'answer' ? 'Espera respuesta' : KIND[s.status] || 'Aviso');
 
-/** `dx, dy` is where the text would sit from the point it names; it moves aside when something is already there. */
 function callout(at, dx, dy, lines, { onclick, color, cls = '' } = {}) {
   const line = h('polyline', { points: '' }), leader = h('svg', { class: 'leader', width: 1, height: 1 }, line, h('circle', { cx: 0, cy: 0, r: 2.4 }));
   const text = h(onclick ? 'button' : 'div', { class: 'tag', type: onclick ? 'button' : null, onclick }, lines.map((l) => h('span', {}, l)));
@@ -17,7 +15,6 @@ function callout(at, dx, dy, lines, { onclick, color, cls = '' } = {}) {
 
 const RANK = ['alert', 'project', 'active', 'resting'];
 const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-/** The first place around the point that stays on screen and covers no other caption. With none, an alert takes the wanted one and the rest wait until you come closer. */
 function settle(item, x, y, taken, vw, vh) {
   const w = item.text.offsetWidth, height = item.text.offsetHeight;
   if (!w) return;
@@ -29,7 +26,6 @@ function settle(item, x, y, taken, vw, vh) {
     inside ||= { dx, dy, box };
     if (!taken.some((other) => overlaps(box, other))) { chosen = { dx, dy, box, free: true }; break; }
   }
-  // an alert with nowhere free still has to be readable: on screen, even over something
   if (!chosen.free && inside) chosen = inside;
   item.el.style.setProperty('visibility', chosen.free || item.cls === 'alert' ? 'visible' : 'hidden');
   if (!chosen.free && item.cls !== 'alert') return;
@@ -47,7 +43,6 @@ const short = (s, max = 34) => { const t = s || 'Sin título'; return t.length >
 
 export function drawLabels(layer, stage, { onProject, onAgent }) {
   const items = [], notices = [];
-  // projects numbered in the order of their places, as on the concept
   const ordered = [...stage.clusters].sort((a, b) => a.place.slot - b.place.slot);
   const lead = ordered.filter((c) => c.project.working && !c.alerts.length).sort((a, b) => b.project.lastActive - a.project.lastActive)[0];
   const sums = ordered.map((c) => c.cell[0] + c.cell[1]), middle = (Math.min(...sums) + Math.max(...sums)) / 2 - 0.5;
@@ -67,7 +62,6 @@ export function drawLabels(layer, stage, { onProject, onAgent }) {
       const s = c.seats.seats.find((x) => x.state === 'working');
       if (s) items.push(callout(c.spot(s.id), right ? -90 : 90, far ? -76 : 96, [`Activo // ${short(s.title)}`], { onclick: () => onAgent(s.id), cls: 'active' }));
     }
-    // as on Agent Canvas, an alert you cannot see is pointed at from the edge
     for (const s of c.alerts.filter(isAlert)) notices.push({ at: c.spot(s.id), el: h('button', { type: 'button', class: 'notice', style: { '--tone': GARDEN_COLOR[pigmentOf(s)] }, 'aria-label': `Ir a ${s.title || 'un agente'}, te espera`, onclick: () => onAgent(s.id) }) });
   });
   items.sort((a, b) => RANK.indexOf(a.cls) - RANK.indexOf(b.cls));
@@ -82,7 +76,6 @@ export function drawLabels(layer, stage, { onProject, onAgent }) {
     },
     follow() {
       const { cam } = stage;
-      // with many clusters, the captions of those at rest wait until you come closer
       layer.classList.toggle('far', cam.d > 120);
       const taken = [];
       for (const item of items) {

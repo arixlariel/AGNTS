@@ -1,4 +1,3 @@
-// Nombres de las conversaciones que solo tienen por título lo primero que se escribió.
 import { HOME, iso, jsonl, project, put, run } from './home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +19,6 @@ test('el nombre se guarda, vale para todos y cede ante un título de verdad', as
   const mine = async () => (await cli('unnamed')).sessions.find((s) => s.id === id);
   assert.deepEqual(await mine(), { id, project: 'nombres', title: ask, asked: [ask] });
   assert.equal((await cli('name', 'claude:nadie', 'Algo')).code, 1);
-  // otra aplicación ya había puesto los suyos
   put('.agents/names.json', JSON.stringify({ version: 1, names: { 'codex:otro': { name: 'De otra app', from: 'x', source: 'auto', at: 1 } } }));
   assert.equal((await cli('name', id, '  SEO del\nportfolio ')).name, 'SEO del portfolio');
   assert.deepEqual([await mine(), (await cli('brief', 'nombres')).sessions[0].title], [undefined, 'SEO del portfolio']);

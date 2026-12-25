@@ -1,4 +1,3 @@
-// Carpetas que cambian de nombre, de sitio o de carpeta madre: se hace de verdad en el disco.
 import { DATA, HOME } from './home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +10,6 @@ import { createOffice } from '../../backend/lib/office.mjs';
 import { createProjectResolver } from '../../backend/lib/projects.mjs';
 
 let n = 0;
-/** Una carpeta de código y otra de datos nuevas. `look(rutas)`: el proyecto de cada conversación, como si el programa acabara de arrancar. */
 function office(platform) {
   const code = path.join(HOME, `codigo-${++n}`), data = path.join(DATA, `carpetas-${n}`);
   for (const d of [code, data]) fs.mkdirSync(d, { recursive: true });
@@ -54,11 +52,9 @@ for (const platform of new Set([process.platform, 'linux'])) {
     assert.deepEqual([s.cwd, s.project, s.origin], [o.at('despues'), 'despues', old]);
     assert.deepEqual([spot(o, 'despues'), spot(o, 'antes')], [was, [undefined, undefined, undefined]]);
     assert.deepEqual(listClaims(o.data).map((c) => [c.cwd, c.project]), [[o.at('despues'), 'despues']]);
-    // si las conversaciones viejas ya no salen y solo hay una nueva, abierta en la ruta nueva
     o.mv('despues', 'final');
     assert.equal(o.see([o.at('final')])[0].origin, old);
     assert.deepEqual(spot(o, 'final'), was);
-    // y un agente que sigue abierto con la ruta vieja reserva en el mismo proyecto
     const desk = createOffice({ dir: o.data, snapshot: () => ({ sessions: [], claims: [] }) });
     assert.equal(desk.claim({ agent: 'b', cwd: old, scope: 'lib' }).conflicts.length, 1);
   });
@@ -74,7 +70,6 @@ test('otra carpeta en la ruta de antes: cada una con lo suyo', () => {
   const seen = o.see([{ cwd: dir, lastActive: t - 1000 }, { cwd: dir, lastActive: Date.now() + 1000 }]);
   assert.deepEqual(seen.map((s) => path.basename(s.cwd)), ['app vieja', 'app']);
   assert.deepEqual([spot(o, 'app vieja'), spot(o, 'app')[0]], [was, undefined]);
-  // borrada y vuelta a descargar en la misma ruta: es la misma para quien la usa
   const p = o.mk('clon'); o.look(p); save(o, 'clon', 9);
   fs.rmdirSync(p); o.mk('clon');
   assert.deepEqual([o.look(p), spot(o, 'clon')[0]], [['clon'], [9, 1]]);

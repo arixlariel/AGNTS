@@ -1,4 +1,3 @@
-// A long lens looking down the diagonal. Dragging slides the sheet under it, zooming keeps the point under the cursor.
 import * as THREE from 'three/webgpu';
 
 export const AZIMUTH = Math.PI / 4;
@@ -14,7 +13,6 @@ export function createCamera() {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const probe = new THREE.PerspectiveCamera(FOV, 1, 1, 4000), v = new THREE.Vector3(), ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   function aim(c, x, z, d) { c.position.set(x, 0, z).addScaledVector(AWAY, d); c.lookAt(x, 0, z); c.updateMatrixWorld(); }
-  /** The distance at which every point is on screen with a margin for the labels around it. */
   function fitOf(points, x, z) {
     let lo = 5, hi = 3000;
     probe.aspect = cam.vw / cam.vh; probe.updateProjectionMatrix();
@@ -27,7 +25,6 @@ export function createCamera() {
   }
   function limit() {
     cam.td = clamp(cam.td, 14, cam.fitD);
-    // close up, any point of the world can be centred; at the overview there is nowhere to go
     const free = clamp((1 - cam.td / cam.fitD) * 2.2, 0, 1), [x0, z0, x1, z1] = cam.box, [hx, hz] = cam.home;
     cam.tx = clamp(cam.tx, hx + (x0 - hx) * free, hx + (x1 - hx) * free);
     cam.tz = clamp(cam.tz, hz + (z0 - hz) * free, hz + (z1 - hz) * free);
@@ -36,7 +33,6 @@ export function createCamera() {
     Object.assign(cam, { tx: x, tz: z, td: d }); limit();
     if (instant) { Object.assign(cam, { x: cam.tx, z: cam.tz, d: cam.td }); aim(camera, cam.x, cam.z, cam.d); }
   };
-  /** The point of the floor under a pixel, with the camera where it is heading. */
   function ground(px, py) {
     aim(probe, cam.tx, cam.tz, cam.td); probe.aspect = cam.vw / cam.vh; probe.updateProjectionMatrix();
     ray.setFromCamera({ x: (px / cam.vw) * 2 - 1, y: 1 - (py / cam.vh) * 2 }, probe);
@@ -44,7 +40,6 @@ export function createCamera() {
   }
   return Object.assign(cam, {
     to, ground,
-    /** `points` are the corners of everything there is, as [x, y, z]. */
     frame(vw, vh, points) {
       Object.assign(cam, { vw, vh });
       camera.aspect = vw / vh; camera.updateProjectionMatrix();
@@ -71,7 +66,6 @@ export function createCamera() {
   });
 }
 
-/** Pointer and wheel on the canvas. `onTap` gets a click that was not a drag, `onHover` the pointer at rest. */
 export function attach(el, cam, { onTap, onHover, onMove }) {
   const points = new Map();
   let travel = 0, spread = 0;

@@ -1,9 +1,7 @@
-// Reads what the page is showing as plain numbers for the tracer: every still triangle and what it is made of.
 import * as THREE from 'three/webgpu';
 
 export const MATERIAL_FLOATS = 12;
 
-/** Returns positions (9 per triangle), attributes (16 per triangle), the materials and a mark that changes with them. */
 export function collect(scene) {
   const meshes = [];
   scene.updateMatrixWorld(true);
@@ -46,7 +44,6 @@ export function collect(scene) {
   return { pos, attr, materials: new Float32Array(materials), mark };
 }
 
-/** Puts the triangles in the hierarchy's order and lists those that give light, weighed by how much. */
 export function arrange({ pos, attr, materials }, order) {
   const count = order.length, tri = new Float32Array(count * 12), sorted = new Float32Array(count * 16), lights = [];
   let power = 0;

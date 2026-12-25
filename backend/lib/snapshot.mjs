@@ -1,4 +1,3 @@
-// Foto del estado de todos los agentes. La comparten el servidor web, la vista embebida y la terminal.
 import { TOOL_NAME, isAlertStatus } from '../../shared/palette.js';
 import { listClaims } from './claims.mjs';
 import { createCompaction } from './compaction.mjs';
@@ -13,14 +12,12 @@ import { createSignals, latestLimits } from './signals.mjs';
 import { pathKey } from './util.mjs';
 
 const PUBLIC = ['id', 'tool', 'kind', 'parentId', 'title', 'project', 'cwd', 'origin', 'branch', 'model', 'effort', 'state', 'status', 'waitingFor', 'steps', 'ctx', 'compact', 'cache', 'loop', 'collision', 'git', 'firstActive', 'lastActive', 'archived'];
-/** id -> consumo de la última foto. No va en el estado: solo lo pide la lámina Caudal. */
 export const usageBook = new Map();
 const publicSession = (s) => ({ ...Object.fromEntries(PUBLIC.filter((k) => s[k]).map((k) => [k, s[k]])), events: publicEvents(s.events, 14, 110) });
 
 function harnessOf(id, sessions, found, limits, now) {
   const mine = sessions.filter((s) => s.tool === id && s.kind !== 'api'), used = mine.filter((s) => s.usage);
   const sum = (k) => used.reduce((n, s) => n + s.usage[k], 0), input = sum('input');
-  // pasada la hora de renovación el límite vuelve a cero; Claude solo informa cuando se agota, así que entonces no se sabe
   const quota = (w) => (!w ? null : !(w.resetsAt <= now) ? w : id === 'claude' ? null : { pct: 0, resetsAt: null });
   return {
     id, label: TOOL_NAME[id], active: Boolean(found[id] || mine.length), sessions: mine.length,

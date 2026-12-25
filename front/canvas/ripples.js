@@ -1,13 +1,11 @@
-// Ondas: una gota que cae en el agua. La superficie se calcula de verdad (altura y pendiente de cada anillo) en una rejilla pequeña
-// que se amplía hasta su sitio: todo es proporcional a la mancha, así que nada engorda al alejar el zoom.
 import { TAU, clamp, sstep, hexv, mkCanvas } from './math-art.js';
 
-export const WAVE_DUR = 3.6;  // la onda de un cambio de color
-export const DROP_DUR = 1.7;  // la ondita de cada acción nueva
-const RINGS = 6.5;            // longitudes de onda que caben en el radio
+export const WAVE_DUR = 3.6;
+export const DROP_DUR = 1.7;
+const RINGS = 6.5;
 const LUT = 256, height = new Float32Array(LUT + 2), slope = new Float32Array(LUT + 2);
 
-const grids = new Map(); // N -> distancia al centro, luz y lienzo donde se pinta
+const grids = new Map();
 function gridOf(N) {
   let g = grids.get(N);
   if (g) return g;
@@ -15,25 +13,23 @@ function gridOf(N) {
   g = { cv, x, img: x.createImageData(N, N), dist: new Float32Array(N * N), lit: new Float32Array(N * N) };
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const dx = (i + 0.5) / N * 2 - 1, dy = (j + 0.5) / N * 2 - 1, a = Math.atan2(dy, dx), d = Math.hypot(dx, dy);
-    // anillos casi redondos, con el temblor justo para que no parezcan de compás
     g.dist[j * N + i] = d * (1 + 0.012 * Math.sin(a * 3 + 0.7) + 0.008 * Math.sin(a * 5 - 1.9));
-    g.lit[j * N + i] = d > 1e-4 ? (dx * -0.64 + dy * -0.77) / d : 0; // luz desde arriba a la izquierda
+    g.lit[j * N + i] = d > 1e-4 ? (dx * -0.64 + dy * -0.77) / d : 0;
   }
   grids.set(N, g);
   return g;
 }
 
-// Tren de ondas de una gota a los `k` (0..1) de su vida
 function addDrop(k, amp) {
   if (k <= 0 || k >= 1) return;
-  const front = 1 - (1 - k) ** 1.7;                    // sale viva y se va frenando
-  const tail = 0.12 + 0.5 * k;                         // el tren se estira al avanzar
+  const front = 1 - (1 - k) ** 1.7;
+  const tail = 0.12 + 0.5 * k;
   const life = sstep(clamp(k / 0.06, 0, 1)) * (1 - k) ** 1.35 * amp;
   for (let i = 0; i <= LUT; i++) {
     const r = i / LUT, back = front - r;
     if (back < -0.05) break;
     const env = sstep(clamp((back + 0.05) / 0.09, 0, 1)) * Math.exp(-Math.max(0, back) / tail * 1.9);
-    const spread = 1 / Math.sqrt(1 + r * 5);           // la energía se reparte por el anillo
+    const spread = 1 / Math.sqrt(1 + r * 5);
     const rim = 1 - sstep(clamp((r - 0.72) / 0.28, 0, 1));
     const a = life * env * spread * rim * 1.7, ph = back * RINGS * TAU;
     height[i] += a * Math.cos(ph);
@@ -41,7 +37,6 @@ function addDrop(k, amp) {
   }
 }
 
-// Brillo en la ladera que mira a la luz, sombra en la otra y el pigmento en las crestas
 function paintWater({ ctx, px }, cx, cy, R, flat, col, dark, strength) {
   const g = gridOf(R * px > 110 ? 240 : 96), out = g.img.data, [cr, cg, cb] = hexv(col);
   const kr = cr * 0.4 + 6, kg = cg * 0.4 + 12, kb = cb * 0.4 + 20;
@@ -66,11 +61,10 @@ function paintWater({ ctx, px }, cx, cy, R, flat, col, dark, strength) {
   ctx.restore();
 }
 
-// Lo pintado debajo se curva un poco al paso de los primeros anillos, como visto a través del agua
 let under = null;
 function refract({ ctx, px }, cx, cy, R, flat) {
   const m = ctx.getTransform(), { canvas } = ctx, X = cx * m.a + m.e, Y = cy * m.d + m.f, rx = R * px, ry = rx * flat;
-  if (rx < 60) return; // a ese tamaño no se aprecia
+  if (rx < 60) return;
   const x0 = Math.max(0, Math.floor(X - rx)), y0 = Math.max(0, Math.floor(Y - ry));
   const w = Math.min(canvas.width, Math.ceil(X + rx)) - x0, h = Math.min(canvas.height, Math.ceil(Y + ry)) - y0;
   if (w < 4 || h < 4) return;
@@ -79,7 +73,7 @@ function refract({ ctx, px }, cx, cy, R, flat) {
   if (under.canvas.height < h) under.canvas.height = h;
   under.clearRect(0, 0, under.canvas.width, under.canvas.height);
   under.drawImage(canvas, x0, y0, w, h, 0, 0, w, h);
-  const steps = clamp(Math.round(rx / 8), 12, 40); // franjas finas: el desplazamiento cambia de una a otra sin cortes a la vista
+  const steps = clamp(Math.round(rx / 8), 12, 40);
   for (let i = 1; i < steps; i++) {
     const s = slope[Math.round((i + 0.5) / steps * LUT)];
     if (Math.abs(s) < 0.05) continue;
@@ -93,16 +87,14 @@ function refract({ ctx, px }, cx, cy, R, flat) {
   }
 }
 
-/** La onda de un cambio de color, a los `k` (0..1) de su vida. flat: escorzo del suelo; dark: si cae sobre fondo oscuro */
 export function drawWave(view, x, y, R, flat, col, dark, k) {
   height.fill(0); slope.fill(0);
   addDrop(k * 1.12, 1);
-  addDrop((k - 0.13) * 1.15, 0.42); // la gotita que rebota
+  addDrop((k - 0.13) * 1.15, 0.42);
   refract(view, x, y, R, flat);
   paintWater(view, x, y, R, flat, col, dark, 1);
 }
 
-/** La ondita que marca cada acción nueva de un agente. */
 export function drawRipple(view, x, y, R, flat, col, dark, k) {
   height.fill(0); slope.fill(0);
   addDrop(k, 0.7);

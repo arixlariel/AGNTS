@@ -1,17 +1,15 @@
-// Dibujos en caché. Cada pieza se pinta una vez, a la resolución que pide el zoom, y luego solo se estampa.
-// Pintar cuesta, así que se reparte entre fotogramas; mientras tanto se ve la resolución que haya.
 import { clamp, mkCanvas } from './math-art.js';
 
-const LEVELS = 5;           // cada nivel tiene la mitad de resolución que el anterior
-const ENOUGH = 0.8;         // con esta parte de los píxeles que ocupa ya se ve nítido
-const MAX_SIDE = 2600;      // píxeles de lado del dibujo más grande
-const BUDGET = 256 << 20;   // bytes que pueden sumar entre todos
-const LATER = 5e8;          // lo que está fuera de la pantalla se pinta después de lo que se ve…
-const UPGRADE = 1e9;        // …y lo que ya tiene alguna resolución y solo se mejora, al final
+const LEVELS = 5;
+const ENOUGH = 0.8;
+const MAX_SIDE = 2600;
+const BUDGET = 256 << 20;
+const LATER = 5e8;
+const UPGRADE = 1e9;
 
 export function createSprites() {
-  const done = new Map();   // clave|nivel -> dibujo, del que hace más que no se usa al último usado
-  const jobs = new Map();   // clave|nivel -> lo que falta por pintar
+  const done = new Map();
+  const jobs = new Map();
   let frame = 0, bytes = 0;
 
   function use(id) {
@@ -34,12 +32,12 @@ export function createSprites() {
       if (bytes <= BUDGET || s.used === frame) break;
       done.delete(old);
       bytes -= s.width * s.height * 4;
-      s.width = s.height = 0; // suelta la memoria sin esperar al recolector
+      s.width = s.height = 0;
     }
   }
   function work(id, j, end) {
     const near = closest(j.key, j.level), w = j.w * j.q, h = j.h * j.q;
-    if (!j.exact && near?.width > w) { // reducir uno más fino es inmediato
+    if (!j.exact && near?.width > w) {
       const cv = mkCanvas(w, h), x = cv.getContext('2d');
       x.imageSmoothingQuality = 'high';
       x.drawImage(near, 0, 0, cv.width, cv.height);
@@ -56,13 +54,6 @@ export function createSprites() {
 
   return {
     begin() { frame++; },
-    /**
-     * El dibujo `key`, de w×h unidades con el origen en el centro, o null si todavía no hay ninguno.
-     * paint(x, q): lo pinta; puede ser un generador que cede el paso de vez en cuando
-     * q: píxeles por unidad a máxima resolución · need: los que hacen falta ahora · order: los de menos van primero
-     * exact: cada resolución se pinta aparte, porque sus trazos no encogen por debajo de un píxel
-     * lazy: vale cualquier resolución que haya · ahead: todavía no se ve, se prepara para cuando haga falta
-     */
     get(key, w, h, paint, q, need, { order = 0, exact = false, lazy = false, ahead = false } = {}) {
       q = Math.min(q, MAX_SIDE / Math.max(w, h));
       const level = clamp(Math.floor(Math.log2(q / (need * ENOUGH))), 0, LEVELS - 1), id = `${key}|${level}`;
@@ -76,9 +67,7 @@ export function createSprites() {
       else { j.frame = frame; j.ahead = false; j.order = order + (s ? UPGRADE : 0); }
       return s;
     },
-    /** ¿Hay algo a la vista que aún no tenga ningún dibujo? */
     get missing() { for (const j of jobs.values()) if (j.frame === frame && j.order < LATER) return true; return false; },
-    /** Pinta durante `ms` lo que se haya pedido en este fotograma o por adelantado; lo que ya no se pide se olvida. Dice si queda algo. */
     run(ms) {
       const end = performance.now() + ms;
       for (const [id, j] of jobs) if (j.frame !== frame && !j.ahead) jobs.delete(id);

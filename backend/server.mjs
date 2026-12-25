@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Arranca las vistas sobre una sola lectura de datos: `node backend/server.mjs [canvas|origami…] [--demo] [--open]`.
-// Sin nombres arrancan las tres. Solo escuchan en 127.0.0.1.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -21,9 +19,8 @@ const portOf = (id) => Number(process.env.PORT ?? APPS[id].port);
 for (const id of ids) if (!(Number.isInteger(portOf(id)) && portOf(id) >= 0 && portOf(id) < 65_536)) stop(`PORT=${process.env.PORT} no es un puerto válido`);
 
 const EVERY = 2 * SEC;
-const MAX_LAG = 8 << 20; // una pestaña que no lee lo que se le manda no puede acumularlo sin fin
+const MAX_LAG = 8 << 20;
 
-/* ───────── estado, común a todas ───────── */
 const config = createConfig(DIR), snapshot = createSnapshot({ dir: DIR, config, forceDemo });
 const clients = new Set();
 let state, json, sig, readAt = 0;
@@ -37,7 +34,6 @@ function refresh() {
     for (const c of clients) if (c.writableLength > MAX_LAG) c.destroy(); else c.write(`data: ${json}\n\n`);
   } catch (e) { console.error('No se pudo leer el estado:', e); }
 }
-/** Sin nadie mirando no se lee nada: se pone al día al preguntar. */
 const fresh = () => { if (Date.now() - readAt > EVERY) refresh(); };
 setInterval(() => { if (clients.size) refresh(); }, EVERY).unref();
 setInterval(() => { for (const c of clients) c.write(': sigo aquí\n\n'); }, 25 * SEC).unref();
@@ -46,14 +42,13 @@ refresh();
 const api = createApi({ dir: DIR, config, getState: () => { fresh(); return state; }, onChange: refresh });
 function stream(res, headers) {
   fresh();
-  if (!json) return res.writeHead(503, headers).end(); // la página lo vuelve a intentar
+  if (!json) return res.writeHead(503, headers).end();
   res.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
   res.write(`data: ${json}\n\n`);
   clients.add(res);
   res.on('close', () => clients.delete(res));
 }
 
-/* ───────── una puerta por vista ───────── */
 function open(url) {
   const [cmd, ...rest] = { win32: ['cmd', '/c', 'start', '', url], darwin: ['open', url] }[process.platform] || ['xdg-open', url];
   spawn(cmd, rest, { stdio: 'ignore', detached: true, windowsHide: true }).on('error', () => console.log(`  Abre ${url} en tu navegador`)).unref();

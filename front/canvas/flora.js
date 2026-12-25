@@ -1,18 +1,15 @@
-// Flora del estilo Jardín: una cabeza de flor por especie, teñida solo con el color de estado del agente.
 import { TAU, rgba, mix, BRUSH, wc as wash } from './math-art.js';
 import { ITEM_OPACITY } from '../../shared/palette.js';
 
 const PETAL = { ...BRUSH, layers: 18, max: 9, alpha: 0.05, maxAlpha: 0.62, ir: 0.28 };
-const QUICK = { ...PETAL, min: 3, max: 5, verts: 8, subdiv: 1 }; // para lo menudo: hojas y brotes
+const QUICK = { ...PETAL, min: 3, max: 5, verts: 8, subdiv: 1 };
 const wc = (x, r, cx, cy, rad, col, o) => wash(x, r, cx, cy, rad, col, o, o.fast ? QUICK : PETAL);
 
-// Flor tipo cosmos/margarita con pétalos translúcidos y centro ocre cálido
 function drawCosmosHead(g, r, u, tint, solid) {
   const R = u * 1.48, a0 = r.U(0, TAU);
   const pOuter = mix(tint, '#ffffff', 0.14);
   const pDark = mix(tint, '#262436', 0.18);
 
-  // Corona trasera de 7-8 pétalos bien separados (contorno floral legible)
   const nb = 7 + (r.R() > 0.45 ? 1 : 0);
   for (let i = 0; i < nb; i++) {
     const an = a0 + (i / nb) * TAU + r.G() * 0.16;
@@ -21,7 +18,6 @@ function drawCosmosHead(g, r, u, tint, solid) {
       layers: 10, alpha: 0.11 * ITEM_OPACITY, ir: 0.28, sx: 1.55, sy: 0.76, rot: an,
     });
   }
-  // Pétalos interiores más pequeños para profundidad de acuarela
   for (let i = 0; i < 6; i++) {
     const an = a0 + ((i + 0.5) / 6) * TAU + r.G() * 0.18;
     const d = R * 0.36;
@@ -29,7 +25,6 @@ function drawCosmosHead(g, r, u, tint, solid) {
       layers: 7, alpha: 0.075 * ITEM_OPACITY, ir: 0.26, sx: 1.35, sy: 0.72, rot: an,
     });
   }
-  // Centro dorado cálido con núcleo terracota
   if (solid) {
     wc(g, r, 0, 0, R * 0.24, '#e8b83d', { layers: 8, alpha: 0.16 * ITEM_OPACITY, ir: 0.2 });
     wc(g, r, 0, 0, R * 0.095, '#985028', { layers: 5, alpha: 0.25 * ITEM_OPACITY, ir: 0.2 });
@@ -45,7 +40,6 @@ export function drawBaseLeaf(g, r, u) {
   wc(g, r, u * 0.78, 0, u * 0.24, mix(c, '#3e5e41', 0.45), { layers: 7, alpha: 0.08 * ITEM_OPACITY, ir: 0.22, sx: 2.2, sy: 0.32 });
 }
 
-// Altura relativa y número de tallos según el nivel del ítem (agente, hilo, API, local)
 export const FLORA_META = {
   cosmos:   { heightMul: 1.0,  stemCounts: [4, 3, 2, 2] },
   sunburst: { heightMul: 1.08, stemCounts: [4, 3, 2, 2] },
@@ -69,7 +63,6 @@ function drawSunburstHead(g, r, R, tint) {
       layers: 5, alpha: 0.18 * ITEM_OPACITY, ir: 0.18, sx: 2.35, sy: 0.34, rot: an, fast: true,
     });
   }
-  // Raised domed ochre-terracotta cone center
   wc(g, r, 0, -R * 0.04, R * 0.29, '#c76e2c', { layers: 6, alpha: 0.2 * ITEM_OPACITY, ir: 0.22, sx: 1.05, sy: 0.88, fast: true });
   wc(g, r, 0, -R * 0.08, R * 0.19, '#e8b43c', { layers: 5, alpha: 0.18 * ITEM_OPACITY, ir: 0.2, sx: 1.0, sy: 0.8, fast: true });
   g.save();
@@ -84,7 +77,6 @@ function drawSunburstHead(g, r, R, tint) {
 function drawIrisHead(g, r, R, tint) {
   const pLight = mix(tint, '#ffffff', 0.22);
   const pDeep = mix(tint, '#20183a', 0.28);
-  // 3 graceful drooping falls (lower wings) with negative space between them
   for (const [ox, oy, rot, col] of [
     [-R * 0.56, R * 0.18, 0.72, pDeep],
     [R * 0.56, R * 0.18, -0.72, pDeep],
@@ -92,7 +84,6 @@ function drawIrisHead(g, r, R, tint) {
   ]) {
     wc(g, r, ox, oy, R * 0.32, col, { layers: 6, alpha: 0.16 * ITEM_OPACITY, ir: 0.22, sx: 0.68, sy: 1.65, rot, fast: true });
   }
-  // 3 arched upright standards (upper crown petals)
   for (const [ox, oy, rot, col] of [
     [-R * 0.28, -R * 0.42, -0.34, pLight],
     [R * 0.28, -R * 0.42, 0.34, pLight],
@@ -100,7 +91,6 @@ function drawIrisHead(g, r, R, tint) {
   ]) {
     wc(g, r, ox, oy, R * 0.3, col, { layers: 6, alpha: 0.16 * ITEM_OPACITY, ir: 0.22, sx: 0.64, sy: 1.52, rot, fast: true });
   }
-  // Crisp pale gold throat crest
   wc(g, r, 0, R * 0.04, R * 0.15, '#ecc046', { layers: 5, alpha: 0.24 * ITEM_OPACITY, ir: 0.18, sx: 1.25, sy: 0.6, fast: true });
 }
 
@@ -108,7 +98,6 @@ function drawAnemoneHead(g, r, R, tint) {
   const pOuter = mix(tint, '#ffffff', 0.16);
   const pBase = mix(tint, '#262030', 0.22);
   const a0 = r.U(0, TAU);
-  // Crisp 5-petal star cup with clear notches
   for (let i = 0; i < 5; i++) {
     const an = a0 + (i / 5) * TAU + r.G() * 0.08;
     const d = R * 0.48;
@@ -119,7 +108,6 @@ function drawAnemoneHead(g, r, R, tint) {
       layers: 4, alpha: 0.11 * ITEM_OPACITY, ir: 0.2, sx: 1.1, sy: 0.8, rot: an, fast: true,
     });
   }
-  // Signature crisp dark charcoal center ring with tiny cream stamens
   wc(g, r, 0, 0, R * 0.22, '#2e2a34', { layers: 6, alpha: 0.24 * ITEM_OPACITY, ir: 0.18, fast: true });
   wc(g, r, 0, 0, R * 0.11, '#6d7c5c', { layers: 4, alpha: 0.2 * ITEM_OPACITY, ir: 0.18, fast: true });
   g.save();
@@ -232,7 +220,6 @@ function drawOrchidHead(g, r, R, tint) {
   wc(g, r, 0, R * 0.04, R * 0.13, '#ebb93e', { layers: 5, alpha: 0.26 * ITEM_OPACITY, ir: 0.18, sx: 1.15, sy: 0.75, fast: true });
 }
 
-// El orden se guarda en canvas.layout.json (species6:): solo se puede añadir al final.
 export const FLOWER_POOL = Object.keys(FLORA_META);
 
 const SPECIES_HEADS = {

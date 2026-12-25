@@ -1,4 +1,3 @@
-// Lo que usan otros agentes: reservas, consultas, línea de comandos y servidor MCP.
 import { DATA, ROOT, run } from './home.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Comprueba que esta máquina tiene lo necesario para Agent Canvas. Windows, macOS y Linux. Uso: npm run doctor
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,7 +12,6 @@ if (major < 22 || (major === 22 && minor < 13)) {
 }
 line('OK', `Node ${process.versions.node}`);
 
-// Los módulos se cargan después de comprobar Node: con uno antiguo fallarían sin explicar por qué
 const { antigravityDbs } = await import('../backend/lib/antigravity.mjs');
 const { claudeRoots } = await import('../backend/lib/claude.mjs');
 const { codexRoots } = await import('../backend/lib/codex.mjs');

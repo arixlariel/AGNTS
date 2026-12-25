@@ -1,4 +1,3 @@
-// Datos de ejemplo para ver el lienzo sin conversaciones propias. Cada agente representa uno de los estados reales.
 import { event, toolEvent } from './events.mjs';
 import { DAY, HOUR, MIN, SEC } from './util.mjs';
 
@@ -16,7 +15,6 @@ const GIT = {
 };
 const say = (text, ask) => (t) => [event(t, 'say', text, { end: true, ask })];
 const run = (command) => (t) => [toolEvent(t, 'Bash', { command })];
-// Lo que ha pasado en cada caso. 'work' sigue trabajando mientras se mira
 const CASES = {
   work: (t) => [event(t - MIN, 'user', 'Adelante con el plan')],
   done: say('Listo: los tests pasan y el resumen está en el README.'),
@@ -28,7 +26,6 @@ const CASES = {
   loop: (t) => [3, 2, 1].map((i) => toolEvent(t - i * 8 * SEC, 'exec', { command: 'npm test -- webhooks' })),
   test: run('npm test'), build: run('npm run build'), push: run('git push origin docs/sdk'),
 };
-// [herramienta, título, proyecto, caso, tokens de contexto, padre]
 const SEED = [
   ['claude', 'Rediseñar el panel de facturación', 'billing-web', 'work', 84_000],
   ['codex', 'Arreglar los tests de pago', 'billing-web', 'work', 61_000],
@@ -45,7 +42,6 @@ const SEED = [
   ['antigravity', 'Investigar la latencia', 'edge-proxy', 'error', 39_000],
   ['codex', 'Importar clientes desde CSV', 'ops-tools', 'build', 48_000],
   ['claude', 'Documentar el SDK', 'sdk-js', 'push', 53_000],
-  // un proyecto en reposo: nadie ha trabajado en él desde hace más de una semana
   ['claude', 'Primer boceto de la tienda', 'shop-2025', 'old', 47_000],
   ['codex', 'Catálogo de productos', 'shop-2025', 'old', 35_000],
 ];

@@ -1,4 +1,3 @@
-// A short name for the shape of a cluster's still part: if the code that folds it changes, its lightmaps are stale.
 import { createHash } from 'node:crypto';
 
 export function fingerprint(group) {

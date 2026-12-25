@@ -1,17 +1,14 @@
-// Frase de estado de un agente. Se usa en el navegador y en el servidor, sin DOM.
 import { agoText, capital, untilText } from './format.js';
 import { actOf, splitTool } from './tools.js';
 
 export const DEFAULT_CONTEXT_WARN_TOKENS = 125_000;
 export const ctxWarnHit = (s, cfg = {}) => Boolean(s.ctx && s.ctx.used >= (cfg.contextWarnTokens ?? DEFAULT_CONTEXT_WARN_TOKENS));
 
-/** Lo esencial de un comando: programa, subcomando y objetivo, sin opciones ni carpetas. */
 const shortCommand = (c) => {
   const parts = String(c).split(/&&|\|\||[|;]/).map((x) => x.trim()).filter(Boolean);
   const words = (parts.find((x) => !/^cd\s/.test(x)) || parts[0] || '').split(/\s+/).filter((w) => w && !w.startsWith('-'));
   return words.slice(0, 3).map((w) => (/[\\/]/.test(w) && w.length > 18 ? w.split(/[\\/]/).filter(Boolean).pop() : w)).join(' ');
 };
-/** 'Edit app.js' -> 'app.js'; de un comando, solo lo esencial. */
 const target = (text) => { const [name, arg] = splitTool(text); return actOf(name) === 'run' ? shortCommand(arg) : arg || name; };
 
 const DOING = { edit: 'Editando', read: 'Leyendo', run: 'Ejecutando', search: 'Buscando', web: 'Consultando', agent: 'Delegando', plan: 'Planificando', wait: 'Esperando a que acabe algo', image: 'Generando una imagen' };
@@ -31,10 +28,8 @@ function loopPhrase({ reason, count, target: what }) {
   return reason === 'errors' ? `En bucle, ${count} errores seguidos` : `En bucle, repite ${target(what)}`;
 }
 
-/** '5h': cuánto hace que terminó */
 export const doneText = (t, now = Date.now()) => { const a = agoText(t, now); return a === 'ahora' ? 'Acaba de terminar' : capital(a); };
 
-/** 'Límite de 5h hasta las 4:10' */
 export const quotaText = (e, now = Date.now()) => `${e?.text || 'Límite de uso'}${e?.until > now ? ` hasta ${untilText(e.until, now)}` : ''}`;
 
 function phrase(s, cfg, now) {
@@ -53,7 +48,6 @@ function phrase(s, cfg, now) {
   return ['done', doneText(s.lastActive, now)];
 }
 
-/** Quita palabras del final hasta que quepa, sin dejar una preposición colgando. */
 function clipWords(text, max) {
   if (text.length <= max) return text;
   const w = text.split(' ');
@@ -61,7 +55,6 @@ function clipWords(text, max) {
   return w.join(' ').replace(/,$/, '');
 }
 
-/** { kind, text }, con kind: waiting | quota | loop | collision | error | compact | context | working | done */
 export function statusPhrase(s, cfg = {}, now = Date.now(), max = Infinity) {
   const [kind, text] = phrase(s, cfg, now);
   return { kind, text: clipWords(text, max) };

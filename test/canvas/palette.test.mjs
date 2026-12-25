@@ -39,7 +39,6 @@ test('ningún estilo pinta según la herramienta', () => {
   }
 });
 
-// La especie de cada agente se guarda por su posición: el orden no puede cambiar, solo crecer por el final
 test('flores: el orden de las especies es estable', () => {
   assert.deepEqual(FLOWER_POOL.slice(0, 9), ['cosmos', 'sunburst', 'iris', 'anemone', 'dahlia', 'hibiscus', 'daffodil', 'clematis', 'orchid']);
 });

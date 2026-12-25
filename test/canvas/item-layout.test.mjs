@@ -22,15 +22,12 @@ test('buildEDT da distancias finitas y exactas aunque la mancha llene todo el cu
   assert.ok(edt.dist.every(Number.isFinite));
 });
 
-/* ───── Tinta y Arrecife ───── */
-
 test('solveClusterItems mete a todos dentro de la mancha y sin que se pisen', () => {
   for (const [name, edt] of Object.entries(SHAPES)) for (const n of [1, 2, 3, 5, 8, 13, 20]) {
     const items = Array.from({ length: n }, (_, i) => ({ id: `${name}:${i}`, u: i % 5 === 4 ? 96 : i % 7 === 6 ? 58 : 150 }));
     const res = solveClusterItems({ edt, items, key: `${name}:${n}` }), P = pick(res, items);
     assert.equal(res.positions.size, n);
     assert.ok(isLayoutValid(edt, P, items.map((it) => it.u / res.Rt)), `${name} con ${n}`);
-    // comprobación aparte del solucionador: los cuerpos quedan dentro y a más de un cuerpo de distancia
     P.forEach((p, i) => {
       assert.ok(itemMargin(edt, p[0], p[1], items[i].u / res.Rt) >= -1e-4 && sampleDist(edt, p[0], p[1]) > 0, `${name} con ${n}: ${i} fuera`);
       for (let j = i + 1; j < n; j++) assert.ok(Math.hypot(P[j][0] - p[0], P[j][1] - p[1]) * res.Rt > (items[i].u + items[j].u) * 5.7, `${name} con ${n}: ${i} y ${j} se pisan`);
@@ -79,8 +76,6 @@ test('casos límite: sin agentes, 200 agentes y una mancha donde no cabe nadie',
   assert.ok([...solveSolarOrbits({ edt: empty, items }).orbits.values()].every((o) => Number.isFinite(o.ang0)));
 });
 
-/* ───── Jardín ───── */
-
 test('gardenHillY: el horizonte queda siempre algo por debajo del centro', () => {
   for (let x = -1.5; x <= 1.5; x += 0.05) assert.ok(gardenHillY(x) >= 0.2 && gardenHillY(x) <= 0.36);
 });
@@ -103,12 +98,9 @@ test('solveGardenItems: ninguna flor flota, ninguna se sale y ninguna pisa a otr
   }
 });
 
-/* ───── Solar ───── */
-
 const solarItems = (n) => Array.from({ length: n }, (_, i) => ({ id: `s-${i}`, u: [150, 96, 58, 58][i === 0 ? 0 : i < 3 ? 1 : i % 4], isMajor: i % 3 === 0 }));
 const turn = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
-// Lo que pasa mientras giran: nadie se sale, nadie toca el sol y nadie toca a nadie
 function assertOrbits(edt, items, res, msg) {
   const orbits = items.map((it) => res.orbits.get(it.id));
   assert.equal(res.orbits.size, items.length, msg);
@@ -165,7 +157,6 @@ test('cada familia comparte órbita, bien repartida, y las demás van en otra', 
     family.forEach((a, i) => family.slice(i + 1).forEach((b) => assert.ok(turn(of(a).ang0, of(b).ang0) >= angle - 0.05, `${a} y ${b} demasiado juntos`)));
   };
   spaced(items, ['p-1', 'c-1a', 'c-1b'], (2 * Math.PI) / 3);
-  // el padre se ve más grande que cualquiera de sus hijos, y ellos no encogen por eso
   const size = (list) => { const { orbits } = solveSolarOrbits({ edt, items: list, key: 'familias' }); return (id) => orbits.get(id).rNorm; };
   const own = size(items), alone = size(items.map(({ parentId, ...it }) => it));
   assert.ok(own('p-1') >= own('c-1a') * 1.1 && own('p-1') > alone('p-1'));
@@ -195,8 +186,6 @@ test('con muchos agentes hay como mucho SOLAR_MAX_RINGS órbitas, a ritmos disti
     for (let k = 1; k < speeds.length; k++) assert.ok(speeds[k][0] / speeds[k - 1][0] <= 0.78 || speeds[k][0] / speeds[k - 1][0] >= 1.28, `las órbitas ${k - 1} y ${k} van casi al mismo ritmo`);
   }
 });
-
-/* ───── estabilidad: nadie se mueve porque llegue otro ───── */
 
 test('Tinta, Arrecife y Jardín: al llegar agentes de uno en uno, los que ya estaban no se mueven de donde se ven', () => {
   const edt = SHAPES.cacahuete, item = (i) => ({ id: `n${i}`, u: i % 4 === 3 ? 96 : 150, heightMul: 1, ltX: 0 });

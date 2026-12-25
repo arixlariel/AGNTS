@@ -1,4 +1,3 @@
-// Arrecife: poza en penumbra con rayos de sol, crestas, algas y peces. Cada agente es una medusa y una corriente la une a sus hilos.
 import { TAU, clamp, lerp, smoothstep, hash01, hashStr, rngf, rgba, mix, det01, mkCanvas, wc, wcBlob, stamp, filmGrain, softly, lightShaft, basinMetrics, clusterVariation } from './math-art.js';
 import { REEF_COLOR } from '../../shared/palette.js';
 
@@ -145,7 +144,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile }) {
   const refR = (rx + ry) * 0.5, pxR = refR * q;
   const gOp = v.glowScale;
 
-  // 1. Pelagic depth gradient (cohesive tilt & stops matching Solar variation profile)
   const gTilt = (v.lightBias * 0.9 + v.gradTilt * 0.5) * rx;
   const depthGrad = x.createLinearGradient(bx + gTilt, by - ry * r.U(1.06, 1.24), bx - gTilt, by + ry * r.U(1.06, 1.22));
   depthGrad.addColorStop(0, '#104467');
@@ -155,7 +153,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile }) {
   x.fillStyle = depthGrad;
   x.fillRect(-size / 2, -size / 2, size, size);
 
-  // 2. Sunlit turquoise water clearing pool (focal glow anchored to cohesive light side)
   const sunX = bx + v.lightBias * rx * 1.15;
   const sunY = by - ry * r.U(1.26, 1.50);
   const poolX = bx + v.lightBias * rx * 0.42;
@@ -177,7 +174,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile }) {
   }
 
   yield;
-  // 3. Organic pigment blooms inside water (shifted organically per cluster)
   wcBlob(x, r, bx + rx * r.U(0.10, 0.36) * v.lightSide, by - ry * r.U(0.20, 0.38), rx * r.U(0.48, 0.62), ry * r.U(0.44, 0.56), '#1a7288', 10, 0.038 * op, 0.45);
   wcBlob(x, r, bx - rx * r.U(0.26, 0.52) * v.lightSide, by - ry * r.U(0.02, 0.22), rx * r.U(0.42, 0.58), ry * r.U(0.42, 0.56), '#0d305e', 10, 0.055 * op, 0.45);
   wcBlob(x, r, bx + rx * r.U(0.28, 0.54) * v.lightSide, by + ry * r.U(0.18, 0.38), rx * r.U(0.42, 0.56), ry * r.U(0.40, 0.52), '#104e60', 10, 0.042 * op, 0.45);
@@ -186,7 +182,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile }) {
   wcBlob(x, r, bx - rx * r.U(0.40, 0.66) * v.lightSide, by - ry * r.U(0.28, 0.52), rx * r.U(0.34, 0.48), ry * r.U(0.32, 0.44), '#152b54', 8, 0.048 * op, 0.4);
 
   yield;
-  // 4. Volumetric converging god rays (variable count, spread, angle, and intensity)
   x.save();
   x.globalCompositeOperation = 'screen';
   const rayCount = v.scaleCount(10, 7, 13);
@@ -215,7 +210,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile }) {
     ]);
   }
 
-  // Surface caustic ripples along top water edge (variable count & shimmer)
   const causticCount = v.scaleCount(14, 10, 19);
   softly(x, clamp(pxR * 0.008, 0.9, 6), (g) => {
     g.strokeStyle = `rgba(198,246,255,${clamp(0.30 * gOp, 0.18, 0.44).toFixed(3)})`;
@@ -233,13 +227,11 @@ function* paintStain(x, r, R, size, op, q, { seed, profile }) {
   x.restore();
 
   yield;
-  // 5. Multi-plane sculpted seabed ridges (varied heights, frequencies, and phase)
   const ridgeBlur = clamp(pxR * 0.008, 1.0, 6);
   drawRidge(x, r, bx, rx, ry, by + ry * r.U(0.50, 0.62), ry * r.U(0.082, 0.118), r.U(2.2, 3.2), v.phase, '#082436', '#4ab8c8', 0.21 * gOp, ridgeBlur);
   drawRidge(x, r, bx, rx, ry, by + ry * r.U(0.66, 0.78), ry * r.U(0.062, 0.095), r.U(2.8, 4.0), v.phase + 1.4, '#041422', '#3094a8', 0.15 * gOp, ridgeBlur);
 
   yield;
-  // 6. Branching translucent gorgonian / sea fans (variable count & placement)
   const fanCount = v.scaleCount(3, 2, 5);
   const fanCols = ['#205a6c', '#266d78', '#1b4a5c'];
   x.save();
@@ -260,7 +252,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile }) {
   x.restore();
 
   yield;
-  // 7. Undulating leafy kelp stalks (variable back & front counts and positions)
   const kelpBackCount = v.scaleCount(4, 3, 6);
   const kelpBackCols = [['#0b2d40', '#489eb0'], ['#09283a', '#4296a6'], ['#0c3144', '#54aebc'], ['#0a2b3e', '#469eae']];
   for (let i = 0; i < kelpBackCount; i++) {
@@ -277,7 +268,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile }) {
   }
 
   yield;
-  // 8. Graceful tapered fish schools (variable count, positions, drift direction, and densities)
   const schoolCount = v.scaleCount(3, 2, 4);
   const schoolPalettes = [
     ['#4de2cc', '#c8fff5'],
@@ -295,7 +285,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile }) {
   }
 
   yield;
-  // 9. Bokeh marine snow, sunlit plankton, and rising bubble threads (scaled by density & glow)
   const bokehCount = v.scaleCount(22, 14, 30);
   x.save();
   x.globalCompositeOperation = 'screen';
@@ -338,7 +327,6 @@ function* paintStain(x, r, R, size, op, q, { seed, profile }) {
   x.restore();
 
   yield;
-  // 10. Mineral granulation speckles inside pool
   x.save();
   const grainSz = Math.max(1.2, refR * 0.0028);
   const grainCount = v.scaleCount(950, 680, 1220);
@@ -351,9 +339,7 @@ function* paintStain(x, r, R, size, op, q, { seed, profile }) {
   x.restore();
 }
 
-/* ───────── corriente entre un hilo y su agente ───────── */
-
-const DOTS = 4; // luces que recorren la corriente y se apagan una tras otra
+const DOTS = 4;
 function drawCurrent(view, x1, y1, x2, y2, from, to, R, hid, importance) {
   const { ctx, t, px } = view, dx = x2 - x1, dy = y2 - y1, dist = Math.hypot(dx, dy) || 1, nx = -dy / dist, ny = dx / dist;
   const arch = Math.min(R * 0.24, dist * 0.22) * lerp(0.84, 1.18, det01(hid, 1)), wave = (dx >= 0 ? -1 : 1) * arch;
@@ -401,9 +387,6 @@ function paintLight(x, col) {
   x.fillStyle = g; x.fillRect(-1, -1, 2, 2);
 }
 
-/* ───────── medusa ───────── */
-
-// Unas nadan más cerca y otras más al fondo: cambia su tamaño, su luz y quién tapa a quién
 const depthOf = (e) => (e.reefDepth ??= clamp(0.20 + 0.76 * hash01(e.id + ':z') ** 1.05, 0.2, 0.96));
 
 function dome(x, r, cy, rad, col, layers, alpha, flat = 0.78) {
@@ -427,7 +410,6 @@ function paintBell(x, r, R, c0) {
   x.save(); x.globalCompositeOperation = 'screen';
   wc(x, r, 0, 0, R * 2.15, c0, { layers: 8, alpha: 0.014, ir: 0.34 });
   dome(x, r, 0, R, c0, 36, 0.045); dome(x, r, R * 0.04, R * 0.82, c1, 16, 0.04, 0.74); dome(x, r, R * 0.05, R * 0.58, '#ffffff', 12, 0.035, 0.7); dome(x, r, 0, R * 1.12, c0, 8, 0.025);
-  // nervios de la campana y su borde ondulado
   x.lineCap = 'round'; x.strokeStyle = rgba(c2, 0.16); x.lineWidth = Math.max(0.6, R * 0.012);
   for (let k = 0; k < 11; k++) { const f = (k / 10) * 2 - 1, ax = f * R * 0.95; x.beginPath(); x.moveTo(f * R * 0.15, -R * 0.72); x.quadraticCurveTo(ax * 0.9, -R * 0.45, ax, R * 0.02); x.stroke(); }
   x.strokeStyle = rgba(c2, 0.28); x.lineWidth = Math.max(0.7, R * 0.016); x.beginPath();
@@ -439,7 +421,6 @@ function paintBell(x, r, R, c0) {
   filmGrain(x, 1);
 }
 
-// Motas de luz y huecos para que los tentáculos lleven el mismo grano que la campana
 const grains = new Map();
 function grainOf(ctx, col) {
   let p = grains.get(col);
@@ -453,7 +434,6 @@ function grainOf(ctx, col) {
   return p;
 }
 
-// Ocho tentáculos en tres grupos: de dónde salen, cuánto miden, cómo ondulan
 const strandsOf = (e) => (e.strands ??= [[-0.58, 3], [0, 2], [0.58, 3]].flatMap(([gx, n]) => Array.from({ length: n }, (_, k) => [gx, n, k])).map(([gx, n, k], i) => {
   const s = i + 1;
   return {
@@ -462,7 +442,7 @@ const strandsOf = (e) => (e.strands ??= [[-0.58, 3], [0, 2], [0.58, 3]].flatMap(
   };
 }));
 const SEGS = 30, PTS = 8 * (SEGS + 1);
-const X = new Float32Array(PTS), Y = new Float32Array(PTS), NX = new Float32Array(PTS), NY = new Float32Array(PTS); // puntos y normales de los ocho
+const X = new Float32Array(PTS), Y = new Float32Array(PTS), NX = new Float32Array(PTS), NY = new Float32Array(PTS);
 const profiles = Array.from({ length: SEGS + 1 }, (_, n) => Float32Array.from({ length: n + 1 }, (_, j) => Math.sin(Math.PI * j / n) ** 0.8));
 
 function drawTentacles({ ctx, px }, e, R, L, col, light, alpha) {
@@ -479,7 +459,6 @@ function drawTentacles({ ctx, px }, e, R, L, col, light, alpha) {
       NX[o + j] = -dy / l; NY[o + j] = dx / l;
     }
   });
-  // los ocho de una vez: resplandor, cuerpo y nervio claro
   const layer = (grow, style, al) => {
     ctx.beginPath();
     strands.forEach((s, i) => {
@@ -498,7 +477,6 @@ function drawTentacles({ ctx, px }, e, R, L, col, light, alpha) {
 const ITEM_SCALE = 2.55;
 function drawJelly(view, e, u, a) {
   const { ctx, t, px, sprite } = view, c0 = REEF_COLOR[e.paint], z = depthOf(e);
-  // los hilos, legibles sin hacer sombra a los agentes; y en proyectos pequeños, ninguna más ancha que un quinto de la mancha
   const size = (e.level === 0 ? u : Math.max(u, 118 * ITEM_SCALE)) * (0.62 + 0.68 * z ** 1.12) * 1.08, R = Math.min(size, e.cluster.R * 0.22);
   const variant = hashStr(e.id) % 5, bin = Math.round(Math.log2(R) * 4), R0 = 2 ** (bin / 4);
   const bell = sprite(`reef:bell:${e.paint}:${variant}:${bin}`, R0 * 6.4, R0 * 5.6, (x) => paintBell(x, rngf(5100 + variant * 137), R0, c0), 1.6, R / R0);
@@ -506,7 +484,6 @@ function drawJelly(view, e, u, a) {
   const hB = (e.hid * 13.7) % 1, hT = (e.hid * 29.3) % 1;
   const bob = Math.sin(t * (0.64 + hB * 0.38) + e.hid * 5) * u * (0.03 + hB * 0.025);
   const tilt = (e.hid * 2 - 1) * 0.25 + Math.sin(t * (0.42 + hT * 0.32) + e.hid * 6.28) * (0.024 + hT * 0.028);
-  // se pulsa la campana y el arranque de los tentáculos, no la mancha que la rodea
   const up = R * 0.24 * sy;
   e.hit = [up * Math.sin(tilt), bob - up * Math.cos(tilt), R * 1.08 * sx, R * 0.82 * sy];
   if (!bell) return false;
@@ -517,7 +494,6 @@ function drawJelly(view, e, u, a) {
   ctx.save(); ctx.scale(sx, sy); stamp(ctx, bell, 0, -R * 0.18, alpha * (0.88 + 0.12 * e.act), R / R0); ctx.restore();
   ctx.globalCompositeOperation = 'screen';
   drawTentacles(view, e, R, R * (2.6 + 2.8 * e.hid ** 1.15) * (z >= 0.74 ? 1.12 : 1), c0, light, alpha);
-  // plancton que se le arremolina
   const seen = smoothstep(18, 40, R * px);
   if (seen > 0) for (let k = 0; k < 26; k++) {
     const speed = 0.11 + ((k * 23 + Math.round(e.hid * 61)) % 11) / 10 * 0.12, an = e.hid * 40 + k * 2.4 + t * speed * (0.8 + (k % 3) * 0.6), d = R * (0.8 + (k % 6) * 0.3);
@@ -528,9 +504,6 @@ function drawJelly(view, e, u, a) {
   return true;
 }
 
-/* ───────── escena ───────── */
-
-// Velo de sol que respira por delante de todo, del lado de la luz de cada poza
 function drawVeil({ ctx, t }, c) {
   const { bx, by, rx, ry } = basinMetrics(c.R, c.profile), v = clusterVariation(c.seed), seed = hashStr(c.seed) / 4294967296, refR = (rx + ry) * 0.5;
   const drift = Math.sin(t * lerp(0.18, 0.34, det01(seed, 1)) * v.animSpeed + v.phase) * refR * 0.045 * v.driftDir, amp = lerp(0.07, 0.14, det01(seed, 3));
@@ -546,9 +519,8 @@ function drawVeil({ ctx, t }, c) {
   ctx.restore();
 }
 
-// Una medusa en su gota de agua, con los tentáculos hacia donde está su proyecto: cinco que ondulan a la vez, sin cruzarse, y se afinan hasta la punta
 function paintNotice(x, r, col) {
-  x.save(); x.rotate(-Math.PI / 2); // aquí, abajo es hacia donde señala
+  x.save(); x.rotate(-Math.PI / 2);
   x.save(); x.translate(0, 4); x.scale(0.94, 1.2);
   wc(x, r, 0, 0, 21, '#0b3350', { layers: 14, alpha: 0.12, ir: 0.2 });
   wc(x, r, 0, 0, 16, mix(col, '#0b3350', 0.55), { layers: 8, alpha: 0.05, ir: 0.28 });
@@ -575,10 +547,9 @@ export const reef = {
   rim: 'rgba(2,9,20,0.48)',
   fallback: 'rgba(20,76,104,0.24)',
   clip: true,
-  reach: (e) => e.cluster.R * 1.45, // hasta la punta del tentáculo más largo
+  reach: (e) => e.cluster.R * 1.45,
   paintStain,
   drawItem: drawJelly,
-  // aviso del borde, apuntando a la derecha: al estamparlo se gira hacia su proyecto
   paintNotice,
   drawLink(view, e, parent, importance) {
     drawCurrent(view, parent.x, parent.y - parent.u * 0.32, e.x, e.y - e.u * 0.32, REEF_COLOR[parent.cn], REEF_COLOR[e.cn], e.cluster.R, e.hid, 0.42 + 0.58 * importance);

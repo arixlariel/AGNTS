@@ -1,4 +1,3 @@
-// Siluetas de prueba, como las que canvas.js saca de cada mancha
 import { SIL_SIZE } from '../../front/canvas/item-layout.js';
 
 const mask = (N, inside) => Uint8Array.from({ length: N * N }, (_, i) => {

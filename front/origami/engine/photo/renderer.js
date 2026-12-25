@@ -1,12 +1,9 @@
-// The photograph: once the camera rests, the same scene is path traced over the drawn one and keeps getting cleaner.
-// It needs WebGPU; without it, or while anything is being moved, the drawn picture is what there is.
 import * as THREE from 'three/webgpu';
 import { FLOOR, SKY, SUN, COLORS } from '../../data/look.js';
 import { arrange, collect } from './collect.js';
 import { DENOISE, LIVELY, PRESENT, TRACE } from './shaders.js';
 
 const TEXTURE = 1024, ENOUGH = 420, BUDGET = 26;
-/** The lens, as a part of the distance to what is looked at. */
 const LENS = 0.0036;
 
 export async function createPhoto(canvas, images) {
@@ -39,7 +36,6 @@ export async function createPhoto(canvas, images) {
     const sheet = new OffscreenCanvas(TEXTURE, TEXTURE), g = sheet.getContext('2d');
     list.forEach((image, z) => {
       g.fillStyle = srgb ? '#fff' : '#8080ff'; g.fillRect(0, 0, TEXTURE, TEXTURE);
-      // bottom row first, as the drawn picture reads them
       g.setTransform(1, 0, 0, -1, 0, TEXTURE);
       if (image) g.drawImage(image, 0, 0, TEXTURE, TEXTURE);
       g.setTransform(1, 0, 0, 1, 0, 0);
@@ -62,27 +58,22 @@ export async function createPhoto(canvas, images) {
   let row = 0, pass = 0, band = 64, inFlight = false, width = 0, height = 0, view = '', shown = false, lost = false;
   const restart = () => { row = 0; pass = 0; shown = false; };
   device.lost.then(() => { lost = true; canvas.style.opacity = 0; });
-  // without the worker or with a card that complains there is no photograph, only the drawn picture
   const fail = (e) => { console.warn('Sin foto trazada:', e.message || e.error?.message); lost = true; canvas.style.opacity = 0; };
   worker.onerror = fail; device.onuncapturederror = fail;
 
   let latest = null, building = false;
-  /** Takes the still part of the scene. Nothing is rebuilt when it shows the same as before. */
   async function setScene(scene) {
     const found = collect(scene);
     if (found.mark === mark) return;
     mark = found.mark;
     triangles = found.pos.length / 9;
-    // until the new one is ready the last photograph stays up, unless the camera moves
     latest = found; world = null; restart();
-    // while one hierarchy is being built only the newest world waits: the ones in between are never built
     if (building) return;
     building = true;
     while (latest) {
       const next = latest;
       if (lost) break;
       latest = null;
-      // a world too big to trace stays drawn
       if (next.pos.length / 9 > 1_600_000) { canvas.style.opacity = 0; continue; }
       const id = ++wanted, pos = next.pos.slice(), built = await new Promise((done) => { pending.set(id, done); worker.postMessage({ id, pos }, [pos.buffer]); });
       if (!latest) take(next, built);
@@ -101,7 +92,7 @@ export async function createPhoto(canvas, images) {
   function resize(w, h) {
     if (w === width && h === height) return;
     width = w; height = h; canvas.width = w; canvas.height = h;
-    canvas.style.opacity = 0; // a canvas that changes size is blank until something is drawn on it
+    canvas.style.opacity = 0;
     for (const b of screen?.buffers || []) b.destroy();
     const make = () => device.createBuffer({ size: w * h * 16, usage: B.STORAGE });
     const [sum, paint, facing, a, b] = [make(), make(), make(), make(), make()];
@@ -114,14 +105,12 @@ export async function createPhoto(canvas, images) {
     const { sum, paint, facing, a, b } = screen;
     const group = (pipeline, list, index = 0) => device.createBindGroup({ layout: pipeline.getBindGroupLayout(index), entries: list.map((r, binding) => ({ binding, resource: r instanceof GPUBuffer ? { buffer: r } : r })) });
     screen.trace = group(tracer, [frameU, ...worldBinds, colours, reliefs, sampler, sum, paint, facing]);
-    // sum -> a -> b -> a: three passes, each reaching twice as far
     screen.filter = [group(filter, [steps[0], sum, paint, facing, a]), group(filter, [steps[1], a, paint, facing, b]), group(filter, [steps[2], b, paint, facing, a])];
     screen.present = group(present, [frameU, sum, a]);
     screen.lively = group(lively, [frameU, paint]);
   }
 
   const bodies = new Map();
-  /** A moving piece: its shape, kept on the card, and where it is now. */
   function body(mesh) {
     let kept = bodies.get(mesh);
     if (!kept) {
@@ -162,13 +151,11 @@ export async function createPhoto(canvas, images) {
     setScene,
     resize,
     forget,
-    /** True once the traced picture covers the drawn one. */
     get covering() { return shown && !lost; },
     get triangles() { return triangles; },
     get refining() { return !lost && Boolean(world) && pass < ENOUGH; },
     get samples() { return pass; },
     hide() { canvas.style.opacity = 0; restart(); view = ''; },
-    /** One turn: some more rows of samples, and the picture so far with the moving pieces over it. */
     frame(camera, distance, moving) {
       if (lost) return;
       const now = camera.matrixWorld.elements.join() + camera.aspect;
@@ -189,7 +176,6 @@ export async function createPhoto(canvas, images) {
         row += rows;
         if (row >= height) { row = 0; pass++; finished = true; }
       }
-      // the filter is worth its cost while the picture is still noisy, and less often as it settles
       if (finished && pass >= 2 && (pass <= 16 || pass % 8 === 0) && pass < 320) {
         steps.forEach((buffer, i) => { N.set([0, 1 << i, pass, 0], 36); device.queue.writeBuffer(buffer, 0, words); });
         const c = encoder.beginComputePass();
@@ -206,7 +192,6 @@ export async function createPhoto(canvas, images) {
       device.queue.onSubmittedWorkDone().then(() => {
         inFlight = false;
         const took = performance.now() - started;
-        // as many rows next time as fit in a turn, without swinging
         band = Math.max(8, Math.min(2048, Math.round((band * Math.min(1.4, Math.max(0.6, BUDGET / Math.max(1, took)))) / 8) * 8));
       }, () => { inFlight = false; });
     },

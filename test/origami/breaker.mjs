@@ -1,5 +1,3 @@
-// The awkward cases, by hand: node test/origami/breaker.mjs. Empty, broken and enormous data, odd window sizes,
-// a long run of changes. Prints what it measured and fails on any page error.
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -46,7 +44,6 @@ const measure = (page) => page.evaluate(async () => {
   const fps = ((origami.stats.frames - before) * 1000) / (performance.now() - at);
   return { clusters: origami.stage.clusters.length, fps: Math.round(fps), cpuMs: Math.round(origami.stats.cpu * 10) / 10 };
 });
-/** The photograph after the camera has rested a moment. */
 const resting = async (page) => {
   await page.waitForTimeout(3000);
   return page.evaluate(() => ({ samples: origami.stage.samples, triangles: origami.stage.triangles, shown: getComputedStyle(document.getElementById('photo')).opacity }));
