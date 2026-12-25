@@ -135,9 +135,8 @@ Only red, pink and gray need you, and only they notify.
 | Click an agent | Center it and open its panel |
 | Click a project name | Frame the project |
 | `M` or `I` | Radial menu: limits, projects and agents |
-| `C` | Flow |
+| `F` | Flow |
 | `/` or `Ctrl`/`⌘` + `K` | Search projects, agents and their last 24 hours |
-| `F` | See everything |
 | `Esc` | Close the panel, then the menu, then see everything |
 
 ## Front end 2: Agent Origami

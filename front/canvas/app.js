@@ -226,7 +226,7 @@ function initOfficeMenu() {
         <button data-rel="children" title="Children only" aria-pressed="false">${REL_ICON}Children</button>
       </div>
     </div>
-    <div class="osheets"><button data-open-sheet title="Flow (C)">Flow</button></div>
+    <div class="osheets"><button data-open-sheet title="Flow (F)">Flow</button></div>
     <div id="officeNeeds"></div>
     <div id="officeClaims"></div>
     <div class="osec" data-wc-block="harnesses">
@@ -553,11 +553,11 @@ addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase(), plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat;
     if (plain && k === 'escape') sheet.show(false);
     else if (plain && k === 'm') { sheet.show(false); setOfficeOpen(true); }
-    else if (plain && k === 'c') sheet.toggle();
+    else if (plain && k === 'f') sheet.toggle();
     e.stopImmediatePropagation();
     return;
   }
-  if (!menuOpen() || e.metaKey || e.ctrlKey || e.key.length !== 1 || ' /'.includes(e.key) || 'cm'.includes(e.key.toLowerCase())) return;
+  if (!menuOpen() || e.metaKey || e.ctrlKey || e.key.length !== 1 || ' /'.includes(e.key) || 'fm'.includes(e.key.toLowerCase())) return;
   if (/input|textarea|select/i.test(e.target.tagName)) return;
   document.getElementById('officeSearch')?.focus({ preventScroll: true });
   e.stopImmediatePropagation();
@@ -566,7 +566,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keydown', (e) => {
   let typing = /input|textarea|select/i.test(e.target.tagName);
   const box = e.target;
-  if (box.id === 'officeSearch' && 'cm'.includes(e.key.toLowerCase()) && !e.metaKey && !e.ctrlKey && !e.altKey
+  if (box.id === 'officeSearch' && 'fm'.includes(e.key.toLowerCase()) && !e.metaKey && !e.ctrlKey && !e.altKey
     && box.selectionEnd - box.selectionStart === box.value.length) {
     e.preventDefault();
     box.blur();
@@ -593,8 +593,7 @@ addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const key = e.key.toLowerCase();
   if ((key === 'm' || key === 'i') && !e.repeat) setOfficeOpen(!menuOpen());
-  else if (key === 'f') scene.reset();
-  else if (key === 'c' && !e.repeat) sheet.show(true);
+  else if (key === 'f' && !e.repeat) sheet.show(true);
   else if (key === 'escape' && !e.repeat) {
     while (closeOne());
     scene.reset();
