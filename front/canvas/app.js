@@ -650,8 +650,9 @@ const sayLost = () => setNotice(Date.now() - lastData < 60_000 ? 'Offline' : las
 function connect() {
   const es = new EventSource('/events');
   es.onmessage = (m) => {
+    const back = lostTimer;
     clearInterval(lostTimer); lostTimer = 0; lastData = Date.now();
-    try { applyData(JSON.parse(m.data)); } catch (e) { console.error(e); }
+    try { applyData(JSON.parse(m.data)); if (back) scene.skipMissed(); } catch (e) { console.error(e); }
     setNotice(data.demo ? 'Sample data' : '', data.demo ? 'There are no Claude Code, Codex or Antigravity sessions on this computer, or the app was started with --demo' : '');
   };
   es.onerror = () => {

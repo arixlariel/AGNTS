@@ -30,7 +30,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   const S = new Map(), C = new Map();
   const store = createStore(), sprites = createSprites(), terrain = createTerrain();
   let W = 0, H = 0, DPR = 1, T = 0, sessions = [], selected = null, hover = null, hoverLabel = null, hoverNotice = null;
-  let flow, travelled = 0, trip = 0;
+  let flow, travelled = 0, trip = 0, watched = 0;
   const kindOf = (c) => (c.resting ? RESTING : c.style), styleOf = (c) => KINDS[kindOf(c)];
 
   function setSessions(list) {
@@ -181,6 +181,10 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     const f = (m.p - travelled) / (1 - travelled);
     travelled = m.p;
     return f;
+  }
+  function skipMissed() {
+    for (const c of C.values()) c.waves = [];
+    for (const e of S.values()) { e.drop = e.burst = 9; e.mix = 1; }
   }
   function addWave(c, cn, e) {
     const far = e?.x === undefined ? 0 : Math.hypot(e.x - c.x, e.y - c.y) / c.R;
@@ -526,6 +530,8 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     const dt = last ? clamp((ms - last) / 1000, 0.004, 0.06) : 1 / 60, start = performance.now();
     last = ms;
     T += dt;
+    if (ms - watched > 1000) skipMissed();
+    watched = ms;
     if (C.size) { survey(); flow = advance(); step(dt); camera.step(dt); stepNotices(dt); }
     draw(); painted++;
     emitLabels();
@@ -549,6 +555,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
       if (first) camera.go(everything, { snap: true });
     },
     select(id) { selected = id; const e = id && S.get(id); if (e) camera.go(clusterView(e.cluster.key)); wake(); },
+    skipMissed,
     focusCluster(key, snap = false) { camera.go(clusterView(key), { snap }); },
     reset() { camera.go(everything); },
     contours(g, left, top, w, h, dpr, alpha) {
