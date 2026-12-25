@@ -137,7 +137,7 @@ Only red, pink and gray need you, and only they notify.
 | `M` or `I` | Radial menu: limits, projects and agents. It opens on the selected agent |
 | `F` | Flow |
 | `/` or `Ctrl`/`⌘` + `K` | Search projects, agents and their last 24 hours |
-| `Esc` | Close everything and see all projects |
+| `Esc` | Close the panel, then the menu, then see all projects |
 
 ## Front end 2: Origami
 

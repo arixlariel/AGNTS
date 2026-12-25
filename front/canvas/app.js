@@ -595,8 +595,7 @@ addEventListener('keydown', (e) => {
   if ((key === 'm' || key === 'i') && !e.repeat) setOfficeOpen(!menuOpen());
   else if (key === 'f' && !e.repeat) sheet.show(true);
   else if (key === 'escape' && !e.repeat) {
-    while (closeOne());
-    scene.reset();
+    if (!closeOne()) scene.reset();
   }
 });
 
