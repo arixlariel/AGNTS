@@ -28,7 +28,7 @@ test('no status expires with time and all end once resolved', () => {
   const ask = event(old, 'say', 'Go on?', { end: true, ask: true });
   assert.equal(status([ask]), 'waiting');
   assert.equal(phrase([ask]), 'Waiting for your answer');
-  assert.equal(status([ask, event(now, 'user', 'sí')]), null);
+  assert.equal(status([ask, event(now, 'user', 'yes')]), null);
   assert.equal(status([bash('rm x')], { waitingFor: 'approval' }), 'waiting');
   assert.equal(phrase([bash('rm x')], { waitingFor: 'approval' }), 'Needs your approval');
 

@@ -95,7 +95,7 @@ test('reports changes at once, and only when something changes', async () => {
 });
 
 test('busy or impossible port: says so and exits', async () => {
-  for (const [port, re] of [[PORT, /already in use/], ['99999', /is not a valid port/], ['hola', /is not a valid port/]]) {
+  for (const [port, re] of [[PORT, /already in use/], ['99999', /is not a valid port/], ['hello', /is not a valid port/]]) {
     process.env.PORT = port;
     const { code, stderr } = await run(['backend/server.mjs', 'canvas', '--demo']);
     assert.equal(code, 1); assert.match(stderr, re);

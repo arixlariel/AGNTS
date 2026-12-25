@@ -33,7 +33,7 @@ test('claims: conflicts, renewal, expiry and release', () => {
   }
 });
 
-test('consultas: estado, ficha y relevo', () => {
+test('queries: status, brief and handoff', () => {
   const git = { branch: 'feat/auth', dirty: 2, ahead: 1, behind: 0, staged: 1, unstaged: 1, untracked: 0 };
   const s = (id, more) => ({ id, tool: 'claude', kind: 'agent', title: id, project: 'web', cwd: '/r/web', state: 'idle', lastActive: now, steps: 1, events: [], ...more });
   const snap = {
@@ -86,13 +86,13 @@ test('MCP: the canvas and its bridge, without the agent queries unless asked for
   assert.deepEqual((await rpc('tools/list')).result.tools.map((x) => x.name), ['show_canvas', 'open_canvas', 'canvas_api']);
   assert.equal((await rpc('tools/call', { name: 'office_status' })).error.code, -32602);
   assert.equal((await rpc('tools/call', { name: 'constructor' })).error.code, -32602);
-  assert.equal((await rpc('nada')).error.code, -32601);
-  assert.equal((await tool('show_canvas', { project: 'Portfolio' })).focus.project, 'Portfolio');
+  assert.equal((await rpc('nothing')).error.code, -32601);
+  assert.equal((await tool('show_canvas', { project: 'studio-site' })).focus.project, 'studio-site');
   const api = (route, method, body) => tool('canvas_api', { route, method, body });
-  assert.equal((await api('/api/focus')).data.focus.project, 'Portfolio');
+  assert.equal((await api('/api/focus')).data.focus.project, 'studio-site');
   assert.equal((await api('/api/state')).data.demo, true);
   assert.equal((await api('/api/layout', 'PATCH', { 'pos2:dir:/a': [1, 2] })).data.n, 1);
-  assert.deepEqual([(await api('/nada')).status, (await api('//')).status, (await api('/api/state', 'BORRAR')).status], [404, 400, 405]);
+  assert.deepEqual([(await api('/nothing')).status, (await api('//')).status, (await api('/api/state', 'PURGE')).status], [404, 400, 405]);
   const { contents: [view] } = (await rpc('resources/read', { uri: 'ui://agent-canvas/canvas.html' })).result;
   assert.match(view.text, /^<!doctype html>/i);
 });

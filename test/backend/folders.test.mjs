@@ -85,10 +85,10 @@ test('a deleted or trashed folder is not mistaken for another', () => {
 });
 
 test('a manual alias wins, and if its folder changes it is followed too', () => {
-  const o = office(), now = o.mk('hoy');
+  const o = office(), now = o.mk('today');
   fs.writeFileSync(path.join(o.data, 'aliases.json'), JSON.stringify({ [o.at('remota')]: now }));
   save(o, 'remota', 3);
-  assert.deepEqual([o.look(o.at('remota')), spot(o, 'hoy')[0]], [['hoy'], [3, 1]]);
-  o.mv('hoy', 'mañana');
-  assert.deepEqual([o.look(o.at('remota'), now), spot(o, 'mañana')[0]], [['mañana', 'mañana'], [3, 1]]);
+  assert.deepEqual([o.look(o.at('remota')), spot(o, 'today')[0]], [['today'], [3, 1]]);
+  o.mv('today', 'tomorrow');
+  assert.deepEqual([o.look(o.at('remota'), now), spot(o, 'tomorrow')[0]], [['tomorrow', 'tomorrow'], [3, 1]]);
 });

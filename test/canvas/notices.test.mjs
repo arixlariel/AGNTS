@@ -50,9 +50,9 @@ test('edge notices: small moves do not make them jump, and the most urgent win w
 
 test('away: who waits for you first, then what finished, nothing still running', () => {
   const NOW = 1_800_000_000_000, H = 3_600_000, s = (id, h, more = {}) => ({ id, kind: 'agent', state: 'done', color: 'sage', lastActive: NOW - h * H, ...more });
-  const list = [s('hecho', 3), s('reciente', 1), s('from before', 30), s('en marcha', 1, { state: 'working', color: 'indigo' }), s('hijo', 1, { parentId: 'hecho' }),
-    s('error', 2, { color: 'sienna' }), s('pregunta', 5, { color: 'vermilion', state: 'working' }), s('modelo', 1, { kind: 'model' }), s('later', -1)];
-  assert.deepEqual(awayNews(list, NOW - 8 * H, NOW, (x) => x.color).map((x) => x.id), ['pregunta', 'error', 'reciente', 'hecho']);
+  const list = [s('finished', 3), s('recent', 1), s('from before', 30), s('running', 1, { state: 'working', color: 'indigo' }), s('hijo', 1, { parentId: 'finished' }),
+    s('error', 2, { color: 'sienna' }), s('question', 5, { color: 'vermilion', state: 'working' }), s('modelo', 1, { kind: 'model' }), s('later', -1)];
+  assert.deepEqual(awayNews(list, NOW - 8 * H, NOW, (x) => x.color).map((x) => x.id), ['question', 'error', 'recent', 'finished']);
   assert.deepEqual(awayNews([], 0, NOW, () => 'sage'), []);
 });
 

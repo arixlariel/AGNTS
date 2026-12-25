@@ -10,7 +10,7 @@ const ACTIONS = {
 const MODEL = { claude: 'claude-opus-5-5', codex: 'gpt-5.5-codex', antigravity: 'gemini-3-pro', local: 'llama3:8b' };
 const WINDOW = { claude: 1_000_000, codex: 258_400, antigravity: 512_000 };
 const GIT = {
-  'billing-web': ['feat/billing-v2', 4, 2], identity: ['feat/passkeys', 2, 1], Portfolio: ['main', 3], 'flags.flags': ['dev/islands', 1, 3],
+  'billing-web': ['feat/billing-v2', 4, 2], identity: ['feat/passkeys', 2, 1], 'studio-site': ['main', 3], 'feature-flags': ['dev/islands', 1, 3],
   'feed-api': ['perf/queries', 0, 0, 1], 'edge-proxy': ['fix/latency', 1], 'ops-tools': ['main', 0], 'sdk-js': ['docs/sdk', 2, 1], 'shop-2025': ['main', 0],
 };
 const say = (text, ask) => (t) => [event(t, 'say', text, { end: true, ask })];
@@ -32,15 +32,15 @@ const SEED = [
   ['claude', 'Review the migrations', 'billing-web', 'done', 32_000, 0],
   ['claude', 'Move sign-in to passkeys', 'identity', 'ask', 97_000],
   ['codex', 'Webhook endpoint', 'identity', 'loop', 72_000],
-  ['claude', 'Landing page animations', 'Portfolio', 'work', 141_000],
-  ['antigravity', 'Onboarding prototype', 'Portfolio', 'done', 58_000],
-  ['antigravity', 'Navegador', 'Portfolio', 'done', 21_000, 6],
-  ['antigravity', 'Islas y ajustes iniciales', 'flags.flags', 'approve', 44_000],
-  ['codex', 'Split the scene into modules', 'flags.flags', 'quota', 90_000],
+  ['claude', 'Landing page animations', 'studio-site', 'work', 141_000],
+  ['antigravity', 'Onboarding prototype', 'studio-site', 'done', 58_000],
+  ['antigravity', 'Browser preview', 'studio-site', 'done', 21_000, 6],
+  ['antigravity', 'First-run settings', 'feature-flags', 'approve', 44_000],
+  ['codex', 'Split the scene into modules', 'feature-flags', 'quota', 90_000],
   ['claude', 'Speed up the feed queries', 'feed-api', 'test', 66_000],
   ['local', 'Ollama · llama3', 'feed-api', 'work', 0, 10],
   ['antigravity', 'Investigate the latency', 'edge-proxy', 'error', 39_000],
-  ['codex', 'Importar clientes desde CSV', 'ops-tools', 'build', 48_000],
+  ['codex', 'Import customers from CSV', 'ops-tools', 'build', 48_000],
   ['claude', 'Document the SDK', 'sdk-js', 'push', 53_000],
   ['claude', 'First draft of the shop', 'shop-2025', 'old', 47_000],
   ['codex', 'Product catalogue', 'shop-2025', 'old', 35_000],

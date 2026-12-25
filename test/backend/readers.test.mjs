@@ -29,13 +29,13 @@ const usage = (input, read, write, out) => ({ input_tokens: input, cache_read_in
 
 test('Claude: the desktop app says what each conversation is called and whether it is archived', () => {
   const root = { win32: 'AppData/Roaming', darwin: 'Library/Application Support' }[process.platform] || '.config';
-  for (const [id, title, isArchived] of [['viva', 'Mi nombre', false], ['guardada', 'Local session 3', true]]) {
+  for (const [id, title, isArchived] of [['live', 'My name', false], ['saved', 'Local session 3', true]]) {
     claude(id, [asks(now - 5 * MIN, `Tarea ${id}`), says(now - 2 * MIN, [{ type: 'text', text: 'Hecho.' }])]);
     put(`${root}/Claude/claude-code-sessions/a/b/local_${id}.json`, JSON.stringify({ cliSessionId: id, title, isArchived }));
   }
   const by = Object.fromEntries(read().map((s) => [s.id, s]));
-  assert.deepEqual([by['claude:viva'].title, Boolean(by['claude:viva'].archived)], ['Mi nombre', false]);
-  assert.deepEqual([by['claude:guardada'].title, by['claude:guardada'].archived], ['Tarea guardada', true], 'a generic name does not hide what was asked');
+  assert.deepEqual([by['claude:live'].title, Boolean(by['claude:live'].archived)], ['My name', false]);
+  assert.deepEqual([by['claude:saved'].title, by['claude:saved'].archived], ['Tarea guardada', true], 'a generic name does not hide what was asked');
 });
 
 test('Claude: reads context, cache, steps, files and title', () => {
@@ -131,9 +131,9 @@ test('Claude: rejections, interruptions and system texts are neither errors nor 
 
 test('Claude: in project threads what you wrote is read, not the envelope', () => {
   const wake = (id, text) => `<wake reason="mention">\n  <message from="human" id="${id}">${text}</message>\n</wake>`;
-  claude('hilo', [asks(now - MIN, '<relay from="coordinator">nota interna</relay>'), asks(now, wake('a', 'quita &lt;b&gt; &amp; listo'))]);
+  claude('thread', [asks(now - MIN, '<relay from="coordinator">internal note</relay>'), asks(now, wake('a', 'remove &lt;b&gt; &amp; done'))]);
   const [s] = read();
-  assert.deepEqual([s.title, eventsOf(s).map((e) => e.text)], ['quita <b> & listo', ['quita <b> & listo']]);
+  assert.deepEqual([s.title, eventsOf(s).map((e) => e.text)], ['remove <b> & done', ['remove <b> & done']]);
 });
 
 test('Claude: subagents with their parent and task; orphan copies and loose conversations left out', () => {
@@ -142,8 +142,8 @@ test('Claude: subagents with their parent and task; orphan copies and loose conv
   put('.claude/projects/-p/padre/subagents/agent-a1.meta.json', JSON.stringify({ agentType: 'Explore', description: 'Explore the repo', finished: true }));
   claude('padre.orphaned-12-x', [asks(now, 'construye')]);
   put('.claude/projects/-p/padre/tool-results/otro.jsonl', jsonl([asks(now, 'not a conversation')]));
-  claude('suelta', [{ type: 'user', timestamp: iso(now), message: { content: 'hola' } }]);
-  claude('personal', [asks(now, 'hola', { cwd: HOME })]);
+  claude('loose', [{ type: 'user', timestamp: iso(now), message: { content: 'hello' } }]);
+  claude('personal', [asks(now, 'hello', { cwd: HOME })]);
   const list = read();
   assert.deepEqual(list.map((s) => s.id).sort(), ['claude:padre', 'claude:sub:a1']);
   const sub = list.find((s) => s.kind === 'thread');
@@ -194,9 +194,9 @@ test('Codex: a model or effort change counts at once', () => {
 test('Codex: limits, context, cache and usage without what is inherited from the original conversation', () => {
   codex('1', [meta('x', { forked_from_id: 'original', git: { branch: 'dev' } }), count(now - 50 * MIN, 23_132), ev(now - 49 * MIN, 'task_started', {}), count(now - 48 * MIN, 25_132),
     count(now - 47 * MIN, 30_132, { rate_limits: { primary: { used_percent: 42, window_minutes: 300, resets_at: 9 }, secondary: { used_percent: 18, window_minutes: 10_080 } } }), ev(now - 46 * MIN, 'task_complete', { last_agent_message: 'Listo' })]);
-  put('.codex/session_index.jsonl', jsonl([{ id: 'x', thread_name: 'Primer nombre' }, { id: 'x', thread_name: 'Nombre nuevo' }]));
+  put('.codex/session_index.jsonl', jsonl([{ id: 'x', thread_name: 'First name' }, { id: 'x', thread_name: 'New name' }]));
   const [s] = read();
-  assert.deepEqual([s.title, s.parentId, s.branch, s.usage.h5], ['Nombre nuevo', 'codex:original', 'dev', 3500], 'what is reread from cache does not count');
+  assert.deepEqual([s.title, s.parentId, s.branch, s.usage.h5], ['New name', 'codex:original', 'dev', 3500], 'what is reread from cache does not count');
   assert.deepEqual([s.ctx, s.cache.ratio], [{ used: 10_200, max: 258_400 }, 0.75]);
   assert.deepEqual([s.limits.h5.pct, s.limits.h5.resetsAt, s.limits.week.pct], [42, 9000, 18]);
 });
@@ -215,7 +215,7 @@ test('Codex: exhausted limit, pending question, internal reviews and throwaway f
   codex('1', [meta('limite'), ev(now - 9 * MIN, 'task_started', {}), count(now - 8 * MIN, 10, limits), ev(now - 7 * MIN, 'task_complete', { error: { message: 'x', codex_error_info: 'usage_limit_exceeded' } })]);
   codex('2', [meta('pregunta'), ev(now - 9 * MIN, 'task_started', {}), call(now - 8 * MIN, 'q', 'request_user_input', {})]);
   codex('3', [meta('interna', { thread_source: 'guardian_review' })]);
-  codex('4', [meta('suelta', { cwd: path.join(HOME, 'Documents', 'Codex', '2026-12-20', 'charla') })]);
+  codex('4', [meta('loose', { cwd: path.join(HOME, 'Documents', 'Codex', '2026-12-20', 'charla') })]);
   codex('5', [meta('personal', { cwd: HOME })]);
   const by = Object.fromEntries(read().map((s) => [s.id, s]));
   assert.deepEqual(Object.keys(by).sort(), ['codex:limite', 'codex:pregunta']);
@@ -249,7 +249,7 @@ function conversation(id, steps, gen) {
 test('Antigravity: every conversation of 60 days, in its project folder', () => {
   const p = (name) => path.join(HOME, 'code', name);
   antigravity([...Array.from({ length: 65 }, (_, i) => ({ id: `r${i}`, age: i * MIN })), { id: '10d', age: 10 * DAY, dirs: [p('diez')] }, { id: '40d', age: 40 * DAY, dirs: [HOME, p('cuarenta')] }, { id: '90d', age: 90 * DAY, dirs: [p('noventa')] },
-    { id: 'hija-vieja', age: 80 * DAY, parent: '10d' }, { id: 'suelta', dirs: [] }]);
+    { id: 'hija-vieja', age: 80 * DAY, parent: '10d' }, { id: 'loose', dirs: [] }]);
   const list = read();
   assert.equal(list.length, 68);
   assert.deepEqual([...new Set(list.map((s) => s.project))].sort(), ['cuarenta', 'diez', 'mi-app']);
