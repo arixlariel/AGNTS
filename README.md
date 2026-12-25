@@ -1,145 +1,255 @@
-# AGNTS
+# AGNTS: a live local dashboard for your AI coding agents
 
-Tus agentes de Claude Code, Codex y Antigravity, en dos vistas sobre los mismos datos. Todo ocurre en tu máquina: se leen los registros que esas herramientas ya guardan, no se cambian y no se manda nada fuera.
+See what every **Claude Code**, **Codex** and **Google Antigravity** agent is doing, which one is waiting for you and where your tokens go. Two visual front ends over one local backend. Nothing leaves your machine, and reading your agents costs no tokens.
 
-| Vista | Qué es | Dirección |
+![Agent Canvas: every project is a watercolor stain, every conversation lives inside it](docs/media/canvas.gif)
+
+![Agent Origami: every project is a block of a miniature paper city](docs/media/origami.gif)
+
+*All pictures on this page use the built-in sample data.*
+
+| Front end | What it is | Address |
 |---|---|---|
-| [Agent Canvas](front/canvas) | Lienzo de acuarela: cada proyecto una mancha, cada conversación algo que vive dentro | http://127.0.0.1:4747 |
-| [Agent Origami](front/origami) | Maquetas de papel y hormigón: un clúster por proyecto | http://127.0.0.1:4798 |
+| [Agent Canvas](#front-end-1-agent-canvas) | A watercolor map: each project is a stain, each conversation is something alive inside it | http://127.0.0.1:4747 |
+| [Agent Origami](#front-end-2-agent-origami) | A paper and concrete miniature city: each project is a block, each agent has a desk | http://127.0.0.1:4798 |
+
+## Quick start
+
+You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 22.13 or newer.
 
 ```bash
 git clone https://github.com/arixlariel/AGNTS.git
-cd AGNTS
-npm install              # lo necesita Origami (three)
-npm start                # las dos; o npm run canvas | origami
-npm run demo             # con datos de ejemplo
 ```
 
-Necesita [Node](https://nodejs.org) 22.13 o superior. Encuentra solo las conversaciones de cada herramienta y, si no hay ninguna, enseña datos de ejemplo. `PORT=4800 node backend/server.mjs canvas` usa otro puerto y `--open` abre el navegador. [docs/AGENT_SETUP.md](docs/AGENT_SETUP.md) explica la instalación paso a paso, con un prompt para que la haga tu agente.
+```bash
+cd AGNTS
+```
 
-## El color
+```bash
+npm install
+```
 
-El color es el mismo en las dos vistas: solo depende del estado, nunca de la herramienta, y dura hasta que se resuelve lo que lo causó. Si coinciden varios, gana el de más arriba:
+```bash
+npm run doctor
+```
 
-| Color | Qué pasa |
+```bash
+npm start
+```
+
+Open http://127.0.0.1:4747 (Canvas) or http://127.0.0.1:4798 (Origami). The app finds the conversations of each tool by itself. If there are none, it shows sample data.
+
+- `npm run canvas` or `npm run origami` starts only one.
+- `npm run demo` shows sample data and opens the browser.
+- `PORT=4800 node backend/server.mjs canvas` uses another port.
+
+## Or just tell your agent to do it
+
+Clone the repository, open Claude Code, Codex or Antigravity inside it and paste:
+
+````text
+Set up AGNTS on this machine. It is in the current folder. Read README.md and follow it, asking me before installing anything that needs administrator rights:
+
+1. Run `node --version`. If it is older than 22.13, tell me how to update on my system and wait until I do.
+2. Run `npm run doctor` and explain every MISSING or WARN line in plain words.
+3. Run `npm install` and `npm start` (or `node backend/server.mjs --demo` if I have no conversations yet) and give me the addresses.
+4. Ask me to open them and confirm both views show.
+5. Ask me whether it should start automatically at login, and if so run `npm run on`.
+6. Tell me what works and what does not, without assuming anything you did not check.
+
+Do not change repository files or my settings unless I ask.
+````
+
+## Always running
+
+```bash
+npm run on
+```
+
+This starts the server when you log in and starts it again if it stops. Turn it off with:
+
+```bash
+npm run off
+```
+
+| System | What `npm run on` sets up | Tested |
+|---|---|---|
+| macOS | A LaunchAgent (`~/Library/LaunchAgents/com.agnts.server.plist`) | On a real Mac |
+| Linux | A systemd user service (`agnts.service`) | File generation only |
+| Windows | An entry in your user's `Run` registry key that supervises the server | Not on a real machine yet |
+
+To start only one front end: `npm run on -- canvas`. Run `npm run on` again after moving the folder or updating Node.
+
+## Run it as your wallpaper
+
+AGNTS ships no wallpaper app of its own. The page works in any tool that shows a website as the desktop background. Run `npm run on` first so the address is always there, then point one of these at `http://127.0.0.1:4747` or `http://127.0.0.1:4798`:
+
+| System | Tool | Notes |
+|---|---|---|
+| macOS | [Plash](https://sindresorhus.com/plash) | Add the address as a website. The App Store version needs macOS 26; older versions are on its site |
+| Windows | [Lively Wallpaper](https://github.com/rocksdanister/lively) | Add the address as a new wallpaper |
+| Linux | A web wallpaper plugin for your desktop, for example on the [KDE Store](https://store.kde.org) | Depends on the desktop |
+
+These are third party apps and were not tested with AGNTS. This is the Canvas full screen, which is what the wallpaper shows:
+
+![Agent Canvas full screen](docs/media/canvas.jpg)
+
+## Colors
+
+Both front ends use the same colors. A color depends only on the state, never on the tool, and stays until its cause is solved. If several apply, the one higher in the list wins.
+
+| Color | Meaning |
 |---|---|
-| Rojo | Espera tu permiso o tu respuesta |
-| Rosa | Ha llegado al límite de uso |
-| Gris oscuro | Se paró por un error, repite lo mismo sin avanzar o coincide con otro agente en la carpeta |
-| Azul | El contexto pasa del umbral (125.000 tokens) |
-| Blanco | Pasa tests o revisa la seguridad o el SEO |
-| Amarillo | Hace commit, push, compila o despliega |
-| Celeste | Trabaja |
-| Verde | Ha terminado |
+| Red | Waiting for your approval or your answer |
+| Pink | Usage limit or credits exhausted |
+| Dark gray | Stopped by an error, repeating itself, or sharing a folder with another agent |
+| Blue | Heavy context, only in Codex and Antigravity (125,000 tokens by default). Claude Code compacts on its own, so it never gets this color |
+| White | Running tests, or a security or SEO review |
+| Yellow | Committing, pushing, building or deploying |
+| Light blue | Working |
+| Green | Done |
 
-Los tres primeros te necesitan y son los únicos que avisan.
+Only red, pink and gray need you, and only they notify.
 
-## Agent Canvas
+## Front end 1: Agent Canvas
 
-- **Proyectos.** Uno por carpeta, aunque trabajen en ella varias herramientas. Las conversaciones sin carpeta, o abiertas en la carpeta personal, no cuentan.
-- **Carpetas que cambian.** Si un proyecto, o la carpeta que lo contiene, cambia de nombre o de sitio, sigue siendo el mismo: conserva su lugar, su estilo, su rama, sus agentes y sus reservas.
-- **Estilos.** Cada proyecto nuevo toma uno por orden (Tinta, Arrecife, Jardín y vuelta a empezar) y se lo queda para siempre.
-- **Reposo.** Un proyecto con todas sus conversaciones archivadas, o en el que nadie trabaja desde hace más de siete días, pasa a ser un sistema solar. En cuanto alguien vuelve a trabajar en él recupera su estilo.
-- **Agentes.** Las conversaciones de los últimos 60 días y sus subagentes, unidos a quien los lanzó. También los modelos cargados en Ollama y LM Studio, y las API de modelos: las que tienen clave en el entorno y las que un agente acaba de llamar desde la terminal.
-- **Avisos en el borde.** Al acercarte, un dibujo del estilo de cada proyecto (gota, medusa, flor o planeta) señala hacia el que te necesita y no se ve. Púlsala para ir.
-- **Mapa.** El fondo es un mapa topográfico: cada proyecto es un alto rodeado de curvas de nivel, y el agua queda en lo más bajo. Es solo dibujo, no indica nada.
-- **Menú (M).** El menú radial se abre y se cierra con la M.
-- **Caudal (C).** Por dónde se van los tokens en 5 horas o 7 días: herramienta, proyecto y conversación. Sale con su nombre cada conversación que gasta al menos un 2 % de lo de su proyecto, con los subagentes bajo su padre; si no cabe, se desplaza. Se abre encima del menú sin cerrarlo.
-- **Sitio fijo.** La disposición se guarda y es la misma en cualquier navegador.
+![The menu of Agent Canvas with the alerts](docs/media/canvas-menu.jpg)
 
-| Tecla o gesto | Qué hace |
+- **Projects.** One per folder, even when several tools work in it. A renamed or moved folder is followed on its own and keeps its place, style and claims.
+- **Four styles.** Each new project takes Ink, Reef or Garden in turn and keeps it for life. A project that rests (all archived, or quiet for seven days) becomes a solar system until someone works there again.
+- **Agents.** Conversations of the last 60 days and their subagents, plus the models loaded in Ollama and LM Studio and the model APIs you use.
+- **Edge notices.** When a project that needs you is off screen, a small living drawing at the edge points to it. Click it to go there.
+- **Terrain.** The background is a topographic map that follows the shape and place of your projects.
+- **Flow.** Where your tokens went in the last 5 hours or 7 days, by tool, project and conversation.
+- **Agent panel.** State, branch, model, context, time of compaction and recent activity. Open the folder in your editor from there.
+- **Stable layout.** Positions are saved and are the same in every browser.
+
+![The Flow sheet: tokens by tool, project and conversation](docs/media/canvas-flow.jpg)
+
+![The panel of one agent](docs/media/canvas-agent.jpg)
+
+| Key or gesture | Action |
 |---|---|
-| Arrastrar, WASD o flechas | Mover el lienzo |
-| Rueda, pellizco, Intro y Retroceso | Acercar y alejar |
-| Clic en un agente | Centrarlo y abrir su panel |
-| Clic en el nombre de un proyecto | Encuadrarlo |
-| Clic en un aviso del borde | Ir hasta ese agente |
-| Clic en el vacío | Cerrar el panel y, con otro, el menú. Con el menú abierto, lo que eliges en el lienzo se marca en él |
-| `I` | Menú radial: límites, proyectos y agentes |
-| `/` o Ctrl+K | Buscar un proyecto, un agente o lo que hizo en las últimas 24 horas. Con el menú abierto basta con escribir; `C` y `M` siguen mandando hasta que se escribe |
-| `F` | Verlo todo |
-| `Esc` | Cerrar el panel, luego el menú y, sin nada abierto, verlo todo |
+| Drag, WASD or arrows | Move |
+| Wheel, pinch, Enter and Backspace | Zoom |
+| Click an agent | Center it and open its panel |
+| Click a project name | Frame the project |
+| `M` or `I` | Radial menu: limits, projects and agents |
+| `C` | Flow |
+| `/` or `Ctrl`/`⌘` + `K` | Search projects, agents and their last 24 hours |
+| `F` | See everything |
+| `Esc` | Close the panel, then the menu, then see everything |
 
-## Agent Origami
+## Front end 2: Agent Origami
 
-Cada proyecto es un clúster de papel y hormigón con su arquitectura (núcleo plegado, taller con pabellón o bloques escalonados), que conserva para siempre igual que su sitio. Cada agente tiene una mesa del color de su estado: grulla si trabaja, sobre lacrado si te espera o llegó a su límite, papel arrugado y chispas si se paró, avión si publica, escarabajo si pasa tests, estrella si el contexto es grande y cubo si ha terminado. Los subagentes son grullas pequeñas junto a su mesa. Un puente con un sello de lacre señala la aprobación pendiente. Los proyectos en reposo quedan plegados en un paquete. Desde un agente abierto se vuelve a la lista de la que salió. Los hilos rojos y los aviones entre clústeres son solo ambiente.
+![Agent Origami overview](docs/media/origami.jpg)
 
-Arrastrar, WASD o flechas mueven; la rueda, `+` y `-` acercan; `⌘K`/`Ctrl+K` o `/` busca; `N` va al siguiente que te espera; `F` lo ve todo y `Esc` cierra. `?demo=1` enseña datos de ejemplo y `?gl=1` fuerza WebGL2.
+Each project is a block of paper and concrete with its own architecture, which it keeps for life along with its place. Each agent has a desk in the color of its state, and the figure on it says what happens: a crane works, a sealed envelope waits for you, crumpled paper stopped, a plane publishes, a beetle runs tests, a star carries a big context and a cube is done. Subagents are small cranes next to their desk.
 
-Se ve como una ciudad de juguete sobre una mesa: cada proyecto es una manzana de papel y hormigón, con sus calles, casas, árboles, gente y coches. Con la cámara quieta y un navegador con WebGPU, la escena se traza con rayos (sol, cielo, lámparas y una lente pequeña) y se va afinando sola en unos segundos; mientras mueves la cámara, o sin WebGPU, se dibuja con la luz indirecta horneada en Blender (`front/origami/assets`). No se usan modelos de fuera. El hormigón y el roble son texturas escaneadas CC0 (ver `tools/origami/source`); el papel lo genera `tools/origami/textures.py`. Si cambias una maqueta o la luz, vuelve a hornear con `tools/origami/bake.sh` (necesita Blender 5; unos seis minutos en un M1 Pro). Con más de 16 proyectos se quitan los detalles pequeños para que siga yendo fluido.
+![One agent in Agent Origami](docs/media/origami-agent.jpg)
 
-## Dentro del chat
+With the camera still and a browser with WebGPU, the scene is path traced and refines in a few seconds. While it moves, or without WebGPU, it uses lighting baked in Blender. Above 16 projects the small details are removed to stay smooth.
 
-`backend/mcp.mjs` dibuja el mismo lienzo dentro del programa, por MCP y sin abrir puertos. Regístralo una vez con la ruta completa y pide «enséñame el lienzo».
+Drag, WASD or arrows move; the wheel, `+` and `-` zoom; `/` or `Ctrl`/`⌘` + `K` searches; `N` goes to the next one waiting for you; `F` shows everything and `Esc` closes. `?demo=1` shows sample data and `?gl=1` forces WebGL2.
 
-| Programa | Registro |
+## Inside your agent's app
+
+`backend/mcp.mjs` draws the Canvas inside apps that support MCP views, without opening any port. Register it once with the full path, then ask "show me the canvas".
+
+| App | Setup |
 |---|---|
-| Claude Code | `claude mcp add --scope user agent-canvas -- node /ruta/backend/mcp.mjs`; en esta carpeta ya está puesto (`.mcp.json`) |
-| Codex | `codex mcp add agent-canvas -- node /ruta/backend/mcp.mjs` y `enable_mcp_apps = true` en `[features]` de `~/.codex/config.toml` |
-| Antigravity | `"agent-canvas": { "command": "node", "args": ["/ruta/backend/mcp.mjs"] }` en `~/.gemini/config/mcp_config.json` |
+| Claude Code | `claude mcp add --scope user agent-canvas -- node /path/to/AGNTS/backend/mcp.mjs` (already set in this folder by `.mcp.json`) |
+| Codex | `codex mcp add agent-canvas -- node /path/to/AGNTS/backend/mcp.mjs` and `enable_mcp_apps = true` under `[features]` in `~/.codex/config.toml` |
+| Antigravity | `"agent-canvas": { "command": "node", "args": ["/path/to/AGNTS/backend/mcp.mjs"] }` in `~/.gemini/config/mcp_config.json` |
 
-Los terminales no dibujan vistas: ahí usa la página.
+Terminals do not draw views: use the page there. Add `--with-office` to also offer the queries below as MCP tools.
 
-## Para tus agentes
+## The backend
 
-`node backend/cli.mjs` responde sin gastar tokens de más a «¿qué está haciendo cada uno?» y deja reservar una zona de trabajo para que otro agente no la pise. `node backend/cli.mjs help` lista las órdenes. Si una conversación solo tiene por título lo primero que escribiste, pide a tu agente que le ponga nombre: `node backend/cli.mjs unnamed` le enseña las que faltan y `node backend/cli.mjs name` lo guarda en `~/.agents/names.json`. Con `node backend/mcp.mjs --with-office` las mismas consultas se ofrecen también como herramientas MCP.
+One Node.js server with no runtime dependencies (`three` is only used to draw Origami).
 
-## De dónde sale cada dato
+- **Incremental readers** for Claude Code, Codex and Antigravity logs: only new lines are read, and damaged or huge lines are skipped.
+- **Project grouping** by folder identity (inode and birth time), so renames and moves are followed.
+- **Status signals**: waiting, approval, usage limit, errors, loops, two agents in the same folder, tests, builds, deploys, security and SEO.
+- **Context and compaction**: tokens in use, the model and its effort, when it will compact, and tokens used outside the cache over 5 hours and 7 days.
+- **Git state** per project: branch, changes, ahead and behind.
+- **Live updates** over server-sent events, only when something changes.
+- **Local models and APIs**: Ollama, LM Studio, and the model APIs found in your environment or called by an agent.
+- **Claims**, so one agent can reserve a file or folder and others know.
+- **A CLI for agents** that answers "what is everyone doing?" without a model call:
 
-Todo se lee de los registros de cada herramienta. Lo que no aparece en ellos no se inventa: se deja sin poner.
+```bash
+node backend/cli.mjs status
+```
+
+`brief`, `handoff`, `claim`, `release`, `claims`, `unnamed` and `name` are listed by `node backend/cli.mjs help`. `unnamed` and `name` give a readable title to conversations that only have their first prompt; names are kept in `~/.agents/names.json`.
 
 | | Claude Code | Codex | Antigravity |
 |---|---|---|---|
-| Trabajando o en pausa | Sí, de su lista de sesiones abiertas | Turno abierto en el registro | Sí, de su base de datos |
-| Pide permiso | Según versión | No lo registra | Sí |
-| Contexto, modelo actual y su esfuerzo | Sí | Sí | Sí |
-| Tokens gastados, sin contar lo que se relee de la caché | Sí | Sí | Sí |
-| Límites de 5 horas y semanal | Solo cuando se agotan | Porcentaje del último uso | Solo cuando se agotan |
-| Cuándo compactará | [De sus ajustes](docs/AGENT_SETUP.md#cuándo-compactará) | Si está en sus ajustes | No lo dice |
+| Working or idle | Yes, from its list of open sessions | From the log | Yes, from its database |
+| Asks for permission | Depends on the version | Not recorded | Yes |
+| Context, model and effort | Yes | Yes | Yes |
+| Tokens used, outside the cache | Yes | Yes | Yes |
+| 5 hour and weekly limits | Only when exhausted | Percentage of the last use | Only when exhausted |
+| When it will compact | From its settings | If set | Not available |
 
-Tres cosas se deducen, porque ninguna herramienta las declara:
+Three things are inferred, because no tool states them: *waiting for your answer* (the last message is a question), the *kind of task* (from the program it runs) and *overlap* (two conversations working in the same folder). The log formats of Codex and Antigravity are not public and may change with an update. If a tool stops showing up, run `npm run doctor`.
 
-- **Espera tu respuesta**: su último mensaje acaba en pregunta.
-- **Tests, compilación, publicación, seguridad y SEO**: por el programa que ejecuta.
-- **Coincide con otro agente**: dos conversaciones trabajan a la vez en la misma carpeta.
+## Configuration
 
-El formato de estos registros no es público en Codex ni en Antigravity y puede cambiar con una actualización. Si una herramienta deja de verse, `npm run doctor` dice qué encuentra en tu máquina.
+Nothing is required. Files live in `data/`, or in the folder set by `AGENT_CANVAS_DATA`, and are ignored by Git.
 
-## Privacidad y seguridad
+| File | Contents |
+|---|---|
+| `canvas.config.json` | `contextWarnTokens`: when Codex and Antigravity turn blue (125000). `editor`: what opens folders: `auto`, `antigravity`, `cursor`, `code` or `system` |
+| `aliases.json` | Rarely needed. For folders moved before the app ever saw them, or to another disk: `{ "/old/path": "/new/path" }` |
+| `canvas.layout.json`, `canvas.claims.json`, `.canvas-folders.json` | Layout, claims and known folders, written by the app |
 
-- El servidor solo escucha en `127.0.0.1` y rechaza lo que venga de otra web, aunque esté abierta en tu navegador.
-- De las claves de API solo se mira si la variable existe, nunca su valor.
-- Lo que guarda (ajustes, disposición y reservas) se queda en `data/` o en la carpeta que diga `AGENT_CANVAS_DATA`, y está en `.gitignore`.
-- «Abrir en» solo abre carpetas de proyectos que se ven en el lienzo. Sin un editor instalado, enseña el archivo en su carpeta y no lo ejecuta.
+Compaction is read, never changed. Claude Code: `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `autoCompactWindow`, `modelSettings` and `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, or the default. Codex: `model_auto_compact_token_limit` in the project's or your `.codex/config.toml`.
 
-## Windows, macOS y Linux
+### Where each system keeps the logs
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Claude Code | `%USERPROFILE%\.claude` | `~/.claude` | `~/.claude` o `~/.config/claude` |
-| Codex | `%USERPROFILE%\.codex` | `~/.codex` | `~/.codex` o `~/.config/codex` |
+| Claude Code | `%USERPROFILE%\.claude` | `~/.claude` | `~/.claude` or `~/.config/claude` |
+| Codex | `%USERPROFILE%\.codex` | `~/.codex` | `~/.codex` or `~/.config/codex` |
 | Antigravity | `%USERPROFILE%\.gemini` | `~/.gemini` | `~/.gemini` |
 
-`CLAUDE_CONFIG_DIR`, `CODEX_HOME` y `GEMINI_HOME` añaden la carpeta que indiquen. Los modelos locales se buscan en `OLLAMA_HOST` y `LM_STUDIO_URL`, siempre dentro de esta máquina. Los tests corren en los tres sistemas en cada subida; con sesiones reales solo se ha usado en macOS. En Windows, lo que haya dentro de WSL no se ve.
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `GEMINI_HOME` add other folders. `OLLAMA_HOST` and `LM_STUDIO_URL` set local model servers, on this machine only. Sessions inside WSL are not visible from Windows. Tests run on the three systems on every push; real sessions have only been used on macOS.
 
-## Desarrollo
+## Privacy and security
+
+- The server listens only on `127.0.0.1` and rejects requests that come from other websites.
+- **There is no password.** Any program or user on your own computer can read your conversations through the local address. Do not run it on a shared machine.
+- For API keys, only whether the variable exists is checked, never its value.
+- Your logs are read, never modified, and nothing is sent anywhere.
+- "Open" only opens folders of projects on the canvas and never runs a file.
+
+## Development
 
 ```bash
-npm test              # pruebas del backend y de las dos vistas
-npm run test:e2e      # Origami (Chromium de Playwright) de principio a fin
-npm run check         # sintaxis, secretos, rutas y correos personales, archivos grandes y tests: antes de subir
-npm run doctor        # qué encuentra en esta máquina
+npm test
 ```
 
-| Carpeta | Contenido |
+```bash
+npm run test:e2e
+```
+
+```bash
+npm run check
+```
+
+`npm test` runs the unit tests, `test:e2e` drives Origami in Chromium, and `check` looks for syntax errors, secrets, personal paths, emails and big files before a push.
+
+| Folder | Contents |
 |---|---|
-| `backend/` | Lectores de cada herramienta, estado, API, servidor, terminal (`cli.mjs`) y vista embebida (`mcp.mjs`) |
-| `shared/` | Estados, colores, frases y formatos: los usan el backend y las dos vistas |
-| `front/` | Una carpeta por vista |
-| `data/` | Tus ajustes y disposición; no se sube |
+| `backend/` | Readers, state, API, server, CLI and MCP view |
+| `shared/` | States, colors, phrases and formats used by the backend and both front ends |
+| `front/canvas/`, `front/origami/` | The two front ends |
+| `tools/` | Autostart, checks and the Blender baking scripts |
 
-Las reglas del proyecto y el mapa del código están en [AGENTS.md](AGENTS.md).
+If you change an Origami model or the light, bake again with `tools/origami/bake.sh` (needs Blender 5). The concrete and oak textures are CC0 scans (see `tools/origami/source`). The project rules and code map are in [AGENTS.md](AGENTS.md).
 
-## Licencia
+## License
 
 [Mozilla Public License 2.0](LICENSE). © Ariel Bustillo León.

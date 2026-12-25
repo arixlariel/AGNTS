@@ -1,7 +1,8 @@
 {
   "name": "agnts",
   "version": "1.0.0",
-  "description": "Your Claude Code, Codex and Antigravity agents in two local views: Agent Canvas and Agent Origami.",
+  "description": "A live local dashboard for your Claude Code, Codex and Antigravity agents, in two views: Agent Canvas and Agent Origami.",
+  "keywords": ["claude-code", "codex", "antigravity", "ai-agents", "agent-dashboard", "agent-monitoring", "mcp", "local-first", "visualization"],
   "type": "module",
   "bin": {
     "agent-canvas": "./backend/cli.mjs"
