@@ -37,7 +37,7 @@ function act(b, e) {
 
 const fail = (b, t, text) => { if (b.open) b.events.push(event(t, 'err', text, { of: b.events.at(-1)?.text })); };
 
-const LIMIT = { h5: 'Límite de 5h', week: 'Límite semanal' };
+const LIMIT = { h5: '5h limit', week: 'Weekly limit' };
 function readLimits(b, t, rl) {
   const l = {};
   for (const w of [rl.primary, rl.secondary]) {
@@ -49,13 +49,13 @@ function readLimits(b, t, rl) {
 function item(b, t, it) {
   if (it.type === 'CommandExecution') {
     act(b, toolEvent(t, 'exec', { command: commandLine(it.command) }));
-    if (it.status === 'failed') fail(b, t, String(it.aggregated_output || '').trim().split('\n').at(-1) || `El comando acabó con código ${it.exit_code}`);
+    if (it.status === 'failed') fail(b, t, String(it.aggregated_output || '').trim().split('\n').at(-1) || `The command exited with code ${it.exit_code}`);
   } else if (it.type === 'FileChange') {
     const files = Object.keys(it.changes || {});
     if (files.length) act(b, { ...toolEvent(t, 'apply_patch', files.map((f) => `*** Update File: ${f}`).join('\n')), key: it.id });
   } else if (it.type === 'McpToolCall') {
     act(b, toolEvent(t, /\./.test(it.tool) ? it.tool : `${it.server}.${it.tool}`, it.arguments));
-    if (it.status === 'failed') fail(b, t, plain(it.result?.content) || `Falló ${it.tool}`);
+    if (it.status === 'failed') fail(b, t, plain(it.result?.content) || `Failed ${it.tool}`);
   } else if (it.type === 'ImageView') act(b, toolEvent(t, 'view_image', { path: it.path }));
 }
 
@@ -68,7 +68,7 @@ function take(b, j) {
   }
   if (t > b.last) b.last = t;
   if (j.type === 'turn_context') { b.model = p.model || b.model; b.effort = p.effort || b.effort; return; }
-  if (j.type === 'compacted') { if (b.ctx?.used) b.compacted = { at: b.ctx.used, t }; b.events.push(event(t, 'note', 'Compactó el contexto')); return; }
+  if (j.type === 'compacted') { if (b.ctx?.used) b.compacted = { at: b.ctx.used, t }; b.events.push(event(t, 'note', 'Compacted the context')); return; }
   switch (p.type) {
     case 'task_started':
       b.open = b.begun = true;
@@ -80,8 +80,8 @@ function take(b, j) {
       const text = p.last_agent_message || '';
       if (p.error?.codex_error_info === 'usage_limit_exceeded') {
         const hit = b.limits?.week?.pct > (b.limits?.h5?.pct ?? 0) ? 'week' : 'h5', until = b.limits?.[hit]?.resetsAt;
-        b.events.push(event(t, 'quota', b.limits ? LIMIT[hit] : 'Límite de uso', until ? { until } : {}));
-      } else if (p.error) b.events.push(event(t, 'err', p.error.message || 'El turno acabó con un error', { end: true }));
+        b.events.push(event(t, 'quota', b.limits ? LIMIT[hit] : 'Usage limit', until ? { until } : {}));
+      } else if (p.error) b.events.push(event(t, 'err', p.error.message || 'The turn ended with an error', { end: true }));
       else {
         const last = b.events.at(-1), end = { end: true, ask: asks(text.trim()) };
         if (text && last?.kind === 'say') Object.assign(last, end);
@@ -120,7 +120,7 @@ function take(b, j) {
       let input = p.action || p.input;
       if (p.arguments != null) { try { input = JSON.parse(p.arguments); } catch { input = String(p.arguments); } }
       const e = toolEvent(t, p.name || p.type, input);
-      if (/^request_user_input/.test(p.name)) Object.assign(e, { kind: 'ask', text: 'Te hizo una pregunta', ask: true });
+      if (/^request_user_input/.test(p.name)) Object.assign(e, { kind: 'ask', text: 'Asked you a question', ask: true });
       else if (p.name === 'exec') e.wrapper = true;
       e.open = true;
       if (p.call_id) b.calls.set(p.call_id, e);

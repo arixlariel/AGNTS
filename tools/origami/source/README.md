@@ -1,6 +1,6 @@
 # Source textures
 
-Scanned surfaces, taken from the owner's "Convivencia: el salón" scene, which built its room from Poly Haven assets
+Scanned surfaces, taken from an earlier scene of the author, built from Poly Haven assets
 (https://polyhaven.com, CC0: free to use and publish, no credit required).
 
 - `concrete.jpg`, `concrete_n.jpg`: a crop of its concrete board without tie holes, made to tile.

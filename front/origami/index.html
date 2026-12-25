@@ -1,21 +1,21 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Agent Origami</title>
-  <meta name="description" content="Tus agentes de Claude Code, Codex y Antigravity en una ciudad de papel en miniatura: un clúster por proyecto. Todo ocurre en tu máquina.">
+  <meta name="description" content="Your Claude Code, Codex and Antigravity agents as a miniature paper city, one cluster per project. Everything stays on your machine.">
   <meta name="theme-color" content="#ece8e0">
   <meta name="color-scheme" content="light">
   <meta name="application-name" content="Agent Origami">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Agent Origami">
-  <meta property="og:description" content="Tus agentes de código en una ciudad de papel en miniatura: un clúster por proyecto. Todo ocurre en tu máquina.">
+  <meta property="og:description" content="Your coding agents as a miniature paper city, one cluster per project. Everything stays on your machine.">
   <meta property="og:image" content="assets/social.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Una ciudad de papel en miniatura con cuatro manzanas unidas por hilos rojos">
-  <meta property="og:locale" content="es_ES">
+  <meta property="og:image:alt" content="A miniature paper city with four blocks joined by red threads">
+  <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="apple-touch-icon" href="assets/icon-180.png">
@@ -24,26 +24,26 @@
 </head>
 <body>
   <main>
-    <h1 class="sr">Agent Origami: un clúster de papel por proyecto</h1>
-    <canvas id="sheet" aria-label="Mapa de proyectos y agentes. Arrastra o usa WASD para moverte, la rueda para acercar y Ctrl K para buscar."></canvas>
+    <h1 class="sr">Agent Origami: one paper cluster per project</h1>
+    <canvas id="sheet" aria-label="Map of projects and agents. Drag or use WASD to move, the wheel to zoom and Ctrl K to search."></canvas>
     <canvas id="photo" aria-hidden="true"></canvas>
     <div id="light" aria-hidden="true"></div>
     <div id="labels"></div>
-    <header id="title"><p>Agent Origami // En vivo</p></header>
-    <aside id="away" aria-label="Mientras no estabas" hidden></aside>
-    <aside id="panel" aria-label="Detalle" hidden></aside>
+    <header id="title"><p>Agent Origami // Live</p></header>
+    <aside id="away" aria-label="While you were away" hidden></aside>
+    <aside id="panel" aria-label="Detail" hidden></aside>
     <footer>
-      <nav id="counters" aria-label="Contadores"></nav>
-      <nav id="tools" aria-label="Herramientas"></nav>
+      <nav id="counters" aria-label="Counters"></nav>
+      <nav id="tools" aria-label="Tools"></nav>
     </footer>
-    <dialog id="search" aria-label="Buscar">
-      <input type="search" placeholder="Buscar proyecto, agente o actividad" aria-label="Buscar proyecto, agente o actividad" autocomplete="off" spellcheck="false">
-      <div class="results" role="listbox" aria-label="Resultados"></div>
+    <dialog id="search" aria-label="Search">
+      <input type="search" placeholder="Search project, agent or activity" aria-label="Search project, agent or activity" autocomplete="off" spellcheck="false">
+      <div class="results" role="listbox" aria-label="Results"></div>
     </dialog>
-    <p id="empty" hidden><b>Todavía no hay ningún agente</b>Abre Claude Code, Codex o Antigravity en cualquier carpeta y aquí se plegará su clúster.</p>
-    <ul id="a11y" class="sr" aria-live="polite" aria-label="Avisos"></ul>
-    <p id="nogl" role="alert" hidden>Este navegador no puede dibujar las maquetas: necesita WebGPU o WebGL2.</p>
-    <noscript><p>Agent Origami enseña tus agentes de Claude Code, Codex y Antigravity como maquetas de papel, un clúster por proyecto, sin que nada salga de tu máquina. Para dibujarlas necesita JavaScript.</p></noscript>
+    <p id="empty" hidden><b>No agents yet</b>Open Claude Code, Codex or Antigravity in any folder and its cluster will fold here.</p>
+    <ul id="a11y" class="sr" aria-live="polite" aria-label="Alerts"></ul>
+    <p id="nogl" role="alert" hidden>This browser cannot draw the models: it needs WebGPU or WebGL2.</p>
+    <noscript><p>Agent Origami shows your Claude Code, Codex and Antigravity agents as paper models, one cluster per project, without anything leaving your machine. It needs JavaScript to draw them.</p></noscript>
   </main>
   <script type="module" src="app.js"></script>
 </body>

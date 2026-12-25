@@ -17,8 +17,8 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
   const box = document.createElement('section');
   box.className = 'sheet'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Caudal');
   box.innerHTML = `<div class="sheet-mist"></div><canvas class="sheet-art" aria-hidden="true"></canvas><div class="sheet-ground" aria-hidden="true"><canvas></canvas></div>
-    <header><h2>Caudal</h2></header>
-    <div class="sheet-win" role="group" aria-label="Periodo"><button data-win="h5">5 horas</button><button data-win="d7">7 días</button></div>
+    <header><h2>Flow</h2></header>
+    <div class="sheet-win" role="group" aria-label="Period"><button data-win="h5">5 hours</button><button data-win="d7">7 days</button></div>
     <div class="sheet-body"><div class="sheet-stage"><canvas></canvas></div></div>`;
   document.body.append(box);
   const [mist, art, ground] = box.children;
@@ -217,7 +217,7 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     for (const c of L.talks) {
       const rest = c.id.startsWith('rest:'), y = Y + c.y + c.h / 2, sel = { kind: 'talk', id: c.id }, open = rest ? null : c.id;
       pin('talk', c, x2, L.order.flatMap((tool) => states(c.members, tool)));
-      const title = rest ? `${c.n} ${c.n === 1 ? 'agente' : 'agentes'}${c.more ? ' más' : ''}` : c.title;
+      const title = rest ? `${c.n} ${c.n === 1 ? 'agent' : 'agents'}${c.more ? ' more' : ''}` : c.title;
       const amount = c.alone ? '' : fmtTok(c.v);
       const indent = Math.min(3, c.depth) * 16, tx = x2 + 22 + indent;
       if (indent) {
@@ -261,7 +261,7 @@ export function createSheet({ scene, colorOf, onPick, onToggle }) {
     const W = stage.clientWidth, H = Math.max(stage.clientHeight, naturalHeight(rows, win));
     flow = data && build(W, H);
     if (flow) draw();
-    else text(size(canvas, W, H), data ? 'Ningún consumo en este periodo' : 'Cargando…', stage.clientWidth / 2, H / 2, { size: 17, italic: true, color: DIM, align: 'center' });
+    else text(size(canvas, W, H), data ? 'No usage in this period' : 'Cargando…', stage.clientWidth / 2, H / 2, { size: 17, italic: true, color: DIM, align: 'center' });
     edges();
   }
 

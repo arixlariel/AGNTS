@@ -4,8 +4,8 @@ import { h } from './dom.js';
 import { config } from './source.js';
 import { isAlert } from '../data/world.js';
 
-const KIND = { waiting: 'Aprobación', quota: 'Límite', error: 'Error', loop: 'En bucle', collision: 'Coincide' };
-const kindOf = (s) => (s.status === 'waiting' && s.waitingFor === 'answer' ? 'Espera respuesta' : KIND[s.status] || 'Aviso');
+const KIND = { waiting: 'Approval', quota: 'Limit', error: 'Error', loop: 'Looping', collision: 'Overlap' };
+const kindOf = (s) => (s.status === 'waiting' && s.waitingFor === 'answer' ? 'Awaits reply' : KIND[s.status] || 'Alert');
 
 function callout(at, dx, dy, lines, { onclick, color, cls = '' } = {}) {
   const line = h('polyline', { points: '' }), leader = h('svg', { class: 'leader', width: 1, height: 1 }, line, h('circle', { cx: 0, cy: 0, r: 2.4 }));
@@ -39,7 +39,7 @@ function settle(item, x, y, taken, vw, vh) {
   item.text.style.setProperty('left', `${dx}px`); item.text.style.setProperty('top', `${dy}px`);
 }
 
-const short = (s, max = 34) => { const t = s || 'Sin título'; return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t; };
+const short = (s, max = 34) => { const t = s || 'Untitled'; return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t; };
 
 export function drawLabels(layer, stage, { onProject, onAgent }) {
   const items = [], notices = [];
@@ -49,7 +49,7 @@ export function drawLabels(layer, stage, { onProject, onAgent }) {
   let number = 0;
   ordered.forEach((c) => {
     const more = c.seats.more > 0 ? ` +${c.seats.more}` : '';
-    const name = `${c.resting ? 'En reposo' : `Clúster ${String(++number).padStart(2, '0')}`} // ${c.project.name}${more}`;
+    const name = `${c.resting ? 'Resting' : `Cluster ${String(++number).padStart(2, '0')}`} // ${c.project.name}${more}`;
     const right = c.cell[0] - c.cell[1] >= 0;
     const at = c.spot('name'), far = c.cell[0] + c.cell[1] <= middle;
     items.push(callout(right ? (far ? c.spot('corner') || at : at) : [c.origin[0] - c.half * 0.15, at[1], c.origin[2] + c.half - 0.3], right ? 62 : -62, far ? -44 : 40, [name], { onclick: () => onProject(c.project.key), cls: c.resting ? 'resting' : 'project' }));
@@ -60,9 +60,9 @@ export function drawLabels(layer, stage, { onProject, onAgent }) {
     }
     if (c === lead) {
       const s = c.seats.seats.find((x) => x.state === 'working');
-      if (s) items.push(callout(c.spot(s.id), right ? -90 : 90, far ? -76 : 96, [`Activo // ${short(s.title)}`], { onclick: () => onAgent(s.id), cls: 'active' }));
+      if (s) items.push(callout(c.spot(s.id), right ? -90 : 90, far ? -76 : 96, [`Active // ${short(s.title)}`], { onclick: () => onAgent(s.id), cls: 'active' }));
     }
-    for (const s of c.alerts.filter(isAlert)) notices.push({ at: c.spot(s.id), el: h('button', { type: 'button', class: 'notice', style: { '--tone': GARDEN_COLOR[pigmentOf(s)] }, 'aria-label': `Ir a ${s.title || 'un agente'}, te espera`, onclick: () => onAgent(s.id) }) });
+    for (const s of c.alerts.filter(isAlert)) notices.push({ at: c.spot(s.id), el: h('button', { type: 'button', class: 'notice', style: { '--tone': GARDEN_COLOR[pigmentOf(s)] }, 'aria-label': `Go to ${s.title || 'an agent'}, waiting for you`, onclick: () => onAgent(s.id) }) });
   });
   items.sort((a, b) => RANK.indexOf(a.cls) - RANK.indexOf(b.cls));
   const hover = h('div', { class: 'hover', hidden: true });
@@ -72,7 +72,7 @@ export function drawLabels(layer, stage, { onProject, onAgent }) {
     hover(s) {
       hovered = s;
       hover.hidden = !s;
-      if (s) hover.replaceChildren(h('b', {}, s.title || 'Sin título'), h('span', {}, statusPhrase(s, config).text));
+      if (s) hover.replaceChildren(h('b', {}, s.title || 'Untitled'), h('span', {}, statusPhrase(s, config).text));
     },
     follow() {
       const { cam } = stage;

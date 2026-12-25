@@ -29,8 +29,8 @@ export const listClaims = (dir, now = Date.now()) => active(dir, now).sort((a, b
 
 export function claim(dir, input, now = Date.now()) {
   const agent = line(input.agent, 80), cwd = line(input.cwd, 320), project = line(input.project, 160) || base(cwd), scope = scopeOf(input.scope);
-  if (!agent) return { ok: false, error: 'falta agent (identificador del agente que reserva)' };
-  if (!project) return { ok: false, error: 'falta project o cwd' };
+  if (!agent) return { ok: false, error: 'missing agent (id of the agent making the claim)' };
+  if (!project) return { ok: false, error: 'missing project or cwd' };
   const list = active(dir, now), mine = list.findIndex((c) => same(c.agent, agent) && same(c.scope, scope) && claimIsFor(c, { cwd, project }));
   const ttl = Math.max(1, Math.min(240, Number(input.ttlMin) || 30)) * MIN;
   const own = {
@@ -45,7 +45,7 @@ export function claim(dir, input, now = Date.now()) {
 }
 
 export function release(dir, { id, agent, cwd, project, scope }, now = Date.now()) {
-  if (!id && !agent) return { ok: false, error: 'indica id o agent para liberar una reserva' };
+  if (!id && !agent) return { ok: false, error: 'pass id or agent to release a claim' };
   const list = active(dir, now);
   const goes = (c) => (id ? c.id === id : same(c.agent, line(agent, 80)) && (!(cwd || project) || claimIsFor(c, { cwd, project })) && (!scope || same(c.scope, scopeOf(scope))));
   const released = list.filter(goes), kept = list.filter((c) => !goes(c));

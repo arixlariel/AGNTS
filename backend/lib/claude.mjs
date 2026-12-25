@@ -38,7 +38,7 @@ function failed(b, t, j, text) {
   const q = j.quotaLimits?.status === 'rejected' ? j.quotaLimits : null;
   if (!q && !(j.error === 'rate_limit' && /\blimit\b/i.test(text))) { if (j.isApiErrorMessage) b.events.push(event(t, 'err', text, { end: true })); return; }
   const week = /^seven_day/.test(q?.rateLimitType), until = q?.resetsAt ? q.resetsAt * 1000 : 0;
-  b.events.push(event(t, 'quota', week ? 'Límite semanal' : q?.rateLimitType === 'five_hour' ? 'Límite de 5h' : 'Límite de uso', { end: true, ...(until && { until }) }));
+  b.events.push(event(t, 'quota', week ? 'Weekly limit' : q?.rateLimitType === 'five_hour' ? '5h limit' : 'Usage limit', { end: true, ...(until && { until }) }));
   if (until) b.limits = { [week ? 'week' : 'h5']: { pct: 100, resetsAt: until }, updatedAt: t };
 }
 
@@ -64,7 +64,7 @@ function take(b, j) {
     if (!c) return;
     if (c.trigger === 'auto' && c.preTokens > 0) b.compacted = { at: c.preTokens, t };
     if (b.ctx) b.ctx = { ...b.ctx, used: c.postTokens || 0 };
-    b.events.push(event(t, 'note', 'Compactó el contexto'));
+    b.events.push(event(t, 'note', 'Compacted the context'));
     return;
   }
   b.side ??= Boolean(j.isSidechain);
@@ -96,7 +96,7 @@ function take(b, j) {
     if (e) { delete e.open; delete e.started; b.calls.delete(r.tool_use_id); }
     if (!r.is_error) continue;
     const text = plain(r.content);
-    b.events.push(/^The user doesn't want to/.test(text) ? event(t, 'note', `Rechazaste ${e?.text || 'la acción'}`) : event(t, 'err', text.replace(/^Exit code \d+\s+(?=\S)/, '') || 'Error en una herramienta', { of: e?.text }));
+    b.events.push(/^The user doesn't want to/.test(text) ? event(t, 'note', `Rechazaste ${e?.text || 'the action'}`) : event(t, 'err', text.replace(/^Exit code \d+\s+(?=\S)/, '') || 'A tool failed', { of: e?.text }));
   }
   if (results.length) { b.open = true; return; }
   const text = unwrap(plain(m.content));

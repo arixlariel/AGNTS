@@ -64,7 +64,7 @@ def save(name, a, top):
 
 manifest = {}
 for variant in (0, 1, 2):
-    print(f'clúster {variant}', flush=True)
+    print(f'cluster {variant}', flush=True)
     scene = scene_setup(SAMPLES)
     world, sun = lights(look, scene)
     folded = json.load(open(os.path.join(src, f'{variant}.json')))

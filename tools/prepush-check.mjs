@@ -10,33 +10,33 @@ const problems = [];
 const git = (...args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 << 20 }).stdout || '';
 
 const files = [...new Set(git('ls-files', '-co', '--exclude-standard', '-z').split('\0'))].filter((f) => f && fs.existsSync(path.join(ROOT, f)));
-if (!files.length) problems.push('Esta carpeta no es un repositorio de git');
+if (!files.length) problems.push('This folder is not a git repository');
 
 const user = os.userInfo().username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PRIVATE = [
-  ['Posible secreto', /sk-[A-Za-z0-9_-]{20,}|gh[opsu]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16}|xox[abp]-[0-9A-Za-z-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/],
-  ['Ruta personal', new RegExp(`[\\\\/](?:Users|home)[\\\\/]${user}\\b`, 'i')],
-  ['Correo personal', /[\w.+-]+@(?:gmail|outlook|hotmail|icloud|yahoo)\.com/i],
+  ['Possible secret', /sk-[A-Za-z0-9_-]{20,}|gh[opsu]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AIza[0-9A-Za-z_-]{30,}|AKIA[0-9A-Z]{16}|xox[abp]-[0-9A-Za-z-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+  ['Personal path', new RegExp(`[\\\\/](?:Users|home)[\\\\/]${user}\\b`, 'i')],
+  ['Personal email', /[\w.+-]+@(?:gmail|outlook|hotmail|icloud|yahoo)\.com/i],
 ];
-const scan = (text, where) => { for (const [what, re] of PRIVATE) if (re.test(text)) problems.push(`${what} en ${where}`); };
+const scan = (text, where) => { for (const [what, re] of PRIVATE) if (re.test(text)) problems.push(`${what} in ${where}`); };
 for (const f of files) {
   const { size } = fs.statSync(path.join(ROOT, f));
-  if (size > 1e6) problems.push(`Archivo de ${(size / 1e6).toFixed(1)} MB: ${f}`);
+  if (size > 1e6) problems.push(`File of ${(size / 1e6).toFixed(1)} MB: ${f}`);
   else scan(fs.readFileSync(path.join(ROOT, f), 'latin1'), f);
 }
-for (const id of git('rev-list', 'HEAD', '--not', '--remotes').split('\n').filter(Boolean)) scan(git('show', '--format=%an %ae %cn %ce%n%B', id), `el commit ${id.slice(0, 7)}`);
+for (const id of git('rev-list', 'HEAD', '--not', '--remotes').split('\n').filter(Boolean)) scan(git('show', '--format=%an %ae %cn %ce%n%B', id), `commit ${id.slice(0, 7)}`);
 
-for (const f of ['canvas.config.json', 'canvas.layout.json', 'canvas.claims.json', '.canvas-folders.json', 'aliases.json']) if (files.some((x) => path.basename(x) === f)) problems.push(`${f} se subiría y es solo de esta máquina`);
+for (const f of ['canvas.config.json', 'canvas.layout.json', 'canvas.claims.json', '.canvas-folders.json', 'aliases.json']) if (files.some((x) => path.basename(x) === f)) problems.push(`${f} would be uploaded and belongs to this machine only`);
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-if (Object.keys(pkg.dependencies || {}).some((d) => d !== 'three')) problems.push('package.json declara dependencias que no son three');
+if (Object.keys(pkg.dependencies || {}).some((d) => d !== 'three')) problems.push('package.json declares dependencies other than three');
 
 const node = (...args) => new Promise((resolve) => { execFile(process.execPath, args, { cwd: ROOT, maxBuffer: 64 << 20 }, (error, stdout, stderr) => resolve(error ? stdout + stderr : '')); });
 const queue = files.filter((f) => /\.m?js$/.test(f));
-const checkSyntax = async () => { for (let f; (f = queue.pop());) { const out = await node('--check', f); if (out) problems.push(`Sintaxis de ${f}:\n${out.trim()}`); } };
-const tests = node('--test', '--test-reporter=spec', 'test/**/*.test.mjs').then((out) => { if (out) problems.push(`Fallan las pruebas:\n${out.split('failing tests:').at(-1).trim()}`); });
+const checkSyntax = async () => { for (let f; (f = queue.pop());) { const out = await node('--check', f); if (out) problems.push(`Syntax of ${f}:\n${out.trim()}`); } };
+const tests = node('--test', '--test-reporter=spec', 'test/**/*.test.mjs').then((out) => { if (out) problems.push(`Tests fail:\n${out.split('failing tests:').at(-1).trim()}`); });
 await Promise.all([tests, ...Array.from({ length: Math.max(2, os.availableParallelism() >> 1) }, checkSyntax)]);
 
-console.log(`${process.platform} · Node ${process.versions.node} · ${files.length} archivos`);
+console.log(`${process.platform} · Node ${process.versions.node} · ${files.length} files`);
 for (const p of problems) console.log(`  ✗ ${p}`);
-console.log(problems.length ? `\n${problems.length} problema(s). No subas todavía.` : '\nTodo en orden para subir.');
+console.log(problems.length ? `\n${problems.length} problem(s). Do not push yet.` : '\nReady to push.');
 process.exitCode = problems.length ? 1 : 0;

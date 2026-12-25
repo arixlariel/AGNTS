@@ -18,7 +18,7 @@ export function collectSessions(now = Date.now()) {
   books.clear();
   for (const [tool, collect] of Object.entries(READERS)) {
     let list = null;
-    try { list = collect(now, now - MAX_AGE); } catch (e) { console.error(`No se pudo leer ${tool}:`, e.message); }
+    try { list = collect(now, now - MAX_AGE); } catch (e) { console.error(`Could not read ${tool}:`, e.message); }
     found[tool] = Boolean(list);
     for (const { b, working, ...s } of list || []) {
       if (books.has(s.id) || !inProject(s.cwd)) continue;

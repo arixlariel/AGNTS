@@ -14,7 +14,7 @@ export function titleOf(id, title) {
 
 export function setName(id, name, from, now = Date.now()) {
   const text = clip(name, 80);
-  if (!text) return { ok: false, error: 'falta el nombre' };
+  if (!text) return { ok: false, error: 'missing name' };
   writeJsonAtomic(FILE, { version: 1, names: { ...read(), [id]: { name: text, from, source: 'agent', at: now } } }, true, 0o600);
   return { ok: true, id, name: text };
 }

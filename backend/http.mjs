@@ -58,7 +58,7 @@ export function createServer(id, backend) {
     const file = root && path.resolve(root, pathname === '/' ? 'index.html' : pathname.slice(prefix.length));
     const type = file && TYPES[path.extname(file)];
     const st = type && file.startsWith(root + path.sep) && file !== mapFile && stat(file);
-    if (!st || !st.isFile()) return sendText(req, res, 404, 'No existe');
+    if (!st || !st.isFile()) return sendText(req, res, 404, 'Not found');
     const headers = { ETag: `"${st.mtimeMs.toString(36)}-${st.size.toString(36)}"`, 'Cache-Control': 'no-cache' };
     if (req.headers['if-none-match'] === headers.ETag) return res.writeHead(304, { ...HEADERS, ...headers }).end();
     let body = fs.readFileSync(file);
@@ -68,12 +68,12 @@ export function createServer(id, backend) {
 
   async function handle(req, res) {
     const pathname = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    if (isForeign(req, pathname)) return sendText(req, res, 403, 'Solo desde esta máquina');
+    if (isForeign(req, pathname)) return sendText(req, res, 403, 'This machine only');
     const reading = req.method === 'GET' || req.method === 'HEAD';
-    if (!isData(pathname)) return reading ? sendFile(req, res, pathname) : sendJson(req, res, { status: 405, data: { error: 'método no permitido' } });
+    if (!isData(pathname)) return reading ? sendFile(req, res, pathname) : sendJson(req, res, { status: 405, data: { error: 'method not allowed' } });
     if (pathname === '/events') return backend.stream(res, HEADERS);
     if (reading) return sendJson(req, res, backend.api({ route: req.url }));
-    if (req.headers['x-agent-canvas'] !== '1') return sendJson(req, res, { status: 405, data: { error: 'método no permitido' } });
+    if (req.headers['x-agent-canvas'] !== '1') return sendJson(req, res, { status: 405, data: { error: 'method not allowed' } });
     const body = await readJsonBody(req, pathname === '/api/layout' ? 512 * 1024 : 16 * 1024);
     sendJson(req, res, backend.api({ route: req.url, method: req.method, body }));
   }
@@ -83,7 +83,7 @@ export function createServer(id, backend) {
       if (res.headersSent) return res.destroy();
       const bad = e instanceof URIError || e.code === 'ERR_INVALID_URL';
       if (!bad && !e.status) console.error(req.method, req.url, e);
-      sendJson(req, res, { status: bad ? 400 : e.status || 500, data: { error: bad ? 'dirección no válida' : e.status ? e.message : 'no se pudo completar' } });
+      sendJson(req, res, { status: bad ? 400 : e.status || 500, data: { error: bad ? 'invalid address' : e.status ? e.message : 'request failed' } });
     });
   });
 }

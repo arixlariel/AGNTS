@@ -46,8 +46,8 @@ export function readJsonBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
     const chunks = [], fail = (status, message) => reject(Object.assign(new Error(message), { status }));
     let size = 0;
-    req.on('data', (c) => { size += c.length; if (size <= maxBytes) chunks.push(c); else fail(413, 'petición demasiado grande'); });
-    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString() || '{}')); } catch { fail(400, 'JSON no válido'); } });
+    req.on('data', (c) => { size += c.length; if (size <= maxBytes) chunks.push(c); else fail(413, 'request too large'); });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString() || '{}')); } catch { fail(400, 'invalid JSON'); } });
     req.on('error', reject);
   });
 }

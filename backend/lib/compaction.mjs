@@ -68,7 +68,7 @@ export function createCompaction({ home = HOME, env = process.env, platform = pr
       let m = memo.get(key);
       if (!m || now - m.t > EVERY) memo.set(key, m = { t: now, compact: read(s) });
       const seen = s.compacted?.at, off = m.compact ? Math.abs(seen - m.compact.at) / m.compact.at : 1;
-      const compact = seen && off > 0.1 ? { at: seen, label: 'donde compactó la última vez' } : m.compact;
+      const compact = seen && off > 0.1 ? { at: seen, label: 'where it last compacted' } : m.compact;
       return compact ? { ...s, compact } : s;
     });
   };

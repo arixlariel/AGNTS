@@ -53,7 +53,7 @@ const phrase = (s) => statusPhrase(s, CFG, Date.now(), PHRASE_MAX);
 const colorName = (s) => scene.colorOf(s.id) || 'sage';
 const sessColor = (s, cn = colorName(s)) => scene.paletteOf(s.id)[cn];
 const isUrgent = (s) => ALERT_COLORS.includes(colorName(s));
-const countText = (n) => (n ? `${n} ${n === 1 ? 'aviso' : 'avisos'}` : '');
+const countText = (n) => (n ? `${n} ${n === 1 ? 'alert' : 'alerts'}` : '');
 function updateBadge() {
   const n = data.sessions.filter(isUrgent).length, title = n ? `(${n}) Agent Canvas` : 'Agent Canvas';
   if (document.title !== title) document.title = title;
@@ -135,7 +135,7 @@ let scene;
 try {
   scene = createScene(css('stage'), { onLabels, onPick: onCanvasPick, onNotice: (id) => select(id, { focus: true }), phraseOf: (s) => phrase(s).text, covers });
 } catch (e) {
-  document.body.insertAdjacentHTML('beforeend', `<div class="fatal">No se pudo inicializar el lienzo.<br><small>${esc(e.message).slice(0, 200)}</small></div>`);
+  document.body.insertAdjacentHTML('beforeend', `<div class="fatal">The canvas could not start.<br><small>${esc(e.message).slice(0, 200)}</small></div>`);
   throw e;
 }
 
@@ -181,7 +181,7 @@ function updateAtlasMeta() {
   const n = scene.clusters().length;
   const t = data.sessions.length;
   const sub = document.getElementById('officeSub');
-  if (sub) setHTML(sub, dots(`${n} ${n === 1 ? 'PROYECTO' : 'PROYECTOS'} · ${t} ${t === 1 ? 'AGENTE' : 'AGENTES'}`));
+  if (sub) setHTML(sub, dots(`${n} ${n === 1 ? 'PROJECT' : 'PROJECTS'} · ${t} ${t === 1 ? 'AGENT' : 'AGENTS'}`));
 }
 
 function setOfficeOpen(open, { search = false } = {}) {
@@ -205,8 +205,8 @@ function initOfficeMenu() {
   const btn = document.createElement('button');
   btn.id = 'officeBtn';
   btn.className = 'office-btn';
-  btn.title = 'Menú radial (M)';
-  btn.setAttribute('aria-label', 'Menú radial');
+  btn.title = 'Radial menu (M)';
+  btn.setAttribute('aria-label', 'Radial menu');
   btn.setAttribute('aria-expanded', 'false');
   btn.innerHTML = '<b id="officeBadge" class="obadge"></b>';
   btn.onclick = () => setOfficeOpen(!menuOpen());
@@ -220,17 +220,17 @@ function initOfficeMenu() {
   officePanel.innerHTML = `
     <div class="oh c-arc"><b>Agent Canvas</b><small id="officeSub"></small></div>
     <div class="osec osearch c-arc" data-wc-block="search">
-      <input id="officeSearch" type="search" placeholder="⌕ Buscar proyecto, agente o actividad…" aria-label="Buscar proyecto, agente o actividad de las últimas 24 horas" autocomplete="off" />
-      <div id="officeRel" class="orel" role="group" aria-label="Parentesco">
-        <button data-rel="parents" title="Solo padres" aria-pressed="false">${REL_ICON}Padres</button>
-        <button data-rel="children" title="Solo hijos" aria-pressed="false">${REL_ICON}Hijos</button>
+      <input id="officeSearch" type="search" placeholder="⌕ Search project, agent or activity…" aria-label="Search projects, agents or activity of the last 24 hours" autocomplete="off" />
+      <div id="officeRel" class="orel" role="group" aria-label="Hierarchy">
+        <button data-rel="parents" title="Parents only" aria-pressed="false">${REL_ICON}Parents</button>
+        <button data-rel="children" title="Children only" aria-pressed="false">${REL_ICON}Children</button>
       </div>
     </div>
-    <div class="osheets"><button data-open-sheet title="Caudal (C)">Caudal</button></div>
+    <div class="osheets"><button data-open-sheet title="Flow (C)">Flow</button></div>
     <div id="officeNeeds"></div>
     <div id="officeClaims"></div>
     <div class="osec" data-wc-block="harnesses">
-      <div class="ost c-arc">Editor</div>
+      <div class="ost c-arc">Harnesses</div>
       <div id="officeHarnesses" class="hlist"></div>
     </div>
     <div id="officeResults" class="ores"></div>`;
@@ -317,7 +317,7 @@ function quotaBarHTML(label, bucket) {
   const cls = pct >= 90 ? 'hot' : pct >= 70 ? 'warn' : '';
   const rst = fmtReset(bucket.resetsAt);
   return `<div class="qrow">
-    <div class="qlab"><span>${esc(label)}</span><b>${pct}%${rst ? `, se renueva en ${esc(rst)}` : ''}</b></div>
+    <div class="qlab"><span>${esc(label)}</span><b>${pct}%${rst ? `, resets in ${esc(rst)}` : ''}</b></div>
     <div class="qbar ${cls}"><i style="width:${pct}%"></i></div>
   </div>`;
 }
@@ -329,14 +329,14 @@ function renderNeeds() {
   const host = css('officeNeeds'), at = (s) => ALERT_COLORS.indexOf(colorName(s));
   if (!host) return;
   const list = officeQuery.trim() ? [] : data.sessions.filter((s) => passes(s) && isUrgent(s)).sort((a, b) => at(a) - at(b) || b.lastActive - a.lastActive);
-  setHTML(host, !list.length ? '' : `<div class="ogrp" data-wc-block="needs"><div class="ost c-arc">Avisos (${list.length})</div>${list.map((s) => rowHTML(s)).join('')}</div>`);
+  setHTML(host, !list.length ? '' : `<div class="ogrp" data-wc-block="needs"><div class="ost c-arc">Alerts (${list.length})</div>${list.map((s) => rowHTML(s)).join('')}</div>`);
 }
 
 function renderOfficeClaims() {
   const host = document.getElementById('officeClaims');
   if (!host) return;
   const list = data.claims;
-  setHTML(host, !list.length ? '' : `<div class="osec" data-wc-block="claims"><div class="ost c-arc">Reservas activas (${list.length})</div><div class="claimlist">${list.map((cl) => {
+  setHTML(host, !list.length ? '' : `<div class="osec" data-wc-block="claims"><div class="ost c-arc">Active claims (${list.length})</div><div class="claimlist">${list.map((cl) => {
     const ck = findClusterKey({ cwd: cl.cwd, project: cl.project });
     const label = cl.scope === '*' ? cl.project : `${cl.project} · ${cl.scope}`;
     return `<div class="claimrow c-arc">
@@ -344,8 +344,8 @@ function renderOfficeClaims() {
         <b>${esc(cl.agent)}</b>
         <span>${dots(label)}${cl.note ? `: ${esc(cl.note)}` : ''}</span>
       </button>
-      <em class="claimttl" title="Tiempo que le queda">${cl.expiresInMin ?? 0}m</em>
-      <button class="claimx" data-release-claim="${esc(cl.id)}" title="Liberar reserva">Liberar</button>
+      <em class="claimttl" title="Time left">${cl.expiresInMin ?? 0}m</em>
+      <button class="claimx" data-release-claim="${esc(cl.id)}" title="Release claim">Release</button>
     </div>`;
   }).join('')}</div></div>`);
 }
@@ -379,15 +379,15 @@ function renderOfficeHarnesses() {
   const host = document.getElementById('officeHarnesses');
   if (!host) return;
   const list = data.harnesses.filter((h) => h.active);
-  if (!list.length) { setHTML(host, '<div class="oempty">Ningún editor activo</div>'); return; }
+  if (!list.length) { setHTML(host, '<div class="oempty">No active harness</div>'); return; }
   setHTML(host, list.map((h) => {
     const metrics = [];
-    if (h.tokens5h) metrics.push(`${fmtTok(h.tokens5h)} tokens en 5h`);
-    if (h.tokens7d != null) metrics.push(`${fmtTok(h.tokens7d)}${h.tokens5h ? '' : ' tokens'} en 7 días`);
-    if (h.cacheHitPct != null) metrics.push(`Caché ${h.cacheHitPct}%`);
+    if (h.tokens5h) metrics.push(`${fmtTok(h.tokens5h)} tokens in 5h`);
+    if (h.tokens7d != null) metrics.push(`${fmtTok(h.tokens7d)}${h.tokens5h ? '' : ' tokens'} in 7 days`);
+    if (h.cacheHitPct != null) metrics.push(`Cache ${h.cacheHitPct}%`);
     const urgent = data.sessions.filter((s) => s.tool === h.id && isUrgent(s)).length;
-    const bars = `${quotaBarHTML('Límite de 5h', h.quota5h)}${quotaBarHTML('Límite semanal', h.quotaWeek)}`;
-    return `<button class="hcard c-arc" data-tool="${esc(h.id)}" aria-pressed="${!mutedTools.has(h.id)}" title="${mutedTools.has(h.id) ? 'Mostrar' : 'Ocultar'} sus proyectos y agentes">
+    const bars = `${quotaBarHTML('5h limit', h.quota5h)}${quotaBarHTML('Weekly limit', h.quotaWeek)}`;
+    return `<button class="hcard c-arc" data-tool="${esc(h.id)}" aria-pressed="${!mutedTools.has(h.id)}" title="${mutedTools.has(h.id) ? 'Show' : 'Hide'} its projects and agents">
       <div class="hhead">
         <span class="hico">${TOOL_ICON[h.id] || TOOL_ICON.local}</span>
         <b>${esc(TOOL_NAME[h.id] || h.label)}</b>
@@ -461,9 +461,9 @@ function renderOfficeResults() {
   const chosen = projects.find((c) => c.key === officeProject);
 
   const projHTML = projects.length
-    ? `<div class="ogrp" data-wc-block="projects"${chosen ? ' data-chosen' : ''}><div class="ost c-arc">Proyectos</div>${projects.map((c) => {
+    ? `<div class="ogrp" data-wc-block="projects"${chosen ? ' data-chosen' : ''}><div class="ost c-arc">Projects</div>${projects.map((c) => {
         const projItems = byProject.get(c.key), g = projItems.find((s) => s.git)?.git;
-        const gitTag = g?.branch ? `${g.branch}${g.dirty ? ` · ${g.dirty} ${g.dirty === 1 ? 'cambio' : 'cambios'}` : ''}` : '';
+        const gitTag = g?.branch ? `${g.branch}${g.dirty ? ` · ${g.dirty} ${g.dirty === 1 ? 'change' : 'changes'}` : ''}` : '';
         const sel = c === chosen;
         return `<button class="orow c-arc${sel ? ' sel' : ''}" data-cluster-key="${esc(c.key)}" data-c="${c.colors[topColor(projItems)]}" aria-pressed="${sel}">
           <span class="oname"><b>${esc(c.name)}</b>${gitTag ? `<small>⎇ ${dots(gitTag)}</small>` : ''}</span>
@@ -473,12 +473,12 @@ function renderOfficeResults() {
     : '';
 
   const shownItems = chosen || q ? items : items.slice(0, Math.max(40, items.findIndex((s) => s.id === selectedId) + 12));
-  const emptyText = !data.harnesses.some((h) => h.active && !mutedTools.has(h.id)) ? 'Ningún editor activo'
-    : q && officeActivity.state === 'wait' ? 'Buscando…'
-    : q && officeActivity.state === 'fail' ? 'No se pudo buscar en la actividad'
-    : chosen ? `Nada en ${esc(chosen.name)} con estos filtros` : 'Sin resultados';
+  const emptyText = !data.harnesses.some((h) => h.active && !mutedTools.has(h.id)) ? 'No active harness'
+    : q && officeActivity.state === 'wait' ? 'Searching…'
+    : q && officeActivity.state === 'fail' ? 'Could not search the activity'
+    : chosen ? `Nothing in ${esc(chosen.name)} with these filters` : 'No results';
   const itemHTML = shownItems.length
-    ? `<div class="ogrp" data-wc-block="items"><div class="ost c-arc">Agentes${chosen ? ` de ${esc(chosen.name)}` : ''}</div>${shownItems.map((s) =>
+    ? `<div class="ogrp" data-wc-block="items"><div class="ost c-arc">Agents${chosen ? ` of ${esc(chosen.name)}` : ''}</div>${shownItems.map((s) =>
         rowHTML(s, { cls: `c-arc${isChild(s) ? ' kid' : ''}${kin.has(s.id) ? ' kin' : ''}`, project: !chosen, info: hitText(hitOf(s)) })).join('')}</div>`
     : `<div class="oempty c-arc">${emptyText}</div>`;
 
@@ -507,9 +507,9 @@ async function post(url, body) {
       body: JSON.stringify(body),
     });
     const out = await r.json().catch(() => ({}));
-    return r.ok && out.ok !== false ? out : { error: out.error || 'No se pudo' };
+    return r.ok && out.ok !== false ? out : { error: out.error || 'Failed' };
   } catch {
-    return { error: 'El servidor no responde' };
+    return { error: 'The server is not responding' };
   }
 }
 async function act(btn, url, body) {
@@ -517,7 +517,7 @@ async function act(btn, url, body) {
   btn.disabled = true;
   const { error } = await post(url, body);
   if (!error) return;
-  btn.textContent = 'Reintentar'; btn.title = error;
+  btn.textContent = 'Retry'; btn.title = error;
   setTimeout(() => { btn.textContent = label; btn.disabled = false; }, 1800);
 }
 const releaseOfficeClaim = (id, btn) => act(btn, '/api/claims/release', { id });
@@ -533,10 +533,10 @@ async function openEditor(cwd, file = '') {
     if (ms) openNoteTimer = setTimeout(() => say(''), ms);
     renderDetail();
   };
-  say('Abriendo…');
+  say('Opening…');
   const out = await post('/api/open-editor', { cwd, ...(file ? { file } : {}) });
   if (out.error) say(out.error, 4000);
-  else say('Abierto', 2200);
+  else say('Opened', 2200);
 }
 
 addEventListener('keydown', (e) => {
@@ -604,7 +604,7 @@ function renderDetail() {
   const keep = el._id === s.id ? el.scrollTop : 0;
   el._id = s.id;
   if (!el.firstChild) {
-    el.innerHTML = '<div class="dtop"></div><div class="dlog"></div><div class="dup"><button type="button" title="Volver arriba" aria-label="Volver arriba">↑</button></div>';
+    el.innerHTML = '<div class="dtop"></div><div class="dlog"></div><div class="dup"><button type="button" title="Back to top" aria-label="Back to top">↑</button></div>';
     el.lastChild.firstChild.onclick = () => el.scrollTo({ top: 0, behavior: smooth() });
     el.addEventListener('scroll', () => el.classList.toggle('far', el.scrollTop > 180), { passive: true });
   }
@@ -621,8 +621,8 @@ function renderDetail() {
   if (el.scrollTop !== keep) el.scrollTop = keep;
   el.querySelectorAll('[data-copy]').forEach((b) => {
     b.onclick = async () => {
-      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copiado'; } catch { b.textContent = 'No se pudo'; }
-      setTimeout(() => { b.textContent = 'Copiar'; }, 1500);
+      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; } catch { b.textContent = 'Failed'; }
+      setTimeout(() => { b.textContent = 'Copy'; }, 1500);
     };
   });
   const openBtn = css('openEditorBtn');
@@ -648,13 +648,13 @@ function applyData(d) {
 const notice = document.createElement('div'); notice.className = 'notice'; notice.setAttribute('role', 'status'); document.body.appendChild(notice);
 let lastData = 0, lostTimer = 0;
 function setNotice(text, title = '') { if (notice.textContent !== text) notice.textContent = text; notice.title = title; }
-const sayLost = () => setNotice(Date.now() - lastData < 60_000 ? 'Sin conexión' : lastData ? `Sin conexión, datos de ${agoText(lastData)}` : 'Sin conexión con Agent Canvas', 'Se reconecta solo en cuanto el programa vuelva a estar abierto');
+const sayLost = () => setNotice(Date.now() - lastData < 60_000 ? 'Offline' : lastData ? `Offline, data from ${agoText(lastData)}` : 'No connection to Agent Canvas', 'It reconnects on its own when the app is running again');
 function connect() {
   const es = new EventSource('/events');
   es.onmessage = (m) => {
     clearInterval(lostTimer); lostTimer = 0; lastData = Date.now();
     try { applyData(JSON.parse(m.data)); } catch (e) { console.error(e); }
-    setNotice(data.demo ? 'Datos de ejemplo' : '', data.demo ? 'No hay sesiones de Claude Code, Codex ni Antigravity en este ordenador, o el programa se abrió con --demo' : '');
+    setNotice(data.demo ? 'Sample data' : '', data.demo ? 'There are no Claude Code, Codex or Antigravity sessions on this computer, or the app was started with --demo' : '');
   };
   es.onerror = () => {
     es.close(); setTimeout(connect, 1500);

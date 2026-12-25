@@ -48,9 +48,9 @@ function failure(t, body) {
   let info = {}; try { info = [JSON.parse(s)].flat()[0] || {}; } catch { }
   const reason = info.reason || s.match(/INSUFFICIENT_G1_CREDITS_BALANCE|QUOTA_EXHAUSTED/)?.[0] || '';
   const until = Date.parse(info.metadata?.quotaResetTimeStamp || s.match(/"quotaResetTimeStamp"\s*:\s*"([^"]+)/)?.[1]) || 0;
-  if (reason === 'INSUFFICIENT_G1_CREDITS_BALANCE') return event(t, 'quota', 'Sin créditos de Google API');
-  if (reason === 'QUOTA_EXHAUSTED') return event(t, 'quota', 'Límite de uso', until ? { until } : {});
-  return event(t, 'err', text(at(body, 24, 3, 1)) || text(at(body, 24, 1)) || 'La respuesta falló', { end: true });
+  if (reason === 'INSUFFICIENT_G1_CREDITS_BALANCE') return event(t, 'quota', 'Out of Google API credits');
+  if (reason === 'QUOTA_EXHAUSTED') return event(t, 'quota', 'Usage limit', until ? { until } : {});
+  return event(t, 'err', text(at(body, 24, 3, 1)) || text(at(body, 24, 1)) || 'The reply failed', { end: true });
 }
 
 function stepEvent(r) {
@@ -60,10 +60,10 @@ function stepEvent(r) {
     const mcp = args?.ToolName && `${args.ServerName}.${args.ToolName}`;
     const e = toolEvent(t, mcp || text(at(r.meta, 4, 2)), (mcp ? args.Arguments : args) || {});
     return [r.status === RUNNING || r.status === WAITING ? { ...e, open: true, ...(r.status === RUNNING && { started: true }) } : e,
-      ...(r.status === FAILED ? [event(t, 'err', text(at(r.err, 3)) || 'Falló la herramienta', { of: e.text })] : [])];
+      ...(r.status === FAILED ? [event(t, 'err', text(at(r.err, 3)) || 'The tool failed', { of: e.text })] : [])];
   }
   if (r.type === ERROR) return [failure(t, r.body)];
-  if (r.type === CHECKPOINT) return [event(t, 'note', 'Compactó el contexto')];
+  if (r.type === CHECKPOINT) return [event(t, 'note', 'Compacted the context')];
   const s = r.type === USER ? text(at(r.body, 19, 2)) : text(at(r.body, 20, 8)) || text(at(r.body, 20, 1));
   return s ? [event(t, r.type === USER ? 'user' : 'say', s, r.type === USER ? {} : { ask: asks(s) })] : [];
 }

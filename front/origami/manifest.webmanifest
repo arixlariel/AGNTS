@@ -1,8 +1,8 @@
 {
   "name": "Agent Origami",
   "short_name": "Origami",
-  "description": "Tus agentes de código en una ciudad de papel en miniatura: un clúster por proyecto.",
-  "lang": "es",
+  "description": "Your coding agents as a miniature paper city, one cluster per project.",
+  "lang": "en",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ece8e0",

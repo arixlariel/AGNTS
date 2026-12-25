@@ -18,10 +18,10 @@ export function createAway(root, { sessions, onPick, colorOf }) {
     root.hidden = !news.length;
     if (!news.length) return root.replaceChildren();
     const row = (s) => h('button', { type: 'button', class: away.visited.has(s.id) ? 'row seen' : 'row', style: { '--tone': colorOf(s) }, onclick: () => { away.visited.add(s.id); onPick(s.id); render(); } },
-      h('i'), h('span', {}, h('b', {}, s.title || 'Sin título'), h('small', {}, isAlert(s) ? `${s.project}, ${statusPhrase(s, config).text}` : `${s.project}, terminó ${agoText(s.lastActive)}`)));
+      h('i'), h('span', {}, h('b', {}, s.title || 'Untitled'), h('small', {}, isAlert(s) ? `${s.project}, ${statusPhrase(s, config).text}` : `${s.project}, finished ${agoText(s.lastActive)}`)));
     root.replaceChildren(
-      h('header', { title: 'Cerrar (Esc)', onclick: close }, h('h2', {}, `Mientras no estabas (${lasting(away.until - away.since)})`)),
-      ...rows.map(row), ...(more ? [h('button', { type: 'button', class: 'more', onclick: () => { away.all = true; render(); } }, `y ${more} más`)] : []));
+      h('header', { title: 'Close (Esc)', onclick: close }, h('h2', {}, `While you were away (${lasting(away.until - away.since)})`)),
+      ...rows.map(row), ...(more ? [h('button', { type: 'button', class: 'more', onclick: () => { away.all = true; render(); } }, `and ${more} more`)] : []));
   }
   return {
     close,

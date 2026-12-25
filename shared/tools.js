@@ -18,9 +18,9 @@ export function splitTool(text) {
   return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1).trim()];
 }
 
-const DID = { edit: 'Editó', read: 'Leyó', run: 'Ejecutó', search: 'Buscó', web: 'Consultó', agent: 'Delegó', ask: 'Preguntó', approve: 'Propuso un plan', plan: 'Planificó', wait: 'Esperó', image: 'Generó una imagen' };
+const DID = { edit: 'Edited', read: 'Read', run: 'Ran', search: 'Searched', web: 'Browsed', agent: 'Delegated', ask: 'Asked', approve: 'Proposed a plan', plan: 'Planned', wait: 'Waited', image: 'Generated an image' };
 export function describe(e, child = false) {
-  if (e.kind !== 'tool') return [{ user: child ? 'Encargo:' : 'Pediste:', say: 'Dijo:', err: 'Falló:' }[e.kind] || '', e.text];
+  if (e.kind !== 'tool') return [{ user: child ? 'Task:' : 'You asked:', say: 'Said:', err: 'Failed:' }[e.kind] || '', e.text];
   const [name, arg] = splitTool(e.text);
-  return [DID[actOf(name)] || `Usó ${name}`, arg];
+  return [DID[actOf(name)] || `Used ${name}`, arg];
 }

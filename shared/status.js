@@ -11,39 +11,39 @@ const shortCommand = (c) => {
 };
 const target = (text) => { const [name, arg] = splitTool(text); return actOf(name) === 'run' ? shortCommand(arg) : arg || name; };
 
-const DOING = { edit: 'Editando', read: 'Leyendo', run: 'Ejecutando', search: 'Buscando', web: 'Consultando', agent: 'Delegando', plan: 'Planificando', wait: 'Esperando a que acabe algo', image: 'Generando una imagen' };
-const TASK = { build: 'Compilando', deploy: 'Desplegando', security: 'Revisando la seguridad de', seo: 'Revisando el SEO de', debug: 'Pasando los tests de' };
+const DOING = { edit: 'Editing', read: 'Reading', run: 'Running', search: 'Searching', web: 'Browsing', agent: 'Delegating', plan: 'Planning', wait: 'Waiting for something to finish', image: 'Generating an image' };
+const TASK = { build: 'Building', deploy: 'Deploying', security: 'Checking the security of', seo: 'Checking the SEO of', debug: 'Testing' };
 
 function workPhrase(s, now) {
-  if (s.status === 'shipped') return s.branch ? `Publicando en ${s.branch}` : 'Publicando cambios';
+  if (s.status === 'shipped') return s.branch ? `Pushing to ${s.branch}` : 'Pushing changes';
   if (TASK[s.status]) return `${TASK[s.status]} ${s.project}`;
   const tool = (s.events || []).findLast((e) => e.kind === 'tool');
-  if (!tool || (!tool.open && now - tool.t > 90_000)) return 'Pensando';
+  if (!tool || (!tool.open && now - tool.t > 90_000)) return 'Thinking';
   const [name, arg] = splitTool(tool.text), act = actOf(name);
   if (/^(wait|image|plan)$/.test(act)) return DOING[act];
-  return `${DOING[act] || 'Usando'} ${DOING[act] ? target(tool.text) : name}`;
+  return `${DOING[act] || 'Using'} ${DOING[act] ? target(tool.text) : name}`;
 }
 
 function loopPhrase({ reason, count, target: what }) {
-  return reason === 'errors' ? `En bucle, ${count} errores seguidos` : `En bucle, repite ${target(what)}`;
+  return reason === 'errors' ? `Looping, ${count} errors in a row` : `Looping, repeats ${target(what)}`;
 }
 
-export const doneText = (t, now = Date.now()) => { const a = agoText(t, now); return a === 'ahora' ? 'Acaba de terminar' : capital(a); };
+export const doneText = (t, now = Date.now()) => { const a = agoText(t, now); return a === 'now' ? 'Just finished' : capital(a); };
 
-export const quotaText = (e, now = Date.now()) => `${e?.text || 'Límite de uso'}${e?.until > now ? ` hasta ${untilText(e.until, now)}` : ''}`;
+export const quotaText = (e, now = Date.now()) => `${e?.text || 'Usage limit'}${e?.until > now ? ` until ${untilText(e.until, now)}` : ''}`;
 
 function phrase(s, cfg, now) {
   const last = (kind) => (s.events || []).findLast((e) => e.kind === kind);
   switch (s.status) {
-    case 'waiting': return ['waiting', s.waitingFor === 'answer' ? 'Espera tu respuesta' : 'Necesita tu aprobación'];
+    case 'waiting': return ['waiting', s.waitingFor === 'answer' ? 'Waiting for your answer' : 'Needs your approval'];
     case 'quota': return ['quota', quotaText(last('quota'), now)];
     case 'loop': return ['loop', loopPhrase(s.loop)];
-    case 'collision': return ['collision', s.collision.count > 2 ? `Coincide con ${s.collision.count - 1} agentes` : 'Coincide con otro agente'];
-    case 'error': { const e = last('err'); return ['error', e?.of ? `Error en ${target(e.of)}` : e?.text || 'Se paró por un error']; }
+    case 'collision': return ['collision', s.collision.count > 2 ? `Overlaps ${s.collision.count - 1} agents` : 'Overlaps another agent'];
+    case 'error': { const e = last('err'); return ['error', e?.of ? `Error in ${target(e.of)}` : e?.text || 'Stopped by an error']; }
   }
   const at = s.compact?.at || s.ctx?.max, ratio = at ? s.ctx.used / at : 0;
-  if (ratio >= 0.95) return ['compact', 'A punto de compactar'];
-  if (ctxWarnHit(s, cfg)) return ['context', at ? `Contexto al ${Math.round(ratio * 100)}%` : `Contexto en ${Math.round(s.ctx.used / 1000)}k tokens`];
+  if (ratio >= 0.95) return ['compact', 'About to compact'];
+  if (ctxWarnHit(s, cfg)) return ['context', at ? `Context at ${Math.round(ratio * 100)}%` : `Context at ${Math.round(s.ctx.used / 1000)}k tokens`];
   if (s.state === 'working') return ['working', workPhrase(s, now)];
   return ['done', doneText(s.lastActive, now)];
 }
@@ -51,7 +51,7 @@ function phrase(s, cfg, now) {
 function clipWords(text, max) {
   if (text.length <= max) return text;
   const w = text.split(' ');
-  while (w.length > 1 && (w.join(' ').length > max || /^(de|en|con|del|a|al|la|el|los|las|y|por|para|hasta|su)$/i.test(w.at(-1)))) w.pop();
+  while (w.length > 1 && (w.join(' ').length > max || /^(of|in|on|with|to|at|the|a|an|and|by|for|until|its)$/i.test(w.at(-1)))) w.pop();
   return w.join(' ').replace(/,$/, '');
 }
 

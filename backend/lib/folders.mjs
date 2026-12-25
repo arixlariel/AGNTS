@@ -31,7 +31,7 @@ export function createFolders(root, platform = process.platform) {
 
   function load() { known = Object.fromEntries(Object.entries(readJsonCached(file)).filter(([k, r]) => r?.ino && k === pathKey(k))); }
   function save() { if (dirty) { dirty = false; try { writeJsonAtomic(file, known); } catch { } } }
-  const relocate = (from, to) => { if (from && from !== to) try { moveLayout(root, from, to); moveClaims(root, from, to); } catch (e) { console.error('No se pudo trasladar lo guardado:', e.message); } };
+  const relocate = (from, to) => { if (from && from !== to) try { moveLayout(root, from, to); moveClaims(root, from, to); } catch (e) { console.error('Could not move the saved data:', e.message); } };
 
   function locate(id, was, now) {
     const key = `${id.ino}:${id.born || id.dev}`, hit = located.get(key);

@@ -59,7 +59,7 @@ function brief(snap, { project = '', cwd = null } = {}) {
 
 function handoff(snap, { id = '', project, cwd, limit = 25 } = {}) {
   const all = agents(snap), s = id ? all.find((x) => x.id === id) : inProject(snap, { project, cwd })[0];
-  if (!s) return { found: false, error: id ? `sesión no encontrada: ${id}` : 'no se encontró ninguna sesión para ese proyecto' };
+  if (!s) return { found: false, error: id ? `session not found: ${id}` : 'no session found for that project' };
   const { events, files } = sessionDetail(s.id, s), brief = (x) => pick(x, ['id', 'title', 'tool', 'state', 'status']);
   return {
     found: true, now: snap.now, session: summary(s), git: gitOf(s.git),
@@ -75,7 +75,7 @@ function unnamed(snap) {
 }
 function rename(snap, { id = '', name = '' }) {
   const s = agents(snap).find((x) => x.id === id);
-  return s ? setName(id, name, s.title) : { ok: false, error: `sesión no encontrada: ${id}` };
+  return s ? setName(id, name, s.title) : { ok: false, error: `session not found: ${id}` };
 }
 
 export function createOffice({ dir, snapshot }) {

@@ -19,7 +19,7 @@ export async function createStage(canvas, { still = false, forceWebGL = false, p
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), cam = createCamera(), m = await createMaterials(renderer);
-  const photo = forceWebGL || !photoCanvas ? null : await createPhoto(photoCanvas, m.images).catch((e) => { console.warn('Sin foto trazada:', e.message); return null; });
+  const photo = forceWebGL || !photoCanvas ? null : await createPhoto(photoCanvas, m.images).catch((e) => { console.warn('No path-traced frame:', e.message); return null; });
   scene.background = new THREE.Color(PAPER);
   const sun = new THREE.DirectionalLight(SUN.color, SUN.strength);
   sun.castShadow = true;

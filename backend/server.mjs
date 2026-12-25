@@ -13,10 +13,10 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), DIR = d
 const args = process.argv.slice(2), forceDemo = args.includes('--demo');
 const stop = (why) => { console.error(`\n  ${why}\n`); process.exit(1); };
 const named = args.filter((a) => !a.startsWith('--')), ids = named.length ? named : Object.keys(APPS);
-for (const id of ids) if (!Object.hasOwn(APPS, id)) stop(`No hay ninguna vista «${id}». Las que hay: ${Object.keys(APPS).join(', ')}`);
-if (process.env.PORT !== undefined && ids.length > 1) stop('PORT solo vale al arrancar una vista: node backend/server.mjs canvas');
+for (const id of ids) if (!Object.hasOwn(APPS, id)) stop(`There is no "${id}" view. Available: ${Object.keys(APPS).join(', ')}`);
+if (process.env.PORT !== undefined && ids.length > 1) stop('PORT only works when starting one view: node backend/server.mjs canvas');
 const portOf = (id) => Number(process.env.PORT ?? APPS[id].port);
-for (const id of ids) if (!(Number.isInteger(portOf(id)) && portOf(id) >= 0 && portOf(id) < 65_536)) stop(`PORT=${process.env.PORT} no es un puerto válido`);
+for (const id of ids) if (!(Number.isInteger(portOf(id)) && portOf(id) >= 0 && portOf(id) < 65_536)) stop(`PORT=${process.env.PORT} is not a valid port`);
 
 const EVERY = 2 * SEC;
 const MAX_LAG = 8 << 20;
@@ -32,11 +32,11 @@ function refresh() {
     if (nextSig === sig) return;
     state = next; sig = nextSig; json = JSON.stringify(next);
     for (const c of clients) if (c.writableLength > MAX_LAG) c.destroy(); else c.write(`data: ${json}\n\n`);
-  } catch (e) { console.error('No se pudo leer el estado:', e); }
+  } catch (e) { console.error('Could not read the state:', e); }
 }
 const fresh = () => { if (Date.now() - readAt > EVERY) refresh(); };
 setInterval(() => { if (clients.size) refresh(); }, EVERY).unref();
-setInterval(() => { for (const c of clients) c.write(': sigo aquí\n\n'); }, 25 * SEC).unref();
+setInterval(() => { for (const c of clients) c.write(': keep-alive\n\n'); }, 25 * SEC).unref();
 refresh();
 
 const api = createApi({ dir: DIR, config, getState: () => { fresh(); return state; }, onChange: refresh });
@@ -51,14 +51,14 @@ function stream(res, headers) {
 
 function open(url) {
   const [cmd, ...rest] = { win32: ['cmd', '/c', 'start', '', url], darwin: ['open', url] }[process.platform] || ['xdg-open', url];
-  spawn(cmd, rest, { stdio: 'ignore', detached: true, windowsHide: true }).on('error', () => console.log(`  Abre ${url} en tu navegador`)).unref();
+  spawn(cmd, rest, { stdio: 'ignore', detached: true, windowsHide: true }).on('error', () => console.log(`  Open ${url} in your browser`)).unref();
 }
 for (const id of ids) {
   const server = createServer(id, { api, stream }), port = portOf(id);
-  server.on('error', (e) => stop(e.code === 'EADDRINUSE' ? `El puerto ${port} ya está en uso. Cierra la otra instancia o usa otro: PORT=4790 node backend/server.mjs ${id}` : `No se pudo iniciar el servidor: ${e.message}`));
+  server.on('error', (e) => stop(e.code === 'EADDRINUSE' ? `Port ${port} is already in use. Close the other instance or use another: PORT=4790 node backend/server.mjs ${id}` : `Could not start the server: ${e.message}`));
   server.listen(port, '127.0.0.1', () => {
     const url = `http://127.0.0.1:${server.address().port}`;
-    console.log(`  ✦ ${APPS[id].name}  →  ${url}${forceDemo ? '   (modo demo)' : ''}`);
+    console.log(`  ✦ ${APPS[id].name}  →  ${url}${forceDemo ? '   (demo mode)' : ''}`);
     if (args.includes('--open')) open(url);
   });
 }

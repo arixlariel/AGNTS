@@ -22,7 +22,7 @@ const __wait = new Map(); let __id = 0, __patience = 15000;
 const __post = (msg) => window.parent.postMessage({ jsonrpc: '2.0', ...msg }, '*');
 const __request = (method, params, ms = __patience) => new Promise((resolve, reject) => {
   const id = ++__id; __wait.set(id, { resolve, reject }); __post({ id, method, params });
-  setTimeout(() => { if (__wait.delete(id)) reject(new Error('el anfitrión no responde')); }, ms);
+  setTimeout(() => { if (__wait.delete(id)) reject(new Error('the host is not responding')); }, ms);
 });
 const __setFocus = (f) => {
   if (!f) return;
@@ -44,7 +44,7 @@ addEventListener('message', (ev) => {
     return;
   }
   const w = __wait.get(m.id); if (!w) return; __wait.delete(m.id);
-  if (m.error) w.reject(new Error(m.error.message || 'error del anfitrión')); else w.resolve(m.result);
+  if (m.error) w.reject(new Error(m.error.message || 'host error')); else w.resolve(m.result);
 });
 async function __api(route, method = 'GET', body) {
   const r = await __request('tools/call', { name: 'canvas_api', arguments: { route, method, body: body ?? null } });
@@ -68,7 +68,7 @@ const BOOT = `
 (async () => {
   let ctx = {};
   try { const r = await __request('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'agent-canvas', version: '1.0.0' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] } }, 3000); ctx = (r && r.hostContext) || {}; __post({ method: 'ui/notifications/initialized', params: {} }); }
-  catch (e) { console.error(e); __patience = 3000; } // se abre igual, y avisa de que no hay conexión
+  catch (e) { console.error(e); __patience = 3000; }
   const fixed = ctx.containerDimensions && ctx.containerDimensions.height;
   const isInline = (ctx.displayMode || 'inline') === 'inline';
   window.__canvasInline = isInline;

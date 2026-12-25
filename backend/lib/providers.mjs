@@ -22,7 +22,7 @@ export const apiKeyNames = (env = process.env) => APIS.flatMap(([id, label, vars
 });
 
 export const configuredApis = (env) => apiKeyNames(env).map(({ id, label, name }) => ({
-  id: `local:api:${id}`, kind: 'api', tool: 'local', title: `API de ${label}`, project: 'APIs configuradas', cwd: 'local:apis',
+  id: `local:api:${id}`, kind: 'api', tool: 'local', title: `API: ${label}`, project: 'APIs configuradas', cwd: 'local:apis',
   model: name, state: 'idle', steps: 0, events: [], firstActive: START, lastActive: START,
 }));
 
@@ -33,7 +33,7 @@ export function calledApis(sessions, now = Date.now()) {
     return APIS.flatMap(([id, label, , re]) => {
       const e = commands.findLast((c) => re.test(c.text));
       return e ? [{
-        id: `api:${s.id}:${id}`, kind: 'api', parentId: s.id, tool: 'local', title: `API de ${label}`, project: s.project, cwd: s.cwd, model: '',
+        id: `api:${s.id}:${id}`, kind: 'api', parentId: s.id, tool: 'local', title: `API: ${label}`, project: s.project, cwd: s.cwd, model: '',
         state: s.state === 'working' && now - e.t < 2 * MIN ? 'working' : 'idle', steps: 1, events: [e], firstActive: e.t, lastActive: e.t,
       }] : [];
     });

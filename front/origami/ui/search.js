@@ -17,7 +17,7 @@ export function createSearch(dialog, { sessions, demo, onPick, colorOf }) {
     const found = matches(sessions(), input.value, hits);
     at = Math.max(0, Math.min(at, found.length - 1));
     list.replaceChildren(...(found.length ? found.map((s, i) => h('button', { type: 'button', role: 'option', id: `found-${i}`, 'aria-selected': String(i === at), class: 'row', style: { '--tone': colorOf(s) }, onclick: () => pick(s.id) },
-      h('i'), h('span', {}, h('b', {}, s.title || 'Sin título'), h('small', {}, `${s.project}, ${hits[s.id]?.text || statusPhrase(s, config).text}`)))) : [h('p', { class: 'note' }, 'Ningún agente')]));
+      h('i'), h('span', {}, h('b', {}, s.title || 'Untitled'), h('small', {}, `${s.project}, ${hits[s.id]?.text || statusPhrase(s, config).text}`)))) : [h('p', { class: 'note' }, 'No agents')]));
     input.setAttribute('aria-activedescendant', found.length ? `found-${at}` : '');
     list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }

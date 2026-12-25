@@ -9,7 +9,7 @@ const ARGS = ['--no-optional-locks', '-c', 'core.fsmonitor=false', 'status', '--
 export function parseGitStatus(text) {
   const g = { branch: '', dirty: 0, staged: 0, unstaged: 0, untracked: 0, ahead: 0, behind: 0 };
   for (const l of text.split(/\r?\n/)) {
-    if (l.startsWith('# branch.head ')) g.branch = l.slice(14).replace('(detached)', 'sin rama');
+    if (l.startsWith('# branch.head ')) g.branch = l.slice(14).replace('(detached)', 'no branch');
     else if (l.startsWith('# branch.ab ')) [, g.ahead, g.behind] = (l.match(/\+(\d+) -(\d+)/) || [0, 0, 0]).map(Number);
     else if (/^[12u] /.test(l)) { g.dirty++; if (l[2] !== '.') g.staged++; if (l[3] !== '.') g.unstaged++; } else if (l.startsWith('? ')) { g.dirty++; g.untracked++; }
   }

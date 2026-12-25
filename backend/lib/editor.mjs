@@ -24,7 +24,7 @@ function launcher({ mac, bin, exe }, { platform, home, env }) {
   return null;
 }
 
-const EXPLORER = { darwin: 'el Finder', win32: 'el Explorador' };
+const EXPLORER = { darwin: 'Finder', win32: 'Explorer' };
 function explorer(dir, file, platform) {
   if (platform === 'darwin') return file ? ['open', '-R', file] : ['open', '-a', 'Finder', dir];
   if (platform === 'win32') return ['explorer.exe', file ? `/select,"${file}"` : `"${dir}"`];
@@ -36,23 +36,23 @@ export function openPlan(dir, pref = 'auto', file = '', { platform = process.pla
     const cmd = EDITORS[id] && launcher(EDITORS[id], { platform, home, env });
     if (cmd) return { name: EDITORS[id].name, cmd: [...cmd, dir, ...(file ? [file] : [])] };
   }
-  return { name: EXPLORER[platform] || 'el gestor de archivos', cmd: explorer(dir, file, platform) };
+  return { name: EXPLORER[platform] || 'the file manager', cmd: explorer(dir, file, platform) };
 }
 
 const real = (p, kind) => { try { const r = realpath(p); return stat(r)[kind]() ? r : ''; } catch { return ''; } };
 
 export function openInEditor(cwd, pref, file = '') {
   const dir = real(cwd, 'isDirectory');
-  if (!dir) return { ok: false, error: 'La carpeta ya no existe' };
+  if (!dir) return { ok: false, error: 'The folder no longer exists' };
   const target = file && real(path.resolve(dir, file), 'isFile');
-  if (file && !target) return { ok: false, error: 'El archivo ya no existe' };
+  if (file && !target) return { ok: false, error: 'The file no longer exists' };
   const rel = target ? path.relative(dir, target) : '';
-  if (rel.startsWith('..') || path.isAbsolute(rel)) return { ok: false, error: 'El archivo está fuera del proyecto' };
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return { ok: false, error: 'The file is outside the project' };
 
   const { name, cmd: [bin, ...args] } = openPlan(dir, pref, target);
   if (bin === 'open') {
     const { status } = spawnSync(bin, args, { stdio: 'ignore', timeout: 8000 });
-    return status === 0 ? { ok: true, editor: name } : { ok: false, error: `No se pudo abrir ${name}` };
+    return status === 0 ? { ok: true, editor: name } : { ok: false, error: `Could not open ${name}` };
   }
   spawn(bin, args, { stdio: 'ignore', detached: true, windowsVerbatimArguments: bin === 'explorer.exe' }).on('error', () => {}).unref();
   return { ok: true, editor: name };

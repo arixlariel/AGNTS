@@ -4,7 +4,7 @@ import { architecture, names } from '../../front/origami/engine/cluster.js';
 import * as LOOK from '../../front/origami/data/look.js';
 
 const out = process.argv[2];
-if (!out) throw new Error('uso: node tools/origami/export.mjs <carpeta>');
+if (!out) throw new Error('usage: node tools/origami/export.mjs <folder>');
 fs.mkdirSync(out, { recursive: true });
 for (const variant of [0, 1, 2]) {
   const { group } = architecture(names(), variant);

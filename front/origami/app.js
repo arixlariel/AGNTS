@@ -49,14 +49,14 @@ const quotas = () => panel.show({ quotas: true }, sessions, demo, harnesses);
 function counters() {
   const alerts = sessions.filter(isAlert), working = sessions.filter((s) => s.state === 'working');
   const button = (label, onclick, extra = {}) => h('button', { type: 'button', onclick, ...extra }, label);
-  const count = (label, list, filter) => button([h('b', {}, String(list.length)), ` ${label}`], () => listOf(label[0].toUpperCase() + label.slice(1), filter), label === 'avisos' && list.length ? { class: 'hot', style: { '--tone': colorOf(list[0]) } } : {});
+  const count = (label, list, filter) => button([h('b', {}, String(list.length)), ` ${label}`], () => listOf(label[0].toUpperCase() + label.slice(1), filter), label === 'alerts' && list.length ? { class: 'hot', style: { '--tone': colorOf(list[0]) } } : {});
   const n = stage.clusters.filter((c) => !c.resting).length, resting = new Set(stage.clusters.filter((c) => c.resting).map((c) => c.project.key));
   $('counters').replaceChildren(...(online
-    ? [button(`${n} ${n === 1 ? 'clúster' : 'clústeres'} en línea`, () => { stage.cam.goHome(); wake(); }), count('agentes', sessions, () => true), count('activos', working, (s) => s.state === 'working'), count('avisos', alerts, isAlert)]
-    : [h('span', { class: 'offline' }, 'Sin conexión')]));
-  $('tools').replaceChildren(button('Buscar', () => search.open()), ...(resting.size ? [button('En reposo', () => listOf('En reposo', (s) => resting.has(keyOf(s))))] : []), button('Reservas', () => panel.show({ claims: true }, sessions, demo)), button('Cuota', quotas), button('Ver todo', () => { stage.cam.goHome(); wake(); }));
+    ? [button(`${n} ${n === 1 ? 'cluster' : 'clusters'} online`, () => { stage.cam.goHome(); wake(); }), count('agents', sessions, () => true), count('active', working, (s) => s.state === 'working'), count('alerts', alerts, isAlert)]
+    : [h('span', { class: 'offline' }, 'Offline')]));
+  $('tools').replaceChildren(button('Search', () => search.open()), ...(resting.size ? [button('Resting', () => listOf('Resting', (s) => resting.has(keyOf(s))))] : []), button('Claims', () => panel.show({ claims: true }, sessions, demo)), button('Quota', quotas), button('See all', () => { stage.cam.goHome(); wake(); }));
   document.title = `${alerts.length ? `(${alerts.length}) ` : ''}Agent Origami`;
-  const waiting = alerts.map((s) => `${s.title || 'Sin título'}, ${s.project}: te espera`);
+  const waiting = alerts.map((s) => `${s.title || 'Untitled'}, ${s.project}: waiting for you`);
   if (waiting.join('\n') !== [...$('a11y').children].map((li) => li.textContent).join('\n')) $('a11y').replaceChildren(...waiting.map((text) => h('li', {}, text)));
   $('empty').hidden = !online || sessions.length > 0;
 }

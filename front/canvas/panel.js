@@ -3,7 +3,7 @@ import { describe } from '../../shared/tools.js';
 import { MARKS, TOOL_NAME } from '../../shared/palette.js';
 import { esc, dots, fmtTok, clock, dayText, shortPath } from '../../shared/format.js';
 const PHRASE_MAX = 44;
-const EFFORT = { minimal: 'mínimo', low: 'bajo', medium: 'medio', high: 'alto', xhigh: 'muy alto', max: 'máximo' };
+const EFFORT = { minimal: 'minimal', low: 'low', medium: 'medium', high: 'high', xhigh: 'very high', max: 'max' };
 
 export const TOOL_ICON = {
   claude: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z"/></svg>',
@@ -19,7 +19,7 @@ function gitBadgeHTML(s) {
   const bits = [];
   if (branch) bits.push(`⎇ ${branch}`);
   if (g) {
-    if (g.dirty > 0) bits.push(`${g.dirty} ${g.dirty === 1 ? 'cambio' : 'cambios'}`);
+    if (g.dirty > 0) bits.push(`${g.dirty} ${g.dirty === 1 ? 'change' : 'changes'}`);
     if (g.ahead > 0) bits.push(`↑${g.ahead}`);
     if (g.behind > 0) bits.push(`↓${g.behind}`);
   }
@@ -30,11 +30,11 @@ function alertsHTML(s) {
   const out = [];
   if (s.loop) {
     const { reason, count, target } = s.loop;
-    out.push(`<div class="alertbox"><b>${reason === 'errors' ? `${count} errores seguidos` : `Ha hecho lo mismo ${count} veces`}</b><span>${esc(target || '')}</span></div>`);
+    out.push(`<div class="alertbox"><b>${reason === 'errors' ? `${count} errors in a row` : `Did the same thing ${count} times`}</b><span>${esc(target || '')}</span></div>`);
   }
   if (s.collision) {
     const peers = (s.collision.peers || []).map((p) => `<button class="peerlink" data-jump-id="${esc(p.id)}">${esc(p.title)}</button>`).join('');
-    out.push(`<div class="alertbox"><b>En la misma carpeta que ${s.collision.count > 2 ? `otros ${s.collision.count - 1} agentes` : 'otro agente'}</b><div class="peers">${peers}</div></div>`);
+    out.push(`<div class="alertbox"><b>Same folder as ${s.collision.count > 2 ? `${s.collision.count - 1} other agents` : 'another agent'}</b><div class="peers">${peers}</div></div>`);
   }
   return out.join('');
 }
@@ -48,17 +48,17 @@ function contextHTML(s, cfg) {
   const at = k && k.at > 0 ? k.at : 0;
   const warnTok = cfg.contextWarnTokens ?? DEFAULT_CONTEXT_WARN_TOKENS;
   const cachePct = s.cache && typeof s.cache.ratio === 'number' ? Math.round(s.cache.ratio * 100) : null;
-  const cacheRow = cachePct != null ? `<div class="ctxl" title="Parte de lo que leyó en su última respuesta que ya tenía guardada, y lo que ha tenido que leer de nuevas">Caché ${cachePct}%<i class="dot"> · </i>${fmtTok(s.cache.input + (s.cache.write || 0))} nuevos</div>` : '';
+  const cacheRow = cachePct != null ? `<div class="ctxl" title="Share of its last read that was already cached, and what it had to read fresh">Cache ${cachePct}%<i class="dot"> · </i>${fmtTok(s.cache.input + (s.cache.write || 0))} new</div>` : '';
   return `<div class="ctxbox">
     <div class="ctx"><i style="width:${(ratio * 100).toFixed(1)}%"></i>
-      ${warnTok <= mx ? `<b class="tick" style="left:${Math.min(100, (warnTok / mx) * 100)}%;--m:${MARKS.warn}" title="Aquí avisa (${fmtTok(warnTok)})"></b>` : ''}
-      ${at ? `<b class="tick" style="left:${Math.min(100, (at / mx) * 100)}%;--m:${MARKS.compact}" title="Compacta aquí (${fmtTok(at)})"></b>` : ''}
+      ${warnTok <= mx ? `<b class="tick" style="left:${Math.min(100, (warnTok / mx) * 100)}%;--m:${MARKS.warn}" title="Warns here (${fmtTok(warnTok)})"></b>` : ''}
+      ${at ? `<b class="tick" style="left:${Math.min(100, (at / mx) * 100)}%;--m:${MARKS.compact}" title="Compacts here (${fmtTok(at)})"></b>` : ''}
     </div>
     <div class="ctxgrid">
-      <div><span>Ahora</span><b>${fmtTok(used)}</b></div>
-      ${warnTok <= mx ? `<div style="--m:${MARKS.warn}"><span class="mk">Aviso</span><b>${fmtTok(warnTok)}</b></div>` : ''}
-      ${at ? `<div style="--m:${MARKS.compact}"><span class="mk">Compacta</span><b>${fmtTok(at)}</b></div>` : ''}
-      <div><span>Límite</span><b>${fmtTok(mx)}</b></div>
+      <div><span>Now</span><b>${fmtTok(used)}</b></div>
+      ${warnTok <= mx ? `<div style="--m:${MARKS.warn}"><span class="mk">Warning</span><b>${fmtTok(warnTok)}</b></div>` : ''}
+      ${at ? `<div style="--m:${MARKS.compact}"><span class="mk">Compacts</span><b>${fmtTok(at)}</b></div>` : ''}
+      <div><span>Limit</span><b>${fmtTok(mx)}</b></div>
     </div>
     ${cacheRow}
     ${k?.label ? `<div class="csrc">${esc(k.label)}</div>` : ''}
@@ -68,12 +68,12 @@ function contextHTML(s, cfg) {
 function claimsHTML(claims) {
   if (!claims || !claims.length) return '';
   return `<div class="dclaims">${claims.map((c) => `
-    <div class="dclaim"><b>Reserva · ${esc(c.agent)}</b><span>${esc(c.scope === '*' ? 'todo el proyecto' : c.scope)}${c.note ? `: ${esc(c.note)}` : ''}<i class="dot"> · </i>quedan ${c.expiresInMin ?? 0}m</span></div>`).join('')}</div>`;
+    <div class="dclaim"><b>Claim · ${esc(c.agent)}</b><span>${esc(c.scope === '*' ? 'whole project' : c.scope)}${c.note ? `: ${esc(c.note)}` : ''}<i class="dot"> · </i>${c.expiresInMin ?? 0}m left</span></div>`).join('')}</div>`;
 }
 
 function eventHTML(e, s, opens) {
   const [verb, what] = describe(e, Boolean(s.parentId)), text = e.kind === 'quota' ? quotaText(e) : what;
-  const open = opens && e.file ? ` data-open-file="${esc(e.file)}" data-cwd="${esc(s.cwd)}" title="Abrir en ${esc(opens)}"` : '';
+  const open = opens && e.file ? ` data-open-file="${esc(e.file)}" data-cwd="${esc(s.cwd)}" title="Open in ${esc(opens)}"` : '';
   return `<div class="ev ${e.kind}${open && ' openable'}"${open}><time>${clock(e.t)}</time><span>${verb && e.kind !== 'say' ? `<b>${esc(verb)}</b> ` : ''}${esc(text)}</span></div>`;
 }
 
@@ -87,12 +87,12 @@ export function activityRows(s, { cfg, detail = null, demo = false }) {
     const d = dayText(e.t), row = eventHTML(e, s, opens);
     return d === day ? [row] : [`<div class="evday">${esc(day = d)}</div>`, row];
   });
-  return rows.length ? rows : ['<div class="meta">Sin actividad reciente.</div>'];
+  return rows.length ? rows : ['<div class="meta">No recent activity.</div>'];
 }
 
 export function detailHTML(s, { cfg, color, claims = [], demo = false, openText = '' }) {
   const { text } = statusPhrase(s, cfg, Date.now(), PHRASE_MAX);
-  const effort = s.effort && `Esfuerzo ${EFFORT[s.effort] || s.effort}`, meta = [s.model, effort, s.steps ? `${s.steps} pasos` : ''].filter(Boolean).join(' · ');
+  const effort = s.effort && `Effort ${EFFORT[s.effort] || s.effort}`, meta = [s.model, effort, s.steps ? `${s.steps} steps` : ''].filter(Boolean).join(' · ');
   const opens = cfg.opens || 'editor';
   return `<div class="dhead"><span class="tico">${TOOL_ICON[s.tool] || TOOL_ICON.local}</span>
       <div class="tname">${esc(TOOL_NAME[s.tool] || s.tool)}</div></div>
@@ -102,8 +102,8 @@ export function detailHTML(s, { cfg, color, claims = [], demo = false, openText 
     ${claimsHTML(claims)}
     ${gitBadgeHTML(s)}
     <div class="meta">${dots(meta)}</div>
-    ${s.cwd ? `<div class="cwdrow"><div class="cwd" title="${esc(s.cwd)}">${esc(shortPath(s.cwd)).replace(/[\\/]/g, '$&<wbr>')}</div>${canOpen(s, demo) ? `<button class="copybtn" data-copy="${esc(s.cwd)}" title="Copiar ruta">Copiar</button>` : ''}</div>` : ''}
-    ${hasDir(s) ? `<div class="dacts"><button class="actbtn" id="openEditorBtn" data-cwd="${esc(s.cwd)}"${demo ? ' disabled title="En la demostración las carpetas no existen"' : openText ? ' disabled' : ` title="Abrir en ${esc(opens)}"`}>${esc(demo ? 'Sin carpeta en la demo' : openText || 'Abrir')}</button></div>` : ''}
+    ${s.cwd ? `<div class="cwdrow"><div class="cwd" title="${esc(s.cwd)}">${esc(shortPath(s.cwd)).replace(/[\\/]/g, '$&<wbr>')}</div>${canOpen(s, demo) ? `<button class="copybtn" data-copy="${esc(s.cwd)}" title="Copy path">Copy</button>` : ''}</div>` : ''}
+    ${hasDir(s) ? `<div class="dacts"><button class="actbtn" id="openEditorBtn" data-cwd="${esc(s.cwd)}"${demo ? ' disabled title="Folders do not exist in the demo"' : openText ? ' disabled' : ` title="Open in ${esc(opens)}"`}>${esc(demo ? 'No folder in the demo' : openText || 'Open')}</button></div>` : ''}
     ${contextHTML(s, cfg)}
-    <h4 class="evhead">Actividad</h4>`;
+    <h4 class="evhead">Activity</h4>`;
 }

@@ -47,7 +47,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     for (const [key, mine] of groups) {
       let c = C.get(key);
       if (!c) C.set(key, c = newCluster(key, mine));
-      const name = String(c.solo ? 'Conversación suelta' : mine[0].project || mine[0].cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop());
+      const name = String(c.solo ? 'Loose conversation' : mine[0].project || mine[0].cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop());
       c.name = name.length > 40 ? `${name.slice(0, 39)}…` : name;
       c.firstSeen = Math.min(c.firstSeen, ...mine.map((s) => s.firstActive || s.lastActive || Date.now()));
       c.items = mine.sort(byId).map((s) => update(s, c));
@@ -340,7 +340,7 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
       const them = c.items.filter((e) => e.x !== undefined && rank(e) >= 0), rim = edges.has(c.key) ? 26 : 4;
       if (!them.length || them.some((e) => { const [x, y] = at(e); return x > rim && x < right - rim && y > rim && y < bottom - rim; })) continue;
       const e = them.sort((a, b) => rank(a) - rank(b) || b.s.lastActive - a.s.lastActive)[0], [x, y] = at(e), more = them.length - 1;
-      wants.push({ key: c.key, id: e.id, cn: e.cn, kind: kindOf(c), name: c.name, info: W > 700 ? phraseOf(e.s) + (more ? ` y ${more} más` : '') : '', x, y });
+      wants.push({ key: c.key, id: e.id, cn: e.cn, kind: kindOf(c), name: c.name, info: W > 700 ? phraseOf(e.s) + (more ? ` y ${more} more` : '') : '', x, y });
     }
     if (wants.length && (coveredAt < 0 || T - coveredAt > 0.4)) { covered = covers(); coveredAt = T; }
     const names = labels.map((l) => [(l.lx - l.titleW / 2) * cam.z + cam.x, (l.ly - l.fs / 2) * cam.z + cam.y, (l.lx + l.titleW / 2) * cam.z + cam.x, (l.ly + l.fs / 2) * cam.z + cam.y]);

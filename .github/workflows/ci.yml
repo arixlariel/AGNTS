@@ -20,9 +20,9 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci --ignore-scripts
-      - name: Sintaxis, secretos, datos personales y tests
+      - name: Syntax, secrets, personal data and tests
         run: node tools/prepush-check.mjs
-      - name: Arranque de las dos vistas en modo demo
+      - name: Start both views in demo mode
         shell: bash
         run: |
           node backend/server.mjs --demo &

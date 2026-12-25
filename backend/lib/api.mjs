@@ -22,10 +22,10 @@ export function createApi({ dir, config, getState, getFocus = () => null, onChan
   const folders = createFolders(dir);
   const settings = (c) => ({ ...c, opens: openPlan('', c.editor).name });
   const routes = {
-    '/api/state': { GET: () => getState() || (() => { throw new ApiError(503, 'sin datos todavía'); })() },
+    '/api/state': { GET: () => getState() || (() => { throw new ApiError(503, 'no data yet'); })() },
     '/api/focus': { GET: () => ({ focus: getFocus() }) },
     '/api/session': { GET: ({ id }) => {
-      if (!id) throw new ApiError(400, 'falta id');
+      if (!id) throw new ApiError(400, 'missing id');
       return sessionDetail(id, getState().sessions.find((s) => s.id === id));
     } },
     '/api/activity': { GET: ({ q = '' }) => ({ q: q.slice(0, 200), hits: searchActivity(getState().sessions, q.slice(0, 200)) }) },
@@ -34,7 +34,7 @@ export function createApi({ dir, config, getState, getFocus = () => null, onChan
     '/api/config': { GET: () => settings(config.get()), POST: (_, body) => { const c = config.set(body); onChange(); return settings(c); } },
     '/api/layout': { GET: () => readLayout(dir), PATCH: (_, body) => {
       const n = patchLayout(dir, body);
-      if (n === null) throw new ApiError(400, 'formato no válido');
+      if (n === null) throw new ApiError(400, 'invalid format');
       return { ok: true, n };
     } },
     '/api/claims/release': { POST: (_, body) => {
@@ -44,7 +44,7 @@ export function createApi({ dir, config, getState, getFocus = () => null, onChan
       return out;
     } },
     '/api/open-editor': { POST: (_, { cwd = '', file = '' }) => {
-      if (!cwd || isVirtualCwd(cwd) || !getState().sessions.some((s) => s.cwd && pathKey(s.cwd) === pathKey(cwd))) throw new ApiError(403, 'esa carpeta no es de ningún agente del lienzo');
+      if (!cwd || isVirtualCwd(cwd) || !getState().sessions.some((s) => s.cwd && pathKey(s.cwd) === pathKey(cwd))) throw new ApiError(403, 'no agent on the canvas uses that folder');
       const out = openInEditor(String(cwd), config.get().editor, folders.now(String(file)));
       if (!out.ok) throw new ApiError(400, out.error);
       return out;
@@ -54,12 +54,12 @@ export function createApi({ dir, config, getState, getFocus = () => null, onChan
   return function api({ route, method = 'GET', body = null }) {
     try {
       const url = new URL(String(route), 'http://x'), found = Object.hasOwn(routes, url.pathname) && routes[url.pathname];
-      if (!found) throw new ApiError(404, 'no existe');
-      if (!Object.hasOwn(found, method)) throw new ApiError(405, 'método no permitido');
+      if (!found) throw new ApiError(404, 'not found');
+      if (!Object.hasOwn(found, method)) throw new ApiError(405, 'method not allowed');
       return { status: 200, data: found[method](Object.fromEntries(url.searchParams), body && typeof body === 'object' ? body : {}) };
     } catch (e) {
       if (!(e instanceof ApiError) && e.code !== 'ERR_INVALID_URL') console.error(route, e);
-      return { status: e.status || (e.code === 'ERR_INVALID_URL' ? 400 : 500), data: { error: e instanceof ApiError ? e.message : 'no se pudo completar' } };
+      return { status: e.status || (e.code === 'ERR_INVALID_URL' ? 400 : 500), data: { error: e instanceof ApiError ? e.message : 'request failed' } };
     }
   };
 }

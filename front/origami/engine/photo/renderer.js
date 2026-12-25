@@ -58,7 +58,7 @@ export async function createPhoto(canvas, images) {
   let row = 0, pass = 0, band = 64, inFlight = false, width = 0, height = 0, view = '', shown = false, lost = false;
   const restart = () => { row = 0; pass = 0; shown = false; };
   device.lost.then(() => { lost = true; canvas.style.opacity = 0; });
-  const fail = (e) => { console.warn('Sin foto trazada:', e.message || e.error?.message); lost = true; canvas.style.opacity = 0; };
+  const fail = (e) => { console.warn('No path-traced frame:', e.message || e.error?.message); lost = true; canvas.style.opacity = 0; };
   worker.onerror = fail; device.onuncapturederror = fail;
 
   let latest = null, building = false;
