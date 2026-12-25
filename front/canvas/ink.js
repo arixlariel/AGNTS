@@ -183,17 +183,6 @@ function runOf(e, p, px) {
   return (e.run = { dx, dy, u: p.u, thin, grown, coats, drops });
 }
 
-function paintNotice(x, r, col) {
-  wc(x, r, 0, 0, 15, col, { layers: 10, alpha: 0.055, ir: 0.34 });
-  wc(x, r, 0, 0, 8.5, col, { layers: 10, alpha: 0.10, ir: 0.3 });
-  x.globalAlpha = 0.16; x.strokeStyle = col;
-  for (let i = 0; i < 26; i++) {
-    const y = r.G() * 5;
-    x.lineWidth = r.U(0.5, 1.4);
-    x.beginPath(); x.moveTo(r.U(-6, 2), y); x.quadraticCurveTo(16, y * 0.5, r.U(24, 38), r.G() * 1.2); x.stroke();
-  }
-}
-
 export const ink = {
   scale: ITEM_SCALE,
   colors: COLORS,
@@ -201,12 +190,7 @@ export const ink = {
   reach: (e) => e.u * ITEM_SCALE * 2.9,
   paintStain,
   drawItem: drawDrop,
-  paintNotice,
-  stirNotice(ctx, t, seed, part) {
-    const k = 1 + 0.06 * Math.sin(t * 1.3 + seed * 2);
-    ctx.rotate(0.22 * Math.sin(t * 0.55 + seed)); ctx.scale(k, 2 - k);
-    part(0);
-  },
+  badge: 22,
   drawLink({ ctx, px }, e, p, importance, colors = COLORS) {
     if (!e.vis || !p.vis) return;
     const { coats, drops } = runOf(e, p, px), shown = sstep(p.vis), fill = (path, a) => { ctx.globalAlpha = a * shown; ctx.fill(path); };

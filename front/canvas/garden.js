@@ -665,20 +665,6 @@ function drawForeground({ ctx, t, px }, c) {
   ctx.restore();
 }
 
-function paintNotice(x, r, col, part) {
-  if (part) {
-    wc(x, r, 0, 0, 15, col, { layers: 8, alpha: 0.03, ir: 0.32 });
-    drawSpeciesHead(x, r, 11, 'cosmos', { tint: col });
-    return;
-  }
-  x.lineCap = 'round';
-  for (let i = 0; i < 5; i++) {
-    x.strokeStyle = rgba(i % 2 ? '#3e5e41' : '#6c926c', 0.5); x.lineWidth = r.U(1, 2);
-    x.beginPath(); x.moveTo(0, r.G()); x.quadraticCurveTo(18, 5 + r.G(), 38, r.G() * 0.8); x.stroke();
-  }
-  for (const [px, py, turn] of [[17, 3, -0.7], [24, 2.6, 0.75]]) { x.save(); x.translate(px, py); x.rotate(turn); x.scale(0.62, 0.62); drawBaseLeaf(x, r, 13); x.restore(); }
-}
-
 export const garden = {
   scale: ITEM_SCALE,
   colors: GARDEN_COLOR,
@@ -695,14 +681,7 @@ export const garden = {
   reach: (e) => Math.max(...reachOf(e, 1)),
   paintStain,
   drawItem: drawPlant,
-  paintNotice,
-  noticeParts: 2,
-  stirNotice(ctx, t, seed, part) {
-    ctx.translate(38, 0); ctx.rotate(0.11 * Math.sin(t * 0.9 + seed * 2)); ctx.translate(-38, 0);
-    part(0);
-    ctx.rotate(0.16 * Math.sin(t * 1.1 + seed)); ctx.scale(1, 0.92 + 0.04 * Math.sin(t * 0.7 + seed));
-    part(1);
-  },
+  badge: 20,
   drawLink(view, e, parent, importance) {
     const foot = (k) => k.y + k.u * 0.06;
     drawMoss(view, parent.x, foot(parent), e.x, foot(e), e, importance);

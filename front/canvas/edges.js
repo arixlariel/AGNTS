@@ -61,7 +61,7 @@ export function createEdges(widthOf) {
         if (!n.on && !n.a) all.delete(key);
       }
     },
-    draw(ctx, t, art, haze, lit) {
+    draw(ctx, art, haze, lit) {
       ctx.save();
       ctx.textBaseline = 'middle';
       for (const n of all.values()) {
@@ -70,9 +70,8 @@ export function createEdges(widthOf) {
         if (!n.ready || !a) continue;
         const hh = n.info ? HAZE[1] : HAZE[1] * 0.68;
         ctx.globalAlpha = a; ctx.drawImage(h, (n.left ? x - n.w : x) - 28, n.y - hh / 2, n.w + 56, hh);
-        const beat = (on ? 1.14 : 1) + 0.045 * Math.sin(t * 1.9 + n.seed * 2);
-        ctx.save(); ctx.globalAlpha = a; ctx.translate(n.x, n.y); ctx.rotate(Math.atan2(n.ty - n.y, n.tx - n.x));
-        ctx.scale(beat, beat); s(ctx, t); ctx.restore();
+        ctx.save(); ctx.globalAlpha = a; ctx.translate(n.x, n.y);
+        s(ctx, on ? 1.14 : 1, a); ctx.restore();
         ctx.textAlign = n.left ? 'right' : 'left';
         ctx.font = NAME; ctx.fillStyle = 'rgba(42,36,30,.92)'; ctx.fillText(n.name, x, n.info ? n.y - 7.5 : n.y);
         if (n.info) { ctx.font = INFO; ctx.fillStyle = 'rgba(74,65,56,.95)'; ctx.fillText(n.info, x, n.y + 8.5); }

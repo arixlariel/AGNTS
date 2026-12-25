@@ -276,8 +276,8 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
   }
   function freeLayer(c) { if (c.layer) { c.layer.canvas.width = c.layer.canvas.height = 0; c.layer = null; } }
 
-  function drawItem(e) {
-    const { ctx } = view, style = styleOf(e.cluster), alpha = sstep(e.vis), k = sstep(e.mix) * Math.PI / 2;
+  function drawItem(e, fade = 1) {
+    const { ctx } = view, style = styleOf(e.cluster), alpha = sstep(e.vis) * fade, k = sstep(e.mix) * Math.PI / 2;
     const bob = e.drop < BOB_DUR ? Math.sin(e.drop * 5.2) * Math.exp(-e.drop * 1.7) : 0;
     const { lazy } = view;
     view.order = toCentre(e.x, e.y); view.lazy = leaves(e.x, e.y, style.reach(e));
@@ -363,14 +363,22 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
     const order = (n) => ALERT_COLORS.indexOf(n.cn);
     edges.step(dt, wants.sort((a, b) => order(a) - order(b) || (a.key < b.key ? -1 : 1)), [EDGE, EDGE, right - EDGE, bottom - EDGE], [...covered, ...names]);
   }
-  function noticeArt({ kind, cn, seed }) {
-    const style = KINDS[kind], col = style.colors[cn], half = NOTICE_SIZE / 2;
-    const parts = Array.from({ length: style.noticeParts || 1 }, (_, i) => sprites.get(`notice:${kind}:${cn}:${seed}:${i}`, NOTICE_SIZE, NOTICE_SIZE, (x, q) => style.paintNotice(x, rngf(seed), col, i), 2, DPR, { order: -2e6 }));
-    return parts.every(Boolean) && ((ctx, t) => style.stirNotice(ctx, t, seed, (i) => ctx.drawImage(parts[i], -half, -half, NOTICE_SIZE, NOTICE_SIZE), col));
+  function noticeArt({ id, kind, seed }) {
+    const e = S.get(id), style = KINDS[kind];
+    if (!e?.hit) return false;
+    const back = style.noticeBack && sprites.get(`notice:${kind}:${e.cn}:${seed}`, NOTICE_SIZE, NOTICE_SIZE, (x) => style.noticeBack(x, rngf(seed), style.colors[e.cn]), 2, DPR, { order: -2e6 });
+    return (ctx, grow, alpha) => {
+      const [dx, dy, rx, ry] = e.hit, k = style.badge * grow / Math.max(rx, ry), { sprite, px, lazy } = view, { ready } = e;
+      if (back) ctx.drawImage(back, -NOTICE_SIZE / 2 * grow, -NOTICE_SIZE / 2 * grow, NOTICE_SIZE * grow, NOTICE_SIZE * grow);
+      ctx.save(); ctx.scale(k, k); ctx.translate(-e.x - dx, -e.y - dy);
+      view.ctx = ctx; view.px = k * DPR;
+      view.sprite = (key, w, h, paint, q, by = 1, exact = false) => sprites.get(key, w, h, paint, q, k * DPR * by, { order: -2e6, exact });
+      try { drawItem(e, alpha); } finally { view.ctx = main; view.sprite = sprite; view.px = px; view.lazy = lazy; e.ready = ready; ctx.restore(); }
+    };
   }
   function drawNotices() {
     main.save(); main.setTransform(DPR, 0, 0, DPR, 0, 0);
-    edges.draw(main, T, noticeArt, () => sprites.get('aviso', ...HAZE, paintHaze, 1, DPR, { order: -2e6 }), hoverNotice);
+    edges.draw(main, noticeArt, () => sprites.get('aviso', ...HAZE, paintHaze, 1, DPR, { order: -2e6 }), hoverNotice);
     main.restore();
   }
 
