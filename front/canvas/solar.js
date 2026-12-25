@@ -933,15 +933,17 @@ function drawSun({ ctx, sprite }, c) {
 }
 
 function paintNotice(x, r, col) {
-  x.lineCap = 'round';
-  for (const [y, far, w] of [[-4.5, 33, 0.9], [0, 40, 1.3], [4.5, 31, 0.8]]) {
-    x.strokeStyle = 'rgba(48,44,42,0.6)'; x.lineWidth = w; x.setLineDash([7, 2.5, 3, 2.5]);
-    x.beginPath(); x.moveTo(6, y); x.quadraticCurveTo(20, y * 1.1, far, y * 0.25); x.stroke();
-  }
-  x.setLineDash([]);
   drawRingHalf(x, 9, col, -0.3, 0.4, true);
   paintPlanet(x, r, 9, col, true);
   drawRingHalf(x, 9, col, -0.3, 0.4, false);
+}
+function noticeWake(ctx, t) {
+  ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(48,44,42,0.6)'; ctx.setLineDash([7, 2.5, 3, 2.5]); ctx.lineDashOffset = -t * 16;
+  for (const [y, far, w] of [[-4.5, 33, 0.9], [0, 40, 1.3], [4.5, 31, 0.8]]) {
+    ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(6, y); ctx.quadraticCurveTo(20, y * 1.1, far, y * 0.25); ctx.stroke();
+  }
+  ctx.setLineDash([]);
 }
 
 export const solar = {
@@ -963,6 +965,12 @@ export const solar = {
   paintStain,
   drawItem: drawPlanet,
   paintNotice,
+  stirNotice(ctx, t, seed, part) {
+    ctx.translate(0, Math.sin(t * 1.4 + seed * 2) * 1.6);
+    noticeWake(ctx, t);
+    ctx.rotate(0.12 * Math.sin(t * 0.8 + seed));
+    part(0);
+  },
   drawScene(view, c, item) {
     const items = c.items.slice().sort((a, b) => a.depth - b.depth);
     drawOrbits(view, c, true);

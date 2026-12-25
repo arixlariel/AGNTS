@@ -202,6 +202,11 @@ export const ink = {
   paintStain,
   drawItem: drawDrop,
   paintNotice,
+  stirNotice(ctx, t, seed, part) {
+    const k = 1 + 0.06 * Math.sin(t * 1.3 + seed * 2);
+    ctx.rotate(0.22 * Math.sin(t * 0.55 + seed)); ctx.scale(k, 2 - k);
+    part(0);
+  },
   drawLink({ ctx, px }, e, p, importance, colors = COLORS) {
     if (!e.vis || !p.vis) return;
     const { coats, drops } = runOf(e, p, px), shown = sstep(p.vis), fill = (path, a) => { ctx.globalAlpha = a * shown; ctx.fill(path); };

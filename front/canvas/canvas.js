@@ -340,17 +340,21 @@ export function createScene(canvas, { onLabels, onPick, onNotice, phraseOf, cove
       const them = c.items.filter((e) => e.x !== undefined && rank(e) >= 0), rim = edges.has(c.key) ? 26 : 4;
       if (!them.length || them.some((e) => { const [x, y] = at(e); return x > rim && x < right - rim && y > rim && y < bottom - rim; })) continue;
       const e = them.sort((a, b) => rank(a) - rank(b) || b.s.lastActive - a.s.lastActive)[0], [x, y] = at(e), more = them.length - 1;
-      wants.push({ key: c.key, id: e.id, cn: e.cn, kind: kindOf(c), name: c.name, info: W > 700 ? phraseOf(e.s) + (more ? ` y ${more} more` : '') : '', x, y });
+      wants.push({ key: c.key, id: e.id, cn: e.cn, kind: kindOf(c), name: c.name, info: W > 700 ? phraseOf(e.s) + (more ? ` and ${more} more` : '') : '', x, y });
     }
     if (wants.length && (coveredAt < 0 || T - coveredAt > 0.4)) { covered = covers(); coveredAt = T; }
     const names = labels.map((l) => [(l.lx - l.titleW / 2) * cam.z + cam.x, (l.ly - l.fs / 2) * cam.z + cam.y, (l.lx + l.titleW / 2) * cam.z + cam.x, (l.ly + l.fs / 2) * cam.z + cam.y]);
     const order = (n) => ALERT_COLORS.indexOf(n.cn);
     edges.step(dt, wants.sort((a, b) => order(a) - order(b) || (a.key < b.key ? -1 : 1)), [EDGE, EDGE, right - EDGE, bottom - EDGE], [...covered, ...names]);
   }
+  function noticeArt({ kind, cn, seed }) {
+    const style = KINDS[kind], col = style.colors[cn], half = NOTICE_SIZE / 2;
+    const parts = Array.from({ length: style.noticeParts || 1 }, (_, i) => sprites.get(`notice:${kind}:${cn}:${seed}:${i}`, NOTICE_SIZE, NOTICE_SIZE, (x, q) => style.paintNotice(x, rngf(seed), col, i), 2, DPR, { order: -2e6 }));
+    return parts.every(Boolean) && ((ctx, t) => style.stirNotice(ctx, t, seed, (i) => ctx.drawImage(parts[i], -half, -half, NOTICE_SIZE, NOTICE_SIZE), col));
+  }
   function drawNotices() {
     main.save(); main.setTransform(DPR, 0, 0, DPR, 0, 0);
-    edges.draw(main, T, ({ kind, cn, seed }) => sprites.get(`aviso:${kind}:${cn}:${seed}`, NOTICE_SIZE, NOTICE_SIZE, (x, q) => KINDS[kind].paintNotice(x, rngf(seed), KINDS[kind].colors[cn], q), 2, DPR, { order: -2e6 }),
-      () => sprites.get('aviso', ...HAZE, paintHaze, 1, DPR, { order: -2e6 }), hoverNotice);
+    edges.draw(main, T, noticeArt, () => sprites.get('aviso', ...HAZE, paintHaze, 1, DPR, { order: -2e6 }), hoverNotice);
     main.restore();
   }
 

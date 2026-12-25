@@ -519,25 +519,33 @@ function drawVeil({ ctx, t }, c) {
   ctx.restore();
 }
 
-function paintNotice(x, r, col) {
+function paintNotice(x, r, col, part) {
   x.save(); x.rotate(-Math.PI / 2);
-  x.save(); x.translate(0, 4); x.scale(0.94, 1.2);
-  wc(x, r, 0, 0, 21, '#0b3350', { layers: 14, alpha: 0.12, ir: 0.2 });
-  wc(x, r, 0, 0, 16, mix(col, '#0b3350', 0.55), { layers: 8, alpha: 0.05, ir: 0.28 });
-  x.restore();
-  x.translate(0, -8);
-  const R = 12.5, beat = r.U(0, TAU), side = r.R() < 0.5 ? -1 : 1, pale = mix(col, '#ffffff', 0.35);
-  const at = (i, f) => { const k = i / 2 - 1; return k * R * (0.66 - 0.1 * f) + side * Math.sin(f * 5.4 + beat + k * 0.9) * 2.7 * Math.min(1, f * 2); };
-  for (const [grow, fill, alpha] of [[2.4, col, 0.16], [1, pale, 0.95]]) for (let i = 0; i < 5; i++) {
-    const long = 37 - Math.abs(i - 2) * 4.2, pts = Array.from({ length: 25 }, (_, j) => [at(i, j / 24), j / 24 * long, (0.95 * (1 - j / 24) ** 0.8 + 0.16) * grow]);
-    x.globalAlpha = alpha; x.fillStyle = fill; x.beginPath();
-    for (const [px, py, w] of pts) x.lineTo(px - w, py);
-    for (const [px, py, w] of pts.reverse()) x.lineTo(px + w, py);
-    x.closePath(); x.fill();
+  if (part) {
+    x.translate(0, -8);
+    dome(x, r, 1.5, 12.5, col, 14, 0.12, 0.95); dome(x, r, 1, 9, mix(col, '#ffffff', 0.35), 9, 0.07, 0.85); dome(x, r, 0, 5, '#ffffff', 6, 0.07, 0.66);
+  } else {
+    x.translate(0, 4); x.scale(0.94, 1.2);
+    wc(x, r, 0, 0, 21, '#0b3350', { layers: 14, alpha: 0.12, ir: 0.2 });
+    wc(x, r, 0, 0, 16, mix(col, '#0b3350', 0.55), { layers: 8, alpha: 0.05, ir: 0.28 });
   }
-  x.globalAlpha = 1;
-  dome(x, r, 1.5, R, col, 14, 0.12, 0.95); dome(x, r, 1, 9, pale, 9, 0.07, 0.85); dome(x, r, 0, 5, '#ffffff', 6, 0.07, 0.66);
   x.restore();
+}
+function noticeTentacles(ctx, beat, col) {
+  const R = 12.5, at = (i, f) => { const k = i / 2 - 1; return k * R * (0.66 - 0.1 * f) + Math.sin(f * 5.4 - beat + k * 0.9) * 2.7 * Math.min(1, f * 2); };
+  const under = ctx.globalAlpha;
+  for (const [grow, fill, alpha] of [[2.4, col, 0.16], [1, mix(col, '#ffffff', 0.35), 0.95]]) {
+    ctx.globalAlpha = under * alpha; ctx.fillStyle = fill; ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const long = 37 - Math.abs(i - 2) * 4.2, side = (s, j) => { const f = j / 16; ctx.lineTo(at(i, f) + s * (0.95 * (1 - f) ** 0.8 + 0.16) * grow, f * long); };
+      ctx.moveTo(at(i, 0), 0);
+      for (let j = 0; j <= 16; j++) side(-1, j);
+      for (let j = 16; j >= 0; j--) side(1, j);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+  ctx.globalAlpha = under;
 }
 
 export const reef = {
@@ -551,6 +559,14 @@ export const reef = {
   paintStain,
   drawItem: drawJelly,
   paintNotice,
+  noticeParts: 2,
+  stirNotice(ctx, t, seed, part, col) {
+    const beat = t * 2.4 + seed * 2, pulse = 0.5 + 0.5 * Math.sin(beat);
+    part(0);
+    ctx.save(); ctx.rotate(-Math.PI / 2); ctx.translate(0, -8 + Math.sin(t * 0.9 + seed) * 1.4); noticeTentacles(ctx, beat, col); ctx.restore();
+    ctx.translate(Math.sin(t * 0.9 + seed) * 1.4 - 8, 0); ctx.scale(1 - 0.09 * pulse, 1 + 0.06 * pulse); ctx.translate(8, 0);
+    part(1);
+  },
   drawLink(view, e, parent, importance) {
     drawCurrent(view, parent.x, parent.y - parent.u * 0.32, e.x, e.y - e.u * 0.32, REEF_COLOR[parent.cn], REEF_COLOR[e.cn], e.cluster.R, e.hid, 0.42 + 0.58 * importance);
   },
