@@ -585,7 +585,8 @@ addEventListener('keydown', (e) => {
   else if (key === 'f') scene.reset();
   else if (key === 'c' && !e.repeat) sheet.show(true);
   else if (key === 'escape' && !e.repeat) {
-    if (!closeOne()) scene.reset();
+    while (closeOne());
+    scene.reset();
   }
 });
 

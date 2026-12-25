@@ -45,6 +45,7 @@ export function createCamera(canvas, { bounds, reach, wake, onHover, onTap, held
   }
 
   function go(to, { snap = false } = {}) {
+    if (flight && to === goal && !snap) return wake();
     goal = to; vx = vy = 0; area = null;
     settle();
     flight = null;
